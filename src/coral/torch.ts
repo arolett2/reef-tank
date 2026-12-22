@@ -59,7 +59,7 @@ export async function loadTorch(lights: ReefLights, clay = false) {
   });
   m.positionNode = Fn(() => {
     const shape = attribute('shape', 'vec4') as any, plane = attribute('bendPlane', 'vec4') as any, prof = attribute('profile', 'vec4') as any;
-    const size = shape.x.div(KNOB.belly * 1e-3).mul(1.22), len = plane.w, knob = size.mul(KNOB.length);
+    const size = shape.x.div(KNOB.belly * 1e-3), len = plane.w, knob = size.mul(KNOB.length);
     const isKnob = prof.y.greaterThanEqual(0);
     const z = select(isKnob, len.sub(prof.y.mul(size)), prof.x.mul(len.sub(knob))), s = clamp(z.div(len), 0, 1).toVar();
     const f = s.mul(K - 1).toVar(), cell = min(f.floor(), K - 2).toVar(), t = f.sub(cell).toVar(), t2 = t.mul(t);

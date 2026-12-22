@@ -37,7 +37,7 @@ async function start() {
   for (const [x, y, z, r] of [[-0.3, 0.12, -0.28, 0.12], [-0.12, 0.1, -0.33, 0.1], [0.36, 0.11, -0.3, 0.11]]) add(new THREE.IcosahedronGeometry(r, 5), x, y, z);
 
   const torch = await loadTorch(lights, clay); torch.mesh.position.set(0.06, 0.105, -0.22); scene.add(torch.mesh);
-  add(new THREE.CylinderGeometry(0.035, 0.05, 0.13, 40), 0.06, 0.105, -0.22);
+  add(new THREE.CylinderGeometry(0.05, 0.05, 0.15, 40), 0.06, 0.105, -0.22);
 
   const timer = new THREE.Timer(), fixed = params.has('t') ? Number(params.get('t')) : null;
   torch.warm(renderer, fixed ?? 0);

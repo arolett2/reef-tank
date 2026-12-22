@@ -14,8 +14,9 @@ import numpy as np
 SEED, K = 7, 14
 HEADS, COLONY_R, COLONY_H = 8, 0.056, 0.080
 PER_HEAD = (84, 100)
-LENGTH = (0.038, 0.054)        # docs/m0/CORAL.md 7.1
-RADIUS, BULB = 0.00190, 0.00172  # belly and knob radius
+LENGTH = (0.034, 0.048)        # shorter and fatter than CORAL.md 7.1: measured against reference/private/torch-green.png
+MAX_BEND = math.radians(14)    # per link; sharper reads as a broken straw
+RADIUS, BULB = 0.00250, 0.00196  # belly and knob radius
 FLOW = np.array([0.80, 0.10, 0.25])
 OUT = pathlib.Path(__file__).resolve().parents[2] / 'public/assets/torch'
 rng = np.random.default_rng(SEED)
@@ -43,8 +44,8 @@ def grow(c, axis, disc):
         lobe = 1+0.13*np.cos(2*ang+h)                                  # discs are oval, not round
         out = np.cos(ang)[:, None]*u+np.sin(ang)[:, None]*v
         root.append(c[h]+out*(disc[h]*t*lobe)[:, None]+axis[h]*(0.002*(1-t**2))[:, None])
-        splay = 0.14+1.30*np.clip((t-0.42)/0.58, 0, 1)**1.25
-        direc.append(unit(axis[h]*np.cos(splay)[:, None]+out*np.sin(splay)[:, None]+rng.normal(0, 0.10, (n, 3))))
+        splay = 0.10+1.42*np.clip((t-0.42)/0.58, 0, 1)**1.10
+        direc.append(unit(axis[h]*np.cos(splay)[:, None]+out*np.sin(splay)[:, None]+rng.normal(0, 0.045, (n, 3))))
         odd = rng.uniform(0, 1, n); length.append(rng.uniform(*LENGTH, n)*(0.92+0.13*t)*np.where(odd < 0.02, 1.35, np.where(odd > 0.94, 0.6, 1))); s = rng.normal(1, 0.09, n)
         rad.append(RADIUS*s); bulb.append(BULB*s*rng.normal(1, 0.06, n)); head.append(np.full(n, h))
     return map(np.concatenate, (root, direc, length, rad, bulb, head))
@@ -62,10 +63,19 @@ def pairs(p, cell):
     i, j = np.concatenate(I), np.concatenate(J); m = i < j
     return i[m], j[m]
 
+def lay(x, root, direc, seg):
+    """Root to tip: give every link its length and hold the bend between links under MAX_BEND."""
+    was, lim = direc, math.cos(MAX_BEND)
+    for k in range(1, K):
+        d = unit(x[:, k]-x[:, k-1]); c = (d*was).sum(1, keepdims=True)
+        side = unit(d-was*c); d = np.where(c < lim, was*lim+side*math.sin(MAX_BEND), d)
+        x[:, k] = x[:, k-1]+d*seg[:, None]; was = d
+    return x
+
 def settle(root, direc, length, rad, bulb, c, steps=520):
     N = len(root); s = np.linspace(0, 1, K); seg = length/(K-1)
     x = root[:, None]+direc[:, None]*(length[:, None]*s)[..., None]
-    bow = unit(rng.normal(0, 1, (N, 3)))*rng.uniform(0.05, 0.30, N)[:, None]
+    bow = unit(rng.normal(0, 1, (N, 3)))*rng.uniform(0.02, 0.15, N)[:, None]
     x += (bow[:, None]*(length[:, None]*s**2)[..., None])
     r = rad[:, None]*(0.7+0.3*np.sin(np.pi*np.minimum(s/0.8, 1)))+(bulb-rad*0.80)[:, None]*np.exp(-((s-0.95)/0.05)**2); R = r.ravel()
     owner = np.repeat(np.arange(N), K); flow = unit(FLOW); limp = rng.uniform(0.6, 1.3, N)
@@ -74,17 +84,16 @@ def settle(root, direc, length, rad, bulb, c, steps=520):
         x += (flow*0.00016+np.array([0, -0.00011, 0]))*(s**1.3)[None, :, None]*limp[:, None, None]*damp*0.62   # current and slight sag
         lap = np.zeros_like(x); lap[:, 1:-1] = (x[:, :-2]+x[:, 2:])/2-x[:, 1:-1]; x += 0.10*lap              # bending stiffness
         x[:, 1] += 0.25*(root+direc*seg[:, None]-x[:, 1])
-        if it % 6 == 0: i, j = pairs(x.reshape(-1, 3), 0.0085); keep = owner[i] != owner[j]; i, j = i[keep], j[keep]
+        if it % 6 == 0: i, j = pairs(x.reshape(-1, 3), 0.0100); keep = owner[i] != owner[j]; i, j = i[keep], j[keep]
         p = x.reshape(-1, 3); d = p[i]-p[j]; q = np.linalg.norm(d, axis=1)+1e-9
         push = np.maximum((R[i]+R[j])*1.06-q, 0)*0.22; f = d/q[:, None]*push[:, None]
         for a in range(3): p[:, a] += np.bincount(i, f[:, a], len(p))-np.bincount(j, f[:, a], len(p))
         x = p.reshape(N, K, 3); x[:, 0] = root
         for h in range(HEADS):                                                                             # stay outside the fleshy heads
             dv = x[:, 2:]-(c[h]-np.array([0, 0.007, 0])); q = np.linalg.norm(dv, axis=-1, keepdims=True); x[:, 2:] += dv/q*np.maximum(0.015-q, 0)*0.5
-        for _ in range(3):                                                                                 # keep each tentacle's length
-            for k in range(1, K):
-                dv = x[:, k]-x[:, k-1]; q = np.linalg.norm(dv, axis=1, keepdims=True); x[:, k] = x[:, k-1]+dv/q*seg[:, None]
-    p = x.reshape(-1, 3); i, j = pairs(p, 0.0085); keep = owner[i] != owner[j]; i, j = i[keep], j[keep]
+        x = lay(x, root, direc, seg)
+    link = unit(np.diff(x, axis=1)); bend = np.degrees(np.arccos(np.clip((link[:, 1:]*link[:, :-1]).sum(-1), -1, 1))); assert bend.max() < math.degrees(MAX_BEND)+0.5, bend.max()
+    p = x.reshape(-1, 3); i, j = pairs(p, 0.0100); keep = owner[i] != owner[j]; i, j = i[keep], j[keep]
     depth = np.maximum(R[i]+R[j]-np.linalg.norm(p[i]-p[j], axis=1), 0)
     inner = (i % K > 2) & (j % K > 2)                                 # roots share a fleshy disc and are meant to touch
     return x, dict(touching=int((depth > 0).sum()), p95_overlap_mm=round(float(np.percentile(depth[inner & (depth > 0)], 95))*1000, 2) if (inner & (depth > 0)).any() else 0)
