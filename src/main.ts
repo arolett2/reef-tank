@@ -25,7 +25,7 @@ async function start() {
   await renderer.init();
   if (!(renderer.backend as any).isWebGPUBackend) throw new Error('WebGPU did not start; the fallback renderer is not supported.');
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.toneMapping = ({ agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping, aces: THREE.ACESFilmicToneMapping } as Record<string, THREE.ToneMapping>)[params.get('tone') ?? 'agx']; renderer.toneMappingExposure = Number(params.get('ev') ?? 1.0);
+  renderer.toneMapping = ({ agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping, aces: THREE.ACESFilmicToneMapping } as Record<string, THREE.ToneMapping>)[params.get('tone') ?? 'agx']; renderer.toneMappingExposure = Number(params.get('ev') ?? 1.35);
   document.body.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x01030a);
@@ -43,7 +43,7 @@ async function start() {
     return { c, make: c.kind === 'zoanthid' || c.kind === 'mushroom' ? await loadSoft(c.kind, lights) : await loadStony(c.kind, lights) };
   }));
   for (const p of planned) if (p) { // seated in order on the finished rock
-    const { c } = p, s = reef.seat(c.x, c.z, c.turn, c.lean, c.sink * c.scale), k = await p.make.place(s.at, s.turn, c.scale);
+    const { c } = p, s = reef.seat(c.x, c.z, c.turn, c.lean, c.sink * c.scale), k = await p.make.place(s.at, s.turn, c.scale, c.kind === 'zoanthid' ? reef.under(s.at.y) : undefined);
     scene.add(k.object); corals.push(k); solids.push(...k.solids); spots.push({ name: c.label, at: k.centre, radius: k.radius, close: c.close });
   }
   if (params.has('lineup')) { // every coral side by side in open water, for judging

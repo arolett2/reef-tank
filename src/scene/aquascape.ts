@@ -22,7 +22,7 @@ export const CORALS: { kind: string; label: string; x: number; z: number; turn: 
   { kind: 'goniastrea', label: 'Brain coral', x: 0.243, z: -0.300, turn: 0.2, scale: 0.75, sink: 0.007, lean: 0.8, close: 0.15 },
   { kind: 'pavona', label: 'Cactus coral', x: 0.402, z: -0.258, turn: 0.8, scale: 0.45, sink: 0.008, lean: 0.5, close: 0.16 },
   { kind: 'mussa', label: 'Meat coral', x: -0.14, z: -0.13, turn: 0, scale: 0.6, sink: 0.018, lean: 0.4, close: 0.16 },
-  { kind: 'zoanthid', label: 'Zoanthids', x: -0.202, z: -0.236, turn: 0, scale: 0.7, sink: 0.018, lean: 0.5, close: 0.13 },
+  { kind: 'zoanthid', label: 'Zoanthids', x: -0.202, z: -0.236, turn: 0, scale: 0.7, sink: 0.004, lean: 0, close: 0.13 },
   { kind: 'mushroom', label: 'Mushroom corals', x: 0.140, z: -0.088, turn: 0, scale: 0.72, sink: 0.007, lean: 0.8, close: 0.13 },
 ];
 /** The torch's stalks reach 105 mm below its origin; `rise` leaves the lower part inside the rock. */
@@ -87,7 +87,7 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights) {
   const rockMat = (p: Piece, fine: boolean) => {
     const k = varying(attribute('mask', 'vec4')) as any, base = p.map ? srgb(p.map) : vec3(0.3, 0.26, 0.2), g1 = fine && grain ? (triplanarTexture(texture(grain), null as any, null as any, float(11), positionLocal, normalLocal).r as any) : float(0.5), g2 = fine && grain ? (triplanarTexture(texture(grain), null as any, null as any, float(3.2), positionLocal, normalLocal).r as any) : float(0.5), cut = g1.sub(0.55).mul(1.3).add(g2.sub(0.55).mul(1.0)).add(1).clamp(0.35, 1.6), algae = smoothstep(0.35, 0.7, k.r);
     const baked = p.normalMap ? (normalMap(texture(p.normalMap), vec2(1, 1)) as any) : (normalView as any);
-    const dust = smoothstep(0.75, 1, k.g).mul(0.18), color = mix(base, vec3(0.42, 0.38, 0.31), dust).mul(cut);
+    const dust = smoothstep(0.75, 1, k.g).mul(0.18), color = mix(base.mul(1.35), vec3(0.46, 0.41, 0.33), dust).mul(cut); // wet live rock photographs paler than the dry scan
     return living({ color, glow: pigment(lights, 'orange').mul(algae).mul(0.06), tissue: base.mul(algae).mul(0.5), thicknessMM: float(6), softShadowMM: float(0.6), scatter: float(0.03), wrap: 0.1, ao: k.a.mul(cut.min(1)), roughness: mix(float(0.88), float(0.62), algae), normal: fine && grain ? carve(baked, g1.mul(0.0007).add(g2.mul(0.0016))) : baked });
   };
   const meta: any = (await exists('/assets/rock/rock.json')) ? await (await fetch('/assets/rock/rock.json')).json() : null;
@@ -102,10 +102,12 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights) {
     const balls: number[][] = meta?.[`rock-${r.id}`]?.spheres ?? (meta?.pieces ?? meta?.rocks)?.find?.((q: any) => q.id === `rock-${r.id}`)?.spheres ?? [];
     for (const [x, y, z, R] of balls) { const v = o.localToWorld(new THREE.Vector3(x, y, z)); solids.push([v.x, v.y, v.z, R]); }
   });
+  /** Rock height at a point for something lying on the ledge at height `y`: looks down from just above, so an arch overhead does not count. */
+  const under = (y: number) => (x: number, z: number) => { ray.set(new THREE.Vector3(x, y + 0.022, z), new THREE.Vector3(0, -1, 0)); return ray.intersectObjects(hit, false)[0]?.point.y ?? y - 0.05; };
   /** Pose for a colony: seated on the ground, leaning partly with it. */
   const seat = (x: number, z: number, turn: number, lean: number, sink: number) => {
     const g = ground(x, z), up = new THREE.Vector3(0, 1, 0), n = up.clone().lerp(g.normal, lean).normalize(), q = new THREE.Quaternion().setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, turn));
     return { at: new THREE.Vector3(x, g.y, z).addScaledVector(n, -sink), turn: new THREE.Euler().setFromQuaternion(q) };
   };
-  return { root, solids, ground, seat, missing, update(cam: THREE.Camera) { for (const s of swaps) { const n = cam.position.distanceTo(s.c) < s.r + 0.7; s.near.visible = n; s.far.layers.set(n ? 2 : 0); } } };
+  return { root, solids, ground, seat, under, missing, update(cam: THREE.Camera) { for (const s of swaps) { const n = cam.position.distanceTo(s.c) < s.r + 0.7; s.near.visible = n; s.far.layers.set(n ? 2 : 0); } } };
 }

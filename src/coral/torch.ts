@@ -9,7 +9,7 @@ import { KNOB, tentacleGeometry } from './tentacle';
 
 // three's TSL types do not cover nested loops or typed Fn arguments; the shader compiler checks these instead.
 const Fn = FnTyped as any, Loop = LoopTyped as any;
-const STEP = 1 / 60;
+const STEP = 1 / 60, SLIM = 0.8; // drawn thinner than settled: photos show fingers about ten times longer than wide
 
 export async function loadTorch(lights: ReefLights, clay = false) {
   const { meta, array } = await loadBlob<{ tentacles: number; points: number; layout: any }>('/assets/torch/torch');
@@ -51,16 +51,16 @@ export async function loadTorch(lights: ReefLights, clay = false) {
   // Pale lavender-cream fingers with green tips (owner's pick, reference V1). Colour turns over about 3 mm, never at a line.
   const along = vAlong.x, knob = vAlong.y, own = vAlong.z;
   const tip = smoothstep(0.42, 0.86, knob), base = smoothstep(0.55, 0.0, along), vary = own.sub(0.5);
-  const skin = mix(vec3(0.42, 0.335, 0.25), vec3(0.25, 0.155, 0.08), base.mul(0.9)).mul(vary.mul(0.22).add(1)), tipSkin = vec3(0.16, 0.52, 0.30);
+  const skin = mix(vec3(0.34, 0.265, 0.21), vec3(0.17, 0.10, 0.055), base.mul(0.9)).mul(vary.mul(0.22).add(1)), tipSkin = vec3(0.16, 0.52, 0.30);
   const mm = mix(float(3.0), float(3.6), tip);
   const m: any = clay ? new THREE.MeshPhysicalNodeMaterial({ color: 0xb9b4ad, roughness: 0.6 }) : living({
-    color: mix(skin, tipSkin, tip), tissue: mix(mix(vec3(0.60, 0.46, 0.31), vec3(0.50, 0.30, 0.13), base), vec3(0.18, 0.70, 0.36), tip), scatter: mix(float(0.14), float(0.40), smoothstep(0.0, 0.7, along)), softShadowMM: float(9), seep: vec3(0.36, 0.25, 0.17), wrap: 0.6, thicknessMM: mm, roughness: float(0.42),
+    color: mix(skin, tipSkin, tip), tissue: mix(mix(vec3(0.60, 0.46, 0.31), vec3(0.50, 0.30, 0.13), base), vec3(0.18, 0.70, 0.36), tip), scatter: mix(float(0.05), float(0.22), smoothstep(0.0, 0.8, along)), softShadowMM: float(9), seep: vec3(0.36, 0.25, 0.17), wrap: 0.6, thicknessMM: mm, roughness: float(0.42),
     glow: pigment(lights, 'green').mul(tip.mul(1.5).add(along.mul(0.05))).add(pigment(lights, 'gold').mul(0.10)),
-    ao: mix(float(0.35), float(1), smoothstep(0.0, 0.6, along)),
+    ao: mix(float(0.12), float(1), smoothstep(0.0, 0.8, along)),
   });
   m.positionNode = Fn(() => {
     const shape = attribute('shape', 'vec4') as any, plane = attribute('bendPlane', 'vec4') as any, prof = attribute('profile', 'vec4') as any;
-    const size = shape.x.div(KNOB.belly * 1e-3), len = plane.w, knob = size.mul(KNOB.length);
+    const size = shape.x.mul(SLIM).div(KNOB.belly * 1e-3), len = plane.w, knob = size.mul(KNOB.length);
     const isKnob = prof.y.greaterThanEqual(0);
     const z = select(isKnob, len.sub(prof.y.mul(size)), prof.x.mul(len.sub(knob))), s = clamp(z.div(len), 0, 1).toVar();
     const f = s.mul(K - 1).toVar(), cell = min(f.floor(), K - 2).toVar(), t = f.sub(cell).toVar(), t2 = t.mul(t);

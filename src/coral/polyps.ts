@@ -18,7 +18,7 @@ function starGeometry(arms = 12, along = 3, around = 4) {
 }
 const STAR = starGeometry();
 
-export interface PolypLook { color: any; glow: any; tissue: any; reach?: number; thick?: number; open?: number; near?: number; }
+export interface PolypLook { color: any; glow: any; tissue: any; reach?: number; thick?: number; open?: number; near?: number; /** Raises the polyp off the skin, in polyp radii: scans smooth their cups away and would swallow it. */ lift?: number; }
 export const night = uniform(0);
 
 /** Fixed random order, so that hitting the instance cap thins polyps evenly instead of dropping one side of the coral. */
@@ -46,7 +46,7 @@ export function polypField(source: Float32Array, parent: THREE.Object3D, look: P
     const out = U.mul(cos(ph)).add(V.mul(sin(ph))).toVar(), curl = splay.add(s.mul(0.55));
     const spine = (time: any) => {
       const sway = sin(time.mul(2.3).add(root.x.mul(90)).add(root.z.mul(70)).add(rnd.mul(1.5))).mul(0.16).add(sin(time.mul(1.3).add(root.y.mul(80))).mul(0.1));
-      const dir = N.mul(cos(curl)).add(out.mul(sin(curl))).add(vec3(1, 0.1, 0.35).mul(sway.mul(s))); return root.xyz.add(N.mul(r.mul(-0.12))).add(out.mul(r.mul(0.42))).add(dir.mul(len.mul(s)));
+      const dir = N.mul(cos(curl)).add(out.mul(sin(curl))).add(vec3(1, 0.1, 0.35).mul(sway.mul(s))); return root.xyz.add(N.mul(r.mul(look.lift ?? -0.12))).add(out.mul(r.mul(0.42))).add(dir.mul(len.mul(s)));
     };
     const T: any = normalize(N.mul(cos(curl)).add(out.mul(sin(curl)))), side: any = normalize(cross(T, out.add(N.mul(0.01)))), up: any = cross(side, T);
     const w = r.mul(look.thick ?? 0.24).mul(mix(float(1.15), float(0.72), s)).mul(star.w.greaterThan(1.5).select(0, star.w.greaterThan(0.5).select(0.8, 1))).mul(fade);

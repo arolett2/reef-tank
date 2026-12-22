@@ -11,12 +11,12 @@ type RGB = [number, number, number];
 export interface Skin {
   body: RGB; edge: RGB; valley: RGB; tissue: RGB;
   glowBody?: [Parameters<typeof pigment>[1], number]; glowEdge?: [Parameters<typeof pigment>[1], number]; glowValley?: [Parameters<typeof pigment>[1], number];
-  polyp?: { color: RGB; glow?: [Parameters<typeof pigment>[1], number]; reach?: number; thick?: number; open?: number }; cups?: boolean; pit?: [number, number]; detail?: number; rough?: number; scatter?: number;
+  polyp?: { color: RGB; glow?: [Parameters<typeof pigment>[1], number]; reach?: number; thick?: number; open?: number; lift?: number }; cups?: boolean; pit?: [number, number]; detail?: number; rough?: number; scatter?: number;
 }
 export const SKINS: Record<string, Skin> = {
   hyacinthus: { body: [0.075, 0.115, 0.045], edge: [0.23, 0.13, 0.54], valley: [0.045, 0.055, 0.02], tissue: [0.20, 0.30, 0.09], glowBody: ['green', 0.22], glowEdge: ['cyan', 0.18], cups: true, polyp: { color: [0.36, 0.46, 0.20], glow: ['green', 0.9], reach: 1.5, open: 0.75 } },
   secale: { body: [0.30, 0.17, 0.30], edge: [0.62, 0.42, 0.60], valley: [0.18, 0.09, 0.18], tissue: [0.52, 0.26, 0.46], glowBody: ['red', 0.10], glowEdge: ['cyan', 0.25], cups: true, polyp: { color: [0.50, 0.42, 0.34], glow: ['green', 0.5] } },
-  seriatopora: { body: [0.52, 0.24, 0.27], edge: [0.80, 0.58, 0.55], valley: [0.34, 0.14, 0.17], tissue: [0.80, 0.34, 0.34], glowBody: ['orange', 0.10], glowEdge: ['orange', 0.10], polyp: { color: [0.62, 0.44, 0.34], open: 0.75 } },
+  seriatopora: { body: [0.36, 0.115, 0.15], edge: [0.66, 0.40, 0.38], valley: [0.20, 0.06, 0.08], tissue: [0.62, 0.20, 0.21], glowBody: ['orange', 0.10], glowEdge: ['orange', 0.10], polyp: { color: [0.27, 0.13, 0.10], open: 0.8, reach: 1.7, thick: 0.20, lift: 0.45 } },
   pavona: { body: [0.13, 0.19, 0.09], edge: [0.52, 0.60, 0.42], valley: [0.10, 0.10, 0.05], tissue: [0.30, 0.42, 0.14], glowBody: ['green', 0.26], glowEdge: ['green', 0.20], glowValley: ['gold', 0.2] },
   goniastrea: { body: [0.20, 0.10, 0.045], edge: [0.26, 0.17, 0.09], valley: [0.05, 0.30, 0.10], tissue: [0.34, 0.20, 0.08], glowBody: ['orange', 0.05], glowValley: ['green', 1.8], pit: [0.02, 0.32], rough: 0.42, scatter: 0.3 },
   mussa: { body: [0.24, 0.030, 0.028], edge: [0.30, 0.10, 0.09], valley: [0.07, 0.20, 0.12], tissue: [0.46, 0.075, 0.05], glowBody: ['red', 0.20], glowValley: ['green', 1.0], pit: [0.05, 0.5], rough: 0.36, scatter: 0.4 },
@@ -40,14 +40,14 @@ export async function loadStony(name: string, lights: ReefLights, over: Partial<
     });
   };
   /** One colony. `at` in tank metres; polyps only where asked, because they matter within arm's length. */
-  const place = async (at: THREE.Vector3, turn = new THREE.Euler(), scale = 1) => {
+  const place = async (at: THREE.Vector3, turn = new THREE.Euler(), scale = 1, _under?: (x: number, z: number) => number) => {
     const o = new THREE.Group(); o.position.copy(at); o.rotation.copy(turn); o.scale.setScalar(scale);
     const near = new THREE.Mesh(close.geometry, mats[0]), far = new THREE.Mesh(mid.geometry, mats[1]);
     for (const m of [near, far]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; o.add(m); }
     near.layers.set(1); o.updateMatrixWorld(true);
     let field: ReturnType<typeof polypField> | null = null;
     if (skin.polyp && (blob.meta as any).layout.polyps.shape[0]) {
-      const p = skin.polyp, look: PolypLook = { color: vec3(...p.color), tissue: vec3(...p.color).mul(1.3).min(1), glow: p.glow ? pigment(lights, ...p.glow) : vec3(0), reach: p.reach, thick: p.thick, open: p.open };
+      const p = skin.polyp, look: PolypLook = { color: vec3(...p.color), tissue: vec3(...p.color).mul(1.3).min(1), glow: p.glow ? pigment(lights, ...p.glow) : vec3(0), reach: p.reach, thick: p.thick, open: p.open, lift: p.lift };
       field = polypField(baked ? baked.polyps : blob.array('polyps'), o, look);
     }
     // Tip colour on cups follows distance to the branch end, like the skin; lips pale a little, and only on young cups.

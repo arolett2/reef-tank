@@ -5,3 +5,4 @@ cd "$(dirname "$0")/../.."; B=(/Applications/Blender.app/Contents/MacOS/Blender 
 [ -f assets/rock/cache/tiles.npz ] || $B assets/rock/tiles.py
 for i in ${@:-1 2 3 4 5}; do $B assets/rock/shape.py -- $i; $B assets/rock/wear.py -- $i; $B assets/rock/paint.py -- $i close; $B assets/rock/paint.py -- $i mid; $B assets/rock/data.py -- $i; $B assets/rock/view.py -- $i assets/rock/turntable-$i.png; $B assets/rock/macro.py -- $i assets/rock/macro-$i.png $([ $i = 5 ] && echo 90 || echo 130); done
 $B assets/rock/finish.py; $B assets/rock/stack.py   # stack needs the sand built too
+python3 -I tools/shrink-glb.py 2048 public/assets/rock/rock-4.glb public/assets/rock/rock-5.glb   # 0.12-0.18 mm per texel is enough for the two small rocks
