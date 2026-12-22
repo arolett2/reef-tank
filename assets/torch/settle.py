@@ -13,9 +13,9 @@ import numpy as np
 
 SEED, K = 7, 14
 HEADS, COLONY_R, COLONY_H = 8, 0.056, 0.080
-PER_HEAD = (82, 96)
+PER_HEAD = (84, 100)
 LENGTH = (0.038, 0.054)        # docs/m0/CORAL.md 7.1
-RADIUS, BULB = 0.00160, 0.00265  # belly and knob radius
+RADIUS, BULB = 0.00190, 0.00172  # belly and knob radius
 FLOW = np.array([0.80, 0.10, 0.25])
 OUT = pathlib.Path(__file__).resolve().parents[2] / 'public/assets/torch'
 rng = np.random.default_rng(SEED)
@@ -32,7 +32,7 @@ def heads():
     rr = np.linalg.norm(p, axis=1)
     c = np.stack([p[:, 0]*COLONY_R, COLONY_H*(1-0.45*rr**2)+rng.normal(0, 0.004, HEADS), p[:, 1]*COLONY_R], 1)
     axis = unit(np.stack([p[:, 0]*0.75, np.ones(HEADS), p[:, 1]*0.75], 1)+rng.normal(0, 0.08, (HEADS, 3)))
-    return c, axis, rng.uniform(0.0130, 0.0150, HEADS)
+    return c, axis, rng.uniform(0.0150, 0.0175, HEADS)
 
 def grow(c, axis, disc):
     root, direc, length, rad, bulb, head = [], [], [], [], [], []
@@ -45,7 +45,7 @@ def grow(c, axis, disc):
         root.append(c[h]+out*(disc[h]*t*lobe)[:, None]+axis[h]*(0.002*(1-t**2))[:, None])
         splay = 0.14+1.30*np.clip((t-0.42)/0.58, 0, 1)**1.25
         direc.append(unit(axis[h]*np.cos(splay)[:, None]+out*np.sin(splay)[:, None]+rng.normal(0, 0.10, (n, 3))))
-        odd = rng.uniform(0, 1, n); length.append(rng.uniform(*LENGTH, n)*(0.92+0.13*t)*np.where(odd < 0.02, 1.55, np.where(odd > 0.94, 0.6, 1))); s = rng.normal(1, 0.09, n)
+        odd = rng.uniform(0, 1, n); length.append(rng.uniform(*LENGTH, n)*(0.92+0.13*t)*np.where(odd < 0.02, 1.35, np.where(odd > 0.94, 0.6, 1))); s = rng.normal(1, 0.09, n)
         rad.append(RADIUS*s); bulb.append(BULB*s*rng.normal(1, 0.06, n)); head.append(np.full(n, h))
     return map(np.concatenate, (root, direc, length, rad, bulb, head))
 
@@ -67,7 +67,7 @@ def settle(root, direc, length, rad, bulb, c, steps=520):
     x = root[:, None]+direc[:, None]*(length[:, None]*s)[..., None]
     bow = unit(rng.normal(0, 1, (N, 3)))*rng.uniform(0.05, 0.30, N)[:, None]
     x += (bow[:, None]*(length[:, None]*s**2)[..., None])
-    r = rad[:, None]*(0.7+0.3*np.sin(np.pi*np.minimum(s/0.8, 1)))+(bulb-rad*0.75)[:, None]*np.exp(-((s-0.95)/0.05)**2); R = r.ravel()
+    r = rad[:, None]*(0.7+0.3*np.sin(np.pi*np.minimum(s/0.8, 1)))+(bulb-rad*0.80)[:, None]*np.exp(-((s-0.95)/0.05)**2); R = r.ravel()
     owner = np.repeat(np.arange(N), K); flow = unit(FLOW); limp = rng.uniform(0.6, 1.3, N)
     for it in range(steps):
         damp = 1-0.7*it/steps

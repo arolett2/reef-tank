@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
 
-// Radius along a 45 mm torch tentacle (docs/m0/CORAL.md 7.1), relative to belly radius 1.6 mm. Revolved, never a cylinder plus a ball.
-const S = [0, 0.05, 0.2, 0.4, 0.7, 0.84, 0.895, 0.945, 0.982, 1], R = [1.2, 1.0, 1.32, 1.6, 1.45, 1.28, 1.72, 2.62, 1.86, 0];
-export const KNOB = { from: 0.84, length: 0.0072, radius: 2.62, belly: 1.6 };
+// Radius in mm along a 45 mm torch tentacle, revolved. Shape follows reference photos V1 (docs/m0/REFERENCES.md): a tapering
+// finger whose rounded tip is barely wider than its neck. The 5-6 mm ball estimated in CORAL.md 7.1 looked like a matchstick.
+const S = [0, 0.05, 0.2, 0.4, 0.65, 0.84, 0.90, 0.945, 0.98, 1], R = [1.9, 1.75, 1.85, 1.9, 1.68, 1.42, 1.5, 1.72, 1.3, 0];
+export const KNOB = { from: 0.84, length: 0.0072, radius: 1.72, belly: 1.9 };
 
 /** Monotone cubic (Fritsch-Carlson): smooth, and never overshoots into a pinch the profile does not have. */
 export function profileRadius(s: number) {

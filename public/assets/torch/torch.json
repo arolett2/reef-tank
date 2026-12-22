@@ -1,1 +1,1 @@
-{"units": "m", "heads": 8, "tentacles": 701, "points": 14, "layout": {"heads": {"offset": 0, "shape": [8, 8]}, "tentacles": {"offset": 256, "shape": [701, 4]}, "refs": {"offset": 11472, "shape": [701, 4]}, "chains": {"offset": 22688, "shape": [701, 14, 4]}}}
+{"units": "m", "heads": 8, "tentacles": 729, "points": 14, "layout": {"heads": {"offset": 0, "shape": [8, 8]}, "tentacles": {"offset": 256, "shape": [729, 4]}, "refs": {"offset": 11920, "shape": [729, 4]}, "chains": {"offset": 23584, "shape": [729, 14, 4]}}}
