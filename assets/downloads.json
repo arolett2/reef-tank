@@ -1,0 +1,87 @@
+[
+ {
+  "name": "hyacinthus",
+  "url": "https://3d-api.si.edu/content/document/3d_package:fb975479-5faf-4ab7-aaae-6fad92f7fd55/USNM_251-150k-4096-high.glb",
+  "bytes": 10687432
+ },
+ {
+  "name": "secale",
+  "url": "https://3d-api.si.edu/content/document/3d_package:cb2e1f4d-8eaa-454b-b61d-cc78b6b64b7b/usnm_268-150k-4096-high.glb",
+  "bytes": 9529048
+ },
+ {
+  "name": "digitifera macro",
+  "url": "https://3d-api.si.edu/content/document/3d_package:bfcdeb60-2d75-4a04-8d16-52f216b33351/USNM_48086_macro-150k-4096-high.glb",
+  "bytes": 5326008
+ },
+ {
+  "name": "goniastrea",
+  "url": "https://3d-api.si.edu/content/document/3d_package:009463d3-6f58-4f5b-8e60-915805a876ee/USNM_91201-150k-4096-high.glb",
+  "bytes": 10828916
+ },
+ {
+  "name": "marshallensis (rock)",
+  "url": "https://3d-api.si.edu/content/document/3d_package:7aea8f79-772b-4a97-b8a0-7b9d7b6ed7c1/Montipora_marshallensis-150k-4096-high.glb",
+  "bytes": 6580212
+ },
+ {
+  "name": "mussa",
+  "url": "https://3d-api.si.edu/content/document/3d_package:7b0bcf89-4494-4f39-a507-ba4dae0f21d2/Mussa_cactus-150k-4096-high.glb",
+  "bytes": 8444200
+ },
+ {
+  "name": "pavona",
+  "url": "https://3d-api.si.edu/content/document/3d_package:1b481481-8f5d-492e-8b52-23a6fe2d9cd9/Pavona_cactus-150k-4096-high.glb",
+  "bytes": 6648444
+ },
+ {
+  "name": "seriatopora",
+  "bytes": 6477848,
+  "url": "https://3d-api.si.edu/content/document/3d_package:4313ff92-0816-476e-aa74-46f296f10074/p0-Part-100k-4096.glb"
+ },
+ {
+  "name": "hyacinthus FULL",
+  "url": "https://3d-api.si.edu/content/document/3d_package:fb975479-5faf-4ab7-aaae-6fad92f7fd55/resources/usnm_251-full_resolution-obj_std.zip",
+  "bytes": 669892475
+ },
+ {
+  "name": "coral_gravel diff",
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_gravel/coral_gravel_diff_4k.jpg",
+  "bytes": 12133953
+ },
+ {
+  "name": "coral_gravel nor_gl",
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_gravel/coral_gravel_nor_gl_4k.jpg",
+  "bytes": 19920020
+ },
+ {
+  "name": "coral_gravel arm",
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_gravel/coral_gravel_arm_4k.jpg",
+  "bytes": 4979366
+ },
+ {
+  "name": "coral_gravel disp",
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_gravel/coral_gravel_disp_4k.jpg",
+  "bytes": 2875552
+ },
+ {
+  "name": "coral_ground_02 diff",
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_ground_02/coral_ground_02_diff_4k.jpg",
+  "bytes": 9219183
+ },
+ {
+  "name": "coral_ground_02 nor_gl",
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_ground_02/coral_ground_02_nor_gl_4k.jpg",
+  "bytes": 14850632
+ },
+ {
+  "name": "coral_ground_02 arm",
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_ground_02/coral_ground_02_arm_4k.jpg",
+  "bytes": 4683521
+ },
+ {
+  "name": "coral_ground_02 disp",
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_ground_02/coral_ground_02_disp_4k.jpg",
+  "bytes": 1737481
+ }
+]

@@ -1,0 +1,14 @@
+# Decisions
+
+Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the owner was away (from 2026-12-21, "please make your best decisions"); any of these can be overruled.
+
+| # | Date | By | Decision | Why |
+|---|---|---|---|---|
+| 1 | 12-21 | Owner | Watch and lean in; home reef tank; free scans plus Blender; coral close-ups come first | Scope questions |
+| 2 | 12-21 | Owner | Download the 17 CC0 files in m0/DOWNLOADS.md; keep 5 private reference photos, never published or used as textures | Approval |
+| 3 | 12-21 | Owner | Daytime light is crisp white-blue; main torch coral is pale with green tips | Approval |
+| 4 | 12-21 | Lead | Hero stony coral is Acropora hyacinthus USNM 251, not A. valenciennesi | The latter is one broken branch, seen in the Smithsonian viewer |
+| 5 | 12-21 | Lead | Pavona cactus replaces plating Montipora; Seriatopora replaces Pocillopora; M. marshallensis becomes reef rock | Shapes checked in Smithsonian previews |
+| 6 | 12-21 | Lead | Torch tentacle tips barely wider than the shaft, against the 5-6 mm estimate in CORAL.md | Reference photos |
+| 7 | 12-21 | Lead | Tentacles move by a small GPU simulation, not a sine sway | Real lag, constant length, and fish can push them |
+| 8 | 12-21 | Lead | Limits while the owner is away: nothing published, pushed or bought, and no downloads beyond decision 2 | Not covered by "best decisions" |
