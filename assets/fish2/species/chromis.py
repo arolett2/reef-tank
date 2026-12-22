@@ -14,6 +14,7 @@ EYE = dict(s=.112, v=.034, dia=.089, pupil=.62, bulge=.23)
 SCALE = dict(pitch=.0278, s=[0, .10, .20, .30, .50, .80, 1.], size=[.42, .46, .66, .92, 1., .80, .55])
 MESH = dict(lips=16, head=40, trunk=34, around=66)
 PINCH = ((1, .27, .83, .55), (-1, .56, .83, .55))
+TAIL_END, LEVEL = .60, (.88, .985)
 DENSE = ((.034, .055, 1.4),)
 MID = dict(lips=7, head=16, trunk=20, around=30, cols={'dorsal': 2, 'caudal': 2}, rows=7)
 
@@ -75,18 +76,18 @@ def fins(b):
     edge = hull([(.272, .205), (.292, .268), (.350, .325), (.460, .350), (.580, .338), (.700, .312), (.830, .290), (1.010, .283), (.925, .185), (.870, .125), (.810, .095)])
     an = np.r_[np.linspace(66, 46, 12), np.linspace(44, 22, 10)]
     R = [ray((x, b.top_at(x) - .012, 0), a, reach_edge((x, b.top_at(x) - .012), a, edge), i < 12, .04) for i, (x, a) in enumerate(zip(s, an))]
-    out.append(Fin('dorsal', 1, R, Z, corner=((1.2, .12), (1.6, .3)), notch_soft=.002, notch_spine=.010, wave=(.004, 1.5, .1), pleat=.0010, edges=('first', 'last'), cols=4, rows=9, seed=3, trans=T, raycut=.70, rod=.0016, ragged=0, rise=(.05, .28)))
+    out.append(Fin('dorsal', 1, R, Z, corner=((1.2, .12), (1.6, .3)), notch_soft=.002, notch_spine=.010, wave=(.004, 1.5, .1), pleat=.0010, edges=('first', 'last'), cols=4, rows=9, seed=3, trans=T, raycut=.70, rod=.0016, ragged=0, rise=(.05, .28), quick=(.004, .04)))
     # caudal: deep fork, outer rays drawn out into filaments
     n = 19; k = np.linspace(1, -1, n); L = pchip([-.22, 0, .22, .45, .62, .74, .84, .90, .95, 1], [.178, .168, .178, .206, .246, .300, .386, .348, .208, .098], np.abs(k)); L = L*(1 + .03*k)
     R = [dict(root=(.992 - .010*x*x, .002 + .062*x, 0), dir=(np.cos(np.radians(31*x)), np.sin(np.radians(31*x)), 0), len=l, spine=False, curl=(.02, -.13*x*abs(x), .03*x)) for x, l in zip(k, L)]
-    out.append(Fin('caudal', 3, R, Z, notch_soft=.004, wave=(.009, .9, .3), pleat=.0011, edges=('first', 'last'), cols=4, rows=12, seed=5, root_t=.0135, trans=T, raycut=.65, rod=.0017, ragged=0, rise=(.26, .52)))
+    out.append(Fin('caudal', 3, R, Z, notch_soft=.004, wave=(.009, .9, .3), pleat=.0011, edges=('first', 'last'), cols=4, rows=12, seed=5, root_t=.0135, trans=T, raycut=.65, rod=.0017, ragged=0, rise=(.24, .50), quick=(.02, .42)))
     # anal II,10
     s = np.r_[.575, .597, np.linspace(.620, .795, 10)]; edge = hull([(.556, -.190), (.580, -.265), (.640, -.322), (.740, -.338), (.850, -.318), (.925, -.262), (.905, -.175), (.805, -.090)])
     an = np.r_[62, 58, np.linspace(54, 24, 10)]
     R = [ray((x, -b.bot_at(x) + .012, 0), -a, reach_edge((x, -b.bot_at(x) + .012), -a, edge), i < 2, .04) for i, (x, a) in enumerate(zip(s, an))]
-    out.append(Fin('anal', 2, R, Z, corner=((1.2, .15), (1.6, .3)), notch_soft=.002, notch_spine=.010, wave=(.004, 1.0, .5), pleat=.0010, edges=('first', 'last'), cols=4, rows=9, seed=8, trans=T, raycut=.70, rod=.0016, ragged=0, rise=(.05, .28)))
+    out.append(Fin('anal', 2, R, Z, corner=((1.2, .15), (1.6, .3)), notch_soft=.002, notch_spine=.010, wave=(.004, 1.0, .5), pleat=.0010, edges=('first', 'last'), cols=4, rows=9, seed=8, trans=T, raycut=.70, rod=.0016, ragged=0, rise=(.05, .28), quick=(.004, .04)))
     blade = [(.06, -.30), (.34, -.48), (.66, -.42), (.92, -.10), (1.00, .24), (.90, .56), (.66, .70), (.34, .52)]
-    out.append(pectoral(b, (.291, -.014), 56, .015, 40, (44, 0), .258, blade, 17, curl=.02, first=(), last=(), corner=((2.6, .22), (2.2, .22)), sink=(.004, .003), bow=.10, notch_soft=.002, ragged=0, rise=(.08, .30), wave=(.006, .8, .2), pleat=.0009, edges=('first',), cols=3, rows=10, trans=(.55, .90), raycut=.60, root_t=.008, rod=.0013, seed=12))
+    out.append(pectoral(b, (.291, -.014), 56, .015, 40, (44, 0), .258, blade, 17, curl=.02, first=(), last=(), corner=((2.6, .22), (2.2, .22)), sink=(.004, .003), bow=.10, notch_soft=.002, ragged=0, rise=(.08, .30), wave=(.006, .8, .2), pleat=.0009, edges=('first',), cols=3, rows=10, quick=(.004, .10), trans=(.90, 1.), raycut=.35, root_t=.006, rod=.0008, seed=12))
     out.append(pelvic(b, .300, .036, .028, -.05, (-58, -26), [.215, .260, .232, .195, .156, .116], .22, (.09, .02, -.04), corner=((1., .10), (1.8, .3)), notch_soft=.004, notch_spine=.01, ragged=0, rise=(.08, .32), wave=(.008, .8, .4), pleat=.0010, edges=('first',), cols=5, rows=10, seed=14, rod=.0018, trans=T, raycut=.6))
     return out
 
@@ -102,7 +103,7 @@ def skin(P, h):
 
 
 def paint_body(b):
-    P = b.P0; s, v = b.s0, b.v0; k = b.scale; m = scale_mask(b); h = v/np.where(v > 0, np.maximum(b.top_at(s), .02), np.maximum(b.bot_at(s), .02))
+    P = b.P0; s, v = b.s0, b.v0; k = b.scale; m = scale_mask(b); h = b.rel(s, v)
     c = skin(P, h); r2 = np.modf(k['rnd']*53.7)[0]; w = fbm(P, 9, 81, 3)
     # each scale has its own hue between apple green and blue, a pale centre and a dusky pocket behind the next one
     hue = np.clip(.5 + .40*(k['rnd'] - .5) + .7*w, 0, 1); tint = mix(np.broadcast_to(np.array([.98, 1.03, .95]), P.shape), np.array([.95, .98, 1.07]), hue); c = c*(1 + (tint - 1)*(.4 + .6*m)[..., None])
@@ -126,10 +127,11 @@ def paint_body(b):
 
 def paint_fin(f, b):
     P = f.mid; p, d = f.p, f.d_edge; paired = f.name in ('pectoral', 'pelvic'); up = P[..., 1] > 0
-    c = skin(P, np.where(up, .75, -.25)*(0 if paired else 1)); mem = rgb('#6FC4C0')*(1 + .06*fbm(P, 30, 103, 3))[..., None]
-    c = mix(c, mem, smooth(.05, .50, p - .10*(np.abs(f.fr) < .22))); c = mix(c, rgb('#2C8294'), (.35 if not paired else .22)*f.ray*(1 - .4*p)); c = mix(c, rgb('#A6E0D8'), .12*f.joint*f.ray)
+    c = skin(P, 0*p if paired else b.rel(P[..., 0], P[..., 1])); mem = rgb('#6FC4C0')*(1 + .06*fbm(P, 30, 103, 3))[..., None]
+    c = mix(c, mem, smooth(*((.32, .75) if f.name == 'caudal' else (.05, .50)), p - .10*(np.abs(f.fr) < .22))); c = mix(c, rgb('#2C8294'), (.35 if not paired else .22)*f.ray*(1 - .4*p)); c = mix(c, rgb('#A6E0D8'), .12*f.joint*f.ray)
     if not paired: c = mix(c, rgb('#5CAFD6'), .16*(1 - f.ray)*smooth(-.1, .5, fbm(P, 28, 107, 3))*(1 - .5*p))
-    lead = {'pelvic': np.exp(-(f.q/.8)**2), 'caudal': np.exp(-((np.minimum(f.q, f.n - 1 - f.q) - 1.6)/1.5)**2), 'dorsal': .7*np.exp(-(d/.012)**2), 'anal': .7*np.exp(-(f.q/1.2)**2)}.get(f.name, .5*np.exp(-(f.q/.7)**2))
+    if f.name == 'pectoral': c = skin(P, .10 + 0*p)*(.88 - .08*smooth(.05, .5, p) + .22*f.ray)[..., None]*[.95, 1., 1.12]          # clear skin: the colour of the flank behind it, fine rays a little lighter
+    lead = {'pelvic': np.exp(-(f.q/.8)**2), 'caudal': np.exp(-((np.minimum(f.q, f.n - 1 - f.q) - 1.6)/1.5)**2), 'dorsal': .7*np.exp(-(d/.012)**2), 'anal': .7*np.exp(-(f.q/1.2)**2)}.get(f.name, .30*np.exp(-(f.q/.5)**2))
     c = mix(c, rgb('#3F95DC'), .70*lead*(.7 + .5*fbm(P, 24, 109, 2)))
     if f.name == 'caudal': c = mix(c, rgb('#2F6F8C'), .35*lead*smooth(.1, .6, p))
     return np.clip(c, 0, 1), np.clip(.46 + .05*fbm(P, 60, 113, 2) - .06*f.ray, .3, .9), 1 - .25*np.exp(-p/.05)
@@ -141,5 +143,5 @@ def paint_eye(e):
     streak = noise(np.stack([np.cos(a)*9, sn*9, r*2.2], -1), 1.6, 201) + .6*noise(np.stack([np.cos(a)*22, sn*22, r*3], -1), 1.5, 203); blot = fbm(X, 4, 205, 3)
     c = mix(np.broadcast_to(rgb('#345C68'), X.shape), rgb('#1F4658'), np.clip(.35 + .20*streak + .7*blot, 0, 1)); c = mix(c, rgb('#1F6E7C'), .75*smooth(.15, .95, sn + .15*streak)); c = mix(c, rgb('#6E9CA2'), .25*smooth(.2, 1, -sn))
     x = (r - pe)/.05; c = mix(c, rgb('#E7D48C')*(1 + .12*streak)[..., None], .22*smooth(-.1, .25, x)*(1 - smooth(.5, 1.4, x)))
-    c = mix(c, rgb('#12303A'), .9*smooth(.80, .97, r + .02*streak)); c = mix(c, rgb('#050507'), 1 - smooth(-.04, .03, r - pe))
+    c = mix(c, rgb('#12303A'), .9*smooth(.80, .97, r + .02*streak)); c = mix(c, rgb('#1B5A58'), smooth(1.01, 1.08, r)); c = mix(c, rgb('#050507'), 1 - smooth(-.04, .03, r - pe))          # beyond the iris the ball is covered by skin
     return np.clip(c, 0, 1), np.where(r < pe, .06, .28) + .3*smooth(.88, 1, r)

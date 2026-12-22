@@ -100,9 +100,9 @@ def texel_params(name):
 
 class Patch:
     """P: dense grid (h,w,3) in fish space; us, vs: where the mesh takes vertices."""
-    def __init__(s, name, P, us, vs, colour, ref, wrap=False, P_mesh=None):
+    def __init__(s, name, P, us, vs, colour, ref, wrap=False, P_mesh=None, level=None):
         s.name, s.P, s.us, s.vs = name, P, np.asarray(us), np.asarray(vs)
-        s.colour, s.ref, s.wrap = colour, ref, wrap
+        s.colour, s.ref, s.wrap, s.level = colour, ref, wrap, level      # level: share by which normals turn sideways
         s.P_mesh = P if P_mesh is None else P_mesh
 
     def sample(s, G):
@@ -124,7 +124,7 @@ class Patch:
         if s.wrap: N[0] = N[-1] = N[0] + N[-1]
         N = unit(N)
         s.sign = 1. if np.sum(N*s.ref(V)) > 0 else -1.
-        N = N*s.sign
+        N = s.sideways(N*s.sign, s.half(s.vs, nc), s.sample(s.level)) if s.level is not None else N*s.sign
         us3 = s.us; T = np.gradient(V, us3, axis=1)
         if s.wrap:
             up = -np.gradient(np.concatenate([V[-2:-1], V, V[1:2]]),
@@ -148,9 +148,15 @@ class Patch:
         s.C = s.sample(s.colour)
         return s
 
+    @staticmethod
+    def half(v, n): k = v < .5 - 1e-9; m = np.where(np.abs(v - .5) <= 1e-9)[0]; k[m[:1]] = True; return np.repeat(np.where(k, 1., -1.)[:, None], n, 1)     # which flank a row of the loft is on
+    @staticmethod
+    def sideways(N, z, w): return unit(N + (np.where(z < 0, -1., 1.)[..., None]*[0, 0, 1.] - N)*w[..., None])
+
     def bake(s, out):
         """Tangent-space normal map of the dense surface over the coarse mesh."""
-        N = grid_normals(out(s.P))*s.sign
+        Q = out(s.P); N = grid_normals(Q)*s.sign
+        if s.level is not None: N = s.sideways(N, s.half(texel_params(s.name)[1][:, 0], Q.shape[1]), s.level)
         U, V = texel_params(s.name); U, V = np.clip(U[0], 0, 1), np.clip(V[:, 0], 0, 1)
         j = np.clip(np.searchsorted(s.us, U, 'right')-1, 0, len(s.us)-2); i = np.clip(np.searchsorted(s.vs, V, 'right')-1, 0, len(s.vs)-2)
         b = ((U-s.us[j])/(s.us[j+1]-s.us[j]))[None, :, None]; a = ((V-s.vs[i])/(s.vs[i+1]-s.vs[i]))[:, None, None]
@@ -168,8 +174,9 @@ class Body:
         b.sp = sp; S = sp.STATIONS
         s, top, bot, hw = (np.array(S[k], float) for k in ('s', 'top', 'bot', 'hw'))
         # nose cap in front, and the tail base thinned to a wedge that the caudal fin leaves
-        s = np.r_[-.005, s, 1.012, 1.026, 1.040, 1.050]; z = lambda a, *k: np.r_[0., a, a[-1]*np.array(k)]
-        top, bot, hw = z(top, .985, .88, .58, .04), z(bot, .985, .88, .58, .04), z(hw, .70, .34, .15, .05)
+        # and drawn out so far that its skin meets the fin's at a glancing angle, without a rim
+        s = np.r_[-.005, s, 1 + getattr(sp, 'TAIL_END', 1.)*np.array([.020, .045, .070, .090])]; z = lambda a, *k: np.r_[0., a, a[-1]*np.array(k)]
+        top, bot, hw = z(top, .99, .93, .72, .10), z(bot, .99, .93, .72, .10), z(hw, .64, .30, .10, .02)
         r = (top + bot)/4 + hw/2
         a = np.r_[0, np.cumsum(np.hypot(np.diff(s), np.diff(r)))]
         b.a, b.s, b.top, b.bot, b.hw = a, s, top, bot, hw
@@ -228,8 +235,18 @@ class Body:
         b.s0, b.v0 = P[..., 0], P[..., 1]; b.side = np.sign(P[..., 2])
         D, b.cavity = sp.head(b)                                       # macro shape, in the mesh
         D = D*(1 - smooth(0, .3, k)); b.Pm = P + N*D[..., None]
-        b.scale = b.scales(); micro = sp.micro(b)*(1 - smooth(0, .1, k))
+        b.scale = b.scales(); b.level = b.lateral_weight(); micro = sp.micro(b)*(1 - smooth(0, .1, k))
         b.P = b.Pm + N*micro[..., None]
+
+    def rel(b, s, v):
+        """Height as a share of the back or belly line, the same for body and fins, so that colour runs on."""
+        q = np.minimum(s, .985); return np.clip(v/np.where(v > 0, np.maximum(b.top_at(q), .02), np.maximum(b.bot_at(q), .02)), -1, 1)
+
+    def lateral_weight(b):
+        """Where a median fin leaves the body, 0-1: there the skin turns to face sideways as the fin does, so light has no edge to catch."""
+        s, y = b.s0, b.rel(b.s0, b.v0); w = smooth(.965, 1.005, s)
+        for sg, s0, s1, _ in getattr(b.sp, 'PINCH', ()): w = np.maximum(w, smooth(*getattr(b.sp, 'LEVEL', (.66, .93)), y*sg)*smooth(s0, s0 + .10, s)*(1 - smooth(s1 - .03, s1 + .03, s)))
+        return w
 
     def a_of_s(b, s): return np.interp(s, b.s, b.a)
 
@@ -244,14 +261,16 @@ class Body:
         i0, it, i1 = (np.argmin(abs(phi - v)) for v in (0, np.pi/2, np.pi))
         W = np.where((phi < np.pi/2)[:, None], arc - arc[i0], arc[i1] - arc)/pt
         rowh, R = .56, .80; side = (phi < np.pi/2)[:, None]*1
+        q = sp.SCALE.get('warp', 0.)
+        if q: X, W = X + q*fbm(b.P0, 13, 131, 3), W + q*fbm(b.P0, 13, 137, 3)      # rows wander and crowd a little, as on a real flank
         best = np.full(X.shape, 1e9); du = np.zeros_like(X); e = np.zeros_like(X); ident = np.zeros(X.shape, np.int64); dw = np.zeros_like(X)
         j0 = np.round(W/rowh).astype(int)
         for dj in (-1, 0, 1):
             j = j0 + dj; off = .5*(j & 1); i0_ = np.floor(X - off).astype(int)
             for di in (-1, 0, 1):
                 i = i0_ + di; h = (i*7919 + j*104729 + side*31)
-                cx = i + off + .05*np.sin(h*1.7); x, y = X - cx, W - j*rowh
-                dist = np.hypot(x, y*(1 + .10*np.sin(h*.9)))
+                cx = i + off + sp.SCALE.get('loose', .05)*np.sin(h*1.7); x, y = X - cx, W - j*rowh
+                dist = np.hypot(x, y*(1 + .10*np.sin(h*.9)))*(1 + sp.SCALE.get('sizes', 0.)*np.sin(h*2.3))
                 ok = (dist < R) & (cx < best)
                 best = np.where(ok, cx, best); du = np.where(ok, x, du); dw = np.where(ok, y, dw); e = np.where(ok, 1 - dist/R, e); ident = np.where(ok, h, ident)
         rnd = np.modf(np.abs(np.sin(ident*12.9898)*43758.5453))[0]
@@ -264,15 +283,17 @@ class Body:
         if dense:                                                          # closer rows at the eye and the pectoral base
             x, y = np.linspace(0, 1, 4001), 0; col = b.P0[:, np.argmin(np.abs(b.s0[0] - .26))]; y = np.interp(x, np.clip(texel_params('body')[1][:, 0], 0, 1), col[:, 1])
             g = np.r_[0, np.cumsum(1 + sum(k*np.exp(-((y - at)/w)**2) for at, w, k in dense))[1:]]; v = np.interp(v, g/g[-1], x)
+        i = np.argmin(np.abs(v - .5)); v = np.r_[v[:i], .5, .5, v[i+1:]]             # the ridge line twice, so that each flank keeps its own normals up to it
         col = np.zeros(b.P.shape[:2]+(4,)); col[..., 3] = .06
-        return Patch('body', b.P, t, v, col, lambda V: V*[0, 1, 1], wrap=True, P_mesh=b.Pm)
+        return Patch('body', b.P, t, v, col, lambda V: V*[0, 1, 1], wrap=True, P_mesh=b.Pm, level=b.level)
 
 
 # ---------------------------------------------------------------- fins
 class Fin:
     """rays: list of dict(root, dir, len, spine, curl). nrm(q): sideways direction per ray."""
     def __init__(f, name, fid, rays, nrm, *, notch_soft=.05, notch_spine=.25, wave=(.012, 1.2, 0.), pleat=.0022,
-                 root_t=.006, edges=(), cols=4, rows=10, trans=(.15, .45), rod=.0021, seed=1, nicks=0, raycut=.45, ragged=.009, corrug=0., rise=(-1., -.5), corner=(None, None)):
+                 root_t=.006, edges=(), cols=4, rows=10, trans=(.15, .45), rod=.0021, seed=1, nicks=0, raycut=.45, ragged=.009, corrug=0., rise=(-1., -.5), corner=(None, None), quick=None, stagger=0.):
+        # quick: flex reaches .36 between these shares of the length. The runtime lights skin as fin from .35 on; for upright fins that change is hidden in the body
         # rise: share of the length over which rays grow out of a smooth fleshy root
         if LOD: cols, rows = LOD['cols'].get(name, 1), LOD['rows']
         f.name, f.id, f.rays, f.edges = name, fid, rays, edges
@@ -303,7 +324,7 @@ class Fin:
         o1, o2 = .20*f.gap*s1, .10*f.gap*s2
         wsoft = rod*(1 - .62*p); wsp = rod*1.35*(1 - .72*p); w = np.where(near_sp, wsp, wsoft*(1 - .35*s1 - .15*s2))
         ax = np.abs(x); br = np.abs(np.abs(ax - o1) - o2)
-        f.rel = smooth(*rise, p)
+        f.rel = smooth(*rise, p + stagger*nrng.uniform(-1, 1, n)[i])                # stagger: rays start at uneven heights
         rodp = np.sqrt(np.maximum(1 - (br/(1.25*w))**2, 0))*f.rel; f.ray = np.exp(-(br/(1.1*w))**2)*f.rel
         coarse = np.exp(-(ax/(.18*f.gap))**2)*(1 - .75*s1)*f.rel
         joints = .5 + .5*np.cos(2*np.pi*f.len*p/.0065); f.joint = np.where(near_sp, 0, smooth(.80, 1, joints)*smooth(.12, .3, p))
@@ -317,11 +338,12 @@ class Fin:
         f.d_edge = f.len*(1-p)                                         # distance to the free edge, SL
         if 'first' in edges: f.d_edge = np.minimum(f.d_edge, SIDE + q*f.gap + .03*(1-smooth(.05, .4, p)))
         if 'last' in edges: f.d_edge = np.minimum(f.d_edge, SIDE + (n-1-q)*f.gap + .03*(1-smooth(.05, .4, p)))
-        col = np.zeros(q.shape + (4,)); col[..., 0] = 1; col[..., 1] = p**1.15; col[..., 2] = fid/7
+        col = np.zeros(q.shape + (4,)); col[..., 0] = 1; col[..., 1] = p**1.15 if quick is None else pchip([0, *quick, .75, 1], [0, .005, .36, .78, 1], p); col[..., 2] = fid/7
         col[..., 3] = (trans[0] + (trans[1]-trans[0])*p**.8)*(1 - raycut*np.maximum(coarse, .9*sp*coarse))
         f.colour = col; f.us = np.linspace(0, 1, (n-1)*cols+1)
         if not LOD: x = np.array([.04, .13, .37, .62])/(n-1); f.us = np.unique(np.round(np.r_[f.us, x[:4 if corner[0] else 0], 1 - x[:4 if corner[1] else 0]], 7))
         f.vs = 1 - np.linspace(1, 0, rows)**1.0
+        if quick and name != 'caudal': f.vs = np.r_[np.linspace(0, .80, len(f.vs) - 2), 1 - quick[1], 1.]
         f.vs = np.unique(np.r_[f.vs, .03])
 
     def patches(f, mirror=False, fid=None):
@@ -336,8 +358,16 @@ class Fin:
         return r
 
 
+def join_tail(patch, body, f):
+    """The end of the body lies on the tail fin: give it the fin's id, flex and light, so both bend and shade as one."""
+    s, v = patch.sample(body.s0), patch.sample(body.v0); Q = f.mid[::4, ::4].reshape(-1, 3)[:, :2]; G = f.colour[::4, ::4].reshape(-1, 4); at = np.argwhere(s > .985)
+    for i, j in at:
+        d = (Q[:, 0] - s[i, j])**2 + (Q[:, 1] - v[i, j])**2; w = np.exp(-(d - d.min())/.004**2); g = (G*w[:, None]).sum(0)/w.sum(); g[1] *= smooth(.985, 1., s[i, j]); patch.C[i, j] = g
+
+
 # ---------------------------------------------------------------- eye
-REACH = 1.24     # the ball goes on under the skin to this many eye radii
+REACH = 1.24     # the ball goes on under the skin to this many eye radii, so that no edge shows when it turns
+PIVOT = .60      # depth of the point it turns about, in ball depths. Nearer the front the pupil moves less, but the hidden rim breaks through the skin (.20 did)
 
 
 class Eye:
@@ -351,9 +381,8 @@ class Eye:
         # u angle, v radius: polar strip keeps rings crisp
         e.ang = U*2*np.pi; e.r = np.clip(V, 0, 1)*REACH
         pr = c['pupil']; b = c['bulge']*c['dia']; e.ball = (R*R + b*b)/(2*b)
-        e.pivot = e.E - n*(e.ball - b)*.6                                     # the runtime turns the eye about this point, so it slides in its socket
-        # one smooth dome; the lens stands out a hair through the pupil
-        h = e.dome(e.r, 0) + .0009*(R/.035)*(1 - smooth(pr*.80, pr*1.04, e.r)); e.P = e.place(e.r, h)
+        e.pivot = e.E - n*(e.ball - b)*PIVOT                               # the runtime turns the eye about this point, so it slides in its socket
+        h = e.dome(e.r, 0); e.P = e.place(e.r, h)
 
     def dome(e, r, lift):
         q = e.ball + lift; return np.sqrt(np.maximum(q*q - (r*e.R)**2, 1e-9)) - (e.ball - e.C['bulge']*e.C['dia'])
@@ -364,8 +393,8 @@ class Eye:
 
     def patch(e):
         col = np.zeros(e.P.shape[:2]+(4,)); col[..., 2] = 1; ref = e.n*[-1, 1, 1]
-        pr = e.C['pupil']; v = np.array([0, .25*pr, .5*pr, .75*pr, .92*pr, pr, 1.05*pr, 1.18*pr, .75, .87, .97, 1.06, REACH])/REACH
-        if LOD: v = np.array([0, .5*pr, .92*pr, 1.05*pr, .78, 1., REACH])/REACH
+        pr = e.C['pupil']; v = np.array([0, .25*pr, .5*pr, .75*pr, .92*pr, pr, 1.05*pr, 1.18*pr, .75, .87, .97, 1.06, REACH])/REACH; v = np.unique(np.round(v, 5))
+        if LOD: v = np.array([0, .5*pr, .92*pr, 1.05*pr, .78, 1., REACH])/REACH; v = np.unique(np.round(v, 5))
         return Patch('eye', e.P, np.linspace(0, 1, 17 if LOD else 33), v, col, lambda V: np.broadcast_to(ref, V.shape))
 
     def cornea(e):
@@ -374,6 +403,39 @@ class Eye:
 
 
 # ---------------------------------------------------------------- shared head and fin parts
+def field(f, G, s, v, step=.0005):
+    """Look a fin texture G up by position (s, v), for the skin that lies over the fin's root. Returns values and where they hold."""
+    lo = f.mid[..., :2].min((0, 1)); i = np.round((f.mid[..., :2] - lo)/step).astype(int); n = i.max((0, 1)) + 1; k = (i[..., 0]*n[1] + i[..., 1]).ravel(); m = np.bincount(k, minlength=n[0]*n[1]).astype(float)
+    T = [np.bincount(k, G[..., c].ravel(), n[0]*n[1]).reshape(n) for c in range(G.shape[-1])]; m = m.reshape(n)
+    box = lambda A: sum(np.roll(A, (x, y), (0, 1)) for x in (-1, 0, 1) for y in (-1, 0, 1)); hole = m == 0; m2 = box(m); T = [np.where(hole, box(t)/np.maximum(m2, 1), t/np.maximum(m, 1)) for t in T]; ok = m2 > 0
+    x, y = (np.asarray(s) - lo[0])/step, (np.asarray(v) - lo[1])/step; a, b = np.clip(np.floor(x), 0, n[0]-2).astype(int), np.clip(np.floor(y), 0, n[1]-2).astype(int); fx, fy = np.clip(x - a, 0, 1), np.clip(y - b, 0, 1)
+    inside = (x > 0) & (y > 0) & (x < n[0]-1) & (y < n[1]-1) & ok[a, b] & ok[a+1, b+1] & ok[a+1, b] & ok[a, b+1]
+    return np.stack([(t[a, b]*(1-fx) + t[a+1, b]*fx)*(1-fy) + (t[a, b+1]*(1-fx) + t[a+1, b+1]*fx)*fy for t in T], -1), inside
+
+
+# flex over the distance inside the outline. The runtime turns flesh light into fin light between flex 0 and .35, with a dark middle, which is passed quickly
+RAMP = [0, .020, .055, .080, .112], [.36, .335, .28, .08, 0]
+
+
+def sail_depth(b, s, v, f):
+    """Distance of skin inside the back or belly line, growing past both ends of fin f so that its field tapers off there, and 0-1 where there is any."""
+    up = f.name == 'dorsal'; g = .06 if up else .13; x = [r['root'][0] for r in f.rays]; h = b.top_at(s) if up else b.bot_at(s)
+    return np.where((v > 0) == up, (h - np.abs(v))*np.maximum(1, .20/h), 9.) + .14*(1 - smooth(x[0] - g, x[0] + .015, s)*(1 - smooth(x[-1] - .02, x[-1] + .045, s))), smooth(x[0] - g, x[0] - g + .01, s)*(1 - smooth(x[-1] + .035, x[-1] + .045, s))
+
+
+def lift_mid(c, flex):
+    """Skin half way from flesh to fin gets least light in the runtime, and warm light; the pigment is paler there by as much."""
+    k = smooth(0, .35, flex); return c*(1 + (4*k*(1 - k))[..., None]*[.03, .05, 0])
+
+
+def join_sails(patch, b, fins):
+    """The ridge under a long fin is lit as fin up to its outline (r = 1, rising flex, id 0: it takes no part in folding), so the outline shows no step of light."""
+    s, v = patch.sample(b.s0), patch.sample(b.v0)
+    for f in fins:
+        d, on = sail_depth(b, s, v, f); d = np.maximum(d, 0); r = smooth(.150, .118, d); x = pchip(*RAMP, d); m = (d < .16) & (on > 0) & (s < .985)
+        patch.C[m] = np.stack([r, x, 0*r, .06 + .79*r], -1)[m]
+
+
 def orbit(b, D, cav, *, sink=.0022, rim=.0010, crease=.7, reach=1.65, wide=.0050):
     """Seat each eye on a flat bed so that it meets the skin in a clean ring."""
     R = b.sp.EYE['dia']/2; k = R/.040
@@ -390,9 +452,9 @@ def pits(b, D, cav, spots, depth=.004, dark=1.):
     return D, cav
 
 
-def flap(b, D, cav, edge, lo, hi, amp, run, dark, w=1.):
+def flap(b, D, cav, edge, lo, hi, amp, run, dark, w=1., ends=(.04, .035)):
     """Raised plate ending along s = edge(v), then a drop and a crease: gill cover, preopercle."""
-    x = b.s0 - pchip(*edge, b.v0); f = smooth(lo, lo + .04, b.v0)*(1 - smooth(hi - .035, hi, b.v0))
+    x = b.s0 - pchip(*edge, b.v0); f = smooth(lo, lo + ends[0], b.v0)*(1 - smooth(hi - ends[1], hi, b.v0))
     D = D + f*(amp*smooth(-run, -.005, x)*(1 - smooth(-.003*w, .0035*w, x)) - .5*amp*gauss(x - .0055*w, .0055*w)); return D, cav + dark*f*gauss(x - .0035*w, .0040*w), x, f
 
 

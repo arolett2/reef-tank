@@ -14,7 +14,7 @@ export interface Skin {
   polyp?: { color: RGB; glow?: [Parameters<typeof pigment>[1], number]; reach?: number; thick?: number; open?: number; lift?: number }; cups?: boolean; pit?: [number, number]; detail?: number; rough?: number; scatter?: number;
 }
 export const SKINS: Record<string, Skin> = {
-  hyacinthus: { body: [0.075, 0.115, 0.045], edge: [0.23, 0.13, 0.54], valley: [0.045, 0.055, 0.02], tissue: [0.20, 0.30, 0.09], glowBody: ['green', 0.22], glowEdge: ['cyan', 0.18], cups: true, polyp: { color: [0.36, 0.46, 0.20], glow: ['green', 0.9], reach: 1.5, open: 0.75 } },
+  hyacinthus: { body: [0.075, 0.115, 0.045], edge: [0.195, 0.11, 0.46], valley: [0.045, 0.055, 0.02], tissue: [0.20, 0.30, 0.09], glowBody: ['green', 0.22], glowEdge: ['cyan', 0.18], cups: true, polyp: { color: [0.36, 0.46, 0.20], glow: ['green', 0.9], reach: 1.5, open: 0.75 } },
   secale: { body: [0.19, 0.075, 0.20], edge: [0.46, 0.27, 0.48], valley: [0.10, 0.04, 0.10], tissue: [0.40, 0.17, 0.36], glowBody: ['red', 0.10], glowEdge: ['cyan', 0.25], cups: true, polyp: { color: [0.50, 0.42, 0.34], glow: ['green', 0.5] } },
   seriatopora: { body: [0.36, 0.115, 0.15], edge: [0.66, 0.40, 0.38], valley: [0.20, 0.06, 0.08], tissue: [0.62, 0.20, 0.21], glowBody: ['orange', 0.10], glowEdge: ['orange', 0.10], polyp: { color: [0.27, 0.13, 0.10], open: 0.8, reach: 1.7, thick: 0.20, lift: 0.45 } },
   pavona: { body: [0.13, 0.19, 0.09], edge: [0.52, 0.60, 0.42], valley: [0.10, 0.10, 0.05], tissue: [0.30, 0.42, 0.14], glowBody: ['green', 0.26], glowEdge: ['green', 0.20], glowValley: ['gold', 0.2] },
@@ -33,10 +33,16 @@ export async function loadStony(name: string, lights: ReefLights, over: Partial<
     const d = p.map ? (texture(p.map).r.sub(0.5) as any) : float(0), blotch = d.mul(skin.detail ?? 1.1).add(1);
     const hollow = smoothstep(0.05, 0.75, mask.a).mul(0.72).add(0.28);
     // The foot of a colony is old skeleton under crust, not flesh.
-    const foot = given ? float(0) : (smoothstep(high * 0.30, high * 0.10, positionGeometry.y.add(d.mul(high * 0.18))) as any).mul(smoothstep(0.75, 0.45, mask.a)).max(smoothstep(0.22, 0.02, mask.r.add(d.mul(0.12)))), crust = mix(vec3(0.20, 0.17, 0.13), vec3(0.20, 0.075, 0.12), smoothstep(-0.05, 0.10, d));
+    const foot = given ? float(0) : (smoothstep(high * 0.30, high * 0.10, positionGeometry.y.add(d.mul(high * 0.18))) as any).mul(smoothstep(0.75, 0.45, mask.a)).max(smoothstep(0.22, 0.02, mask.r.add(d.mul(0.12))));
+    // Bird's nest and cactus coral carry the reef rock's own stone pattern on their feet, so foot and rock read as one piece.
+    const rooted = name === 'seriatopora' || name === 'pavona', crust = rooted
+      ? mix(vec3(0.65, 0.49, 0.355).mul(d.add(0.47).mul(2.45).clamp(0.05, 1.05)), vec3(0.32, 0.106, 0.176).mul(float(0.47).sub(d).mul(2.6).clamp(0.05, 1.05)), smoothstep(-0.04, 0.10, d))
+      : mix(vec3(0.20, 0.17, 0.13), vec3(0.20, 0.075, 0.12), smoothstep(-0.05, 0.10, d)).mul(blotch);
+    // Meat coral: every polyp its own shade, some down to deep wine.
+    const wine: any = name === 'mussa' ? smoothstep(0.0, -0.46, d).mul(0.85) : float(0), edge = tip.mul(wine.oneMinus());
     const thin = smoothstep(2.5, 0.4, mm), glow = [skin.glowBody && pigment(lights, ...skin.glowBody), skin.glowEdge && pigment(lights, ...skin.glowEdge).mul(tip.mul(0.85).add(thin.mul(0.15))), skin.glowValley && pigment(lights, ...skin.glowValley).mul(pit)].filter(Boolean).reduce((a: any, b: any) => (a ? a.add(b) : b), null as any);
     return living({
-      color: mix(mix(mix(c(skin.body), c(skin.valley), pit), c(skin.edge), tip), crust, foot).mul(blotch).mul(hollow), glow: glow?.mul(blotch).mul(foot.oneMinus()).mul(hollow), tissue: mix(c(skin.tissue), c(skin.edge), tip).mul(foot.oneMinus()).mul(hollow), thicknessMM: mm.mul(0.55).add(0.25), ao: mask.a.pow(1.2),
+      color: mix(mix(mix(mix(c(skin.body), vec3(0.15, 0.012, 0.016), wine), c(skin.valley), pit), c(skin.edge), edge).mul(blotch), crust, foot).mul(hollow), glow: glow?.mul(blotch).mul(foot.oneMinus()).mul(hollow), tissue: mix(mix(c(skin.tissue), vec3(0.22, 0.022, 0.024), wine), c(skin.edge), edge).mul(foot.oneMinus()).mul(hollow), thicknessMM: mm.mul(0.55).add(0.25), ao: mask.a.pow(1.2),
       scatter: float(skin.scatter ?? 0.16).mul(mask.a.mul(0.8).add(0.2)), seep: vec3(0.10, 0.075, 0.05), softShadowMM: given ? float(2.6) : undefined /* a cup is thin, but the finger it stands on lets light in as far as its own skin does */, roughness: float(skin.rough ?? 0.5), normal: p.normalMap ? normalMap(texture(p.normalMap), vec2(1, 1)) : undefined, wrap: 0.4,
     });
   };
@@ -52,7 +58,7 @@ export async function loadStony(name: string, lights: ReefLights, over: Partial<
       field = polypField(baked ? baked.polyps : blob.array('polyps'), o, look);
     }
     // Cups take their tip colour and shade from the skin under them (baked by colony.py); only their lips pale a little.
-    const cups = baked ? cupField(baked, o, (m, tip, seed, foot, shade) => make({ map: null, normalMap: null }, vec4(m.r.mul(foot.oneMinus()).add(foot.mul(0.25)), tip.add(m.g.mul(seed.mul(0.10).add(0.06))), m.b.mul(0.8), m.a.pow(0.7).mul(foot.mul(-0.30).add(1)).mul(shade.mul(0.8).add(0.2))))) : null;
+    const cups = baked ? cupField(baked, o, (m, tip, seed, foot, shade) => make({ map: null, normalMap: null }, vec4(m.r.mul(foot.oneMinus()).add(foot.mul(0.25)), tip.add(m.g.mul(seed.mul(0.10).add(0.06))), m.b.mul(0.8), m.a.pow(0.7).mul(foot.mul(-0.30).add(1)).mul(shade.mul(0.65).add(0.35))))) : null;
     const c = new THREE.Vector3(); const box = new THREE.Box3().setFromObject(far); box.getCenter(c); const R = box.getSize(new THREE.Vector3()).length() / 2;
     return {
       object: o, centre: c, radius: R, solids: spheres.map(([x, y, z, r]) => { const v = o.localToWorld(new THREE.Vector3(x, y, z)); return [v.x, v.y, v.z, r * scale] as [number, number, number, number]; }),

@@ -5,22 +5,65 @@ subdivision turns it into one smooth skin, so lash roots are round fillets. That
 attributes are read back from the smooth skin, and texture coordinates are a function of the attributes, so no seam at a root."""
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from softlib import *
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'mussa/rooted')); import root as RT; import ground as GND; from root import Ground
 rng = np.random.default_rng(20261221); clear(); OUT = ROOT/'public/assets/zoanthid'; HERE = ROOT/'assets/zoanthid'; TW = 2*np.pi
 # ---------------------------------------------------------------- rock patch and packing
-PATCH = 48.
-def outline(th): return PATCH*(1+.07*rnoise(th, 2, 4, 5)+.035*rnoise(th, 5, 11, 6))
-def rock(X, Z):
-    P = np.stack([X, Z], -1); q = np.hypot(X, Z)/PATCH; return 8*(1-q**2)+2.6*noise(P, 58, 1)+1.4*noise(P, 27, 2)-1.5
-def rock_n(X, Z, e=1.5): return unit(np.stack([-(rock(X+e, Z)-rock(X-e, Z))/(2*e), np.ones_like(X), -(rock(X, Z+e)-rock(X, Z-e))/(2*e)], -1))
-NP = 58; th0 = rng.uniform(0, TW, NP); rr = PATCH*np.sqrt(rng.uniform(0, 1, NP))*.86; XZ = np.stack([rr*np.cos(th0), rr*np.sin(th0)], 1)
-r = np.clip(rng.normal(6.35, .75, NP), 4.4, 7.); edge0 = rr/PATCH; r = np.where((edge0 > .70)&(rng.random(NP) < .35), rng.uniform(2.7, 4.3, NP), r)       # young ones at the margin
-phi = np.radians(rng.normal(15, 14, NP)); half = rng.permutation(NP)[:6]; phi[half] = np.radians(rng.uniform(56, 80, 6)); shut = rng.permutation(np.setdiff1d(np.arange(NP), half))[:3]; reach = r*.97; reach[half] *= .70; reach[shut] *= .55
-for it in range(1500):       # packed until the discs overlap a little: contact then shapes the rims
-    d = XZ[:, None]-XZ[None]; L = np.linalg.norm(d, axis=2)+np.eye(NP)*1e3; w = reach[:, None]+reach[None]; push = np.maximum(w-L, 0)*.2; XZ = XZ+(d/L[..., None]*push[..., None]).sum(1)
-    a = np.arctan2(XZ[:, 1], XZ[:, 0]); q = np.hypot(*XZ.T); lim = outline(a)+2-r*.35; k = np.where(q > lim, lim/q, 1); XZ = XZ*k[:, None]
-q = np.hypot(*XZ.T)/PATCH; out2 = XZ/np.maximum(np.hypot(*XZ.T), 1)[:, None]; gap = np.sort(np.linalg.norm(XZ[:, None]-XZ[None], axis=2)-(r[:, None]+r[None])+np.eye(NP)*99, 1)[:, :3]
-hc = rng.uniform(4.6, 10, NP)*(.55+.45*r/5.5); tilt = rng.normal(0, .15, (NP, 2))+out2*(.62*smoothstep(.45, 1.02, q))[:, None]; n0 = rock_n(*XZ.T); A = unit(n0*.45+np.stack([tilt[:, 0], np.full(NP, .8), tilt[:, 1]], 1)); C = np.stack([XZ[:, 0], rock(*XZ.T)+hc, XZ[:, 1]], 1)
-foot = XZ-A[:, [0, 2]]*(hc*.75)[:, None]; B = np.stack([foot[:, 0], rock(*foot.T)-1.5, foot[:, 1]], 1); Bn = rock_n(*foot.T); hub = rng.uniform(0, TW, NP)
+GR = Ground('zoanthid'); TOPY = 22/GR.scale; REACH = 47.; NP = 58
+def _app_ground():
+    """the lighter rock models and the sand, which are what the app casts its rays at, in this colony's frame"""
+    M = GND.pose('zoanthid'); I = np.linalg.inv(M); J = json.loads((GND.HERE/'pose.json').read_text()); Vs, Fs, n = [], [], 0
+    for m, k in [(np.array(r['m']).reshape(4, 4).T, f'rock/rock-{k}-mid') for r, k in zip(J['rocks'], GND.ROCK)]+[(np.eye(4), 'sand/sand')]:
+        _, _, a, f = GND.read_glb(ROOT/f'public/assets/{k}.glb'); v = a['POSITION'].astype('f8')@m[:3, :3].T+m[:3, 3]; v = (v@I[:3, :3].T+I[:3, 3])/MM; Vs.append(v); Fs.append(f+n); n += len(v)
+    return bvh(np.concatenate(Vs), np.concatenate(Fs))
+APP = _app_ground()
+def ray(x, z, top=TOPY):
+    """height of the first upward surface below `top`, as the app looks for it (mm)"""
+    y = top
+    for _ in range(12):
+        h = APP.ray_cast((x, y, z), (0, -1, 0))
+        if h[0] is None: return np.nan
+        if h[1].y > 0: return h[0].y
+        y = h[0].y-.01
+    return np.nan
+# the rock as a distance field on a 1 mm grid: pores and cracks a sheet of flesh would bridge are closed, single grains smoothed away
+GLO = np.array([-68., -44., -66.]); GAX = [np.arange(a, b+1, 1., 'f4') for a, b in zip(GLO, (68, 40, 66))]; _P = np.stack(np.meshgrid(*GAX, indexing='ij'), -1).reshape(-1, 3).astype('f8')
+def _rock_field():
+    g = np.full(len(_P), 40.)
+    for k in np.unique(GR.K):
+        f = GR.F[GR.K == k]; t = bvh(GR.V, f); h = [t.find_nearest(p) for p in _P.tolist()]; q = np.array([x[0] for x in h]); i = np.array([x[2] for x in h]); w = RT.bary(GR.V[f[i]], q); n = np.einsum('ij,ijk->ik', w, GR.N[f[i]]); d = _P-q; g = np.minimum(g, np.linalg.norm(d, axis=1)*np.where((d*n).sum(1) >= 0, 1, -1))
+    return g.reshape([len(a) for a in GAX]).astype('f4')
+def _shift(a, o, fill):
+    b = np.full(a.shape, fill, 'f4'); s = tuple(slice(max(0, -k), a.shape[i]-max(0, k)) for i, k in enumerate(o)); t = tuple(slice(max(0, k), a.shape[i]-max(0, -k)) for i, k in enumerate(o)); b[s] = a[t]; return b
+def _close(g, R):
+    """fill what a ball of radius R cannot reach"""
+    k = int(R)+2; far = np.maximum(R-g, 0); far[g < 0] = 99; d = np.full(g.shape, 99, 'f4')
+    for o in np.argwhere(np.ones((2*k+1,)*3))-k:
+        l = float(np.linalg.norm(o)); d = np.minimum(d, l+_shift(far, o, 0.)) if l <= k else d
+    return np.minimum(g, R-d)
+GRAW = _rock_field(); GF = RT.gauss(_close(GRAW, 4.), 1.1); GSM = RT.gauss(GF, 3.2)
+at = lambda A, P: RT.tril(A, GLO, 1., np.asarray(P, 'f8'))
+def grad(A, P, e=1.): return unit(np.stack([at(A, P+np.eye(3)[k]*e)-at(A, P-np.eye(3)[k]*e) for k in range(3)], 1))
+def surface(P, it=5):
+    for _ in range(it): P = P-grad(GF, P)*at(GF, P)[:, None]
+    return P
+def _patch():
+    """points on the open rock face that the colony can reach from the middle without leaving the surface"""
+    f = RT.vdb.FloatGrid(9.); f.gridClass = RT.vdb.GridClass.LEVEL_SET; f.copyFromArray(np.clip(GF, -9, 9), ijk=tuple(int(x) for x in GLO)); v, q = f.convertToQuads(); v = v.astype('f8'); F = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]).astype('i8'); n = grad(GSM, v); a = np.arctan2(v[:, 2], v[:, 0]); lim = REACH*(1+.08*rnoise(a, 2, 4, 5)+.05*rnoise(a, 5, 11, 6))
+    ok = (np.hypot(v[:, 0], v[:, 2]) < lim)&(v[:, 1] > -27)&(v[:, 1] < 20)&(n[:, 1] > -.05)
+    for h in (4, 8, 12): ok &= at(GRAW, v+unit(n+[0, .7, 0])*h) > min(h*.55, 4.2)           # room for a stalk and its disc
+    F = F[ok[F].all(1)]; lab = components(len(v), F); use = np.unique(F); c = use[np.linalg.norm(v[use]-[0, 3, 0], axis=1).argmin()]; use = use[lab[use] == lab[c]]; print('PATCH', len(use), 'points, y', v[use, 1].min().round(1), v[use, 1].max().round(1), flush=True); return v[use], n[use]
+SP_, SN_ = _patch()
+r = np.clip(rng.normal(5.7, .8, NP), 4.1, 6.8); r[rng.permutation(NP)[:9]] = rng.uniform(2.7, 4.1, 9); r[:18] = np.maximum(r[:18], 4.6); hc = rng.uniform(4.5, 12.5, NP)*(.5+.5*r/5.5); shy = rng.permutation(NP); half, shut = shy[:5], shy[5:8]
+lean = SN_*[1, 1, 1]; up_ = np.stack([.0+0*lean[:, 0], np.ones(len(lean)), .16+0*lean[:, 0]], 1); ang_ = np.arccos(np.clip((lean*unit(up_)).sum(1), -1, 1)); k_ = np.minimum(1, np.radians(42)/np.maximum(ang_, 1e-6)); TILT = unit(unit(up_)*(1-k_)[:, None]+lean*k_[:, None])      # discs look along the rock's normal, but never more than about 42 degrees from the light
+pick, C, A, B, Bn = [], [], [], [], []; reach = r*np.where(np.isin(np.arange(NP), half), .75, np.where(np.isin(np.arange(NP), shut), .55, 1.))
+for i in range(NP):          # one at a time, each as close to the others as its disc allows
+    t = unit(TILT+rng.normal(0, .13, (1, 3))); c = SP_+(.45*SN_+.55*t)*hc[i]
+    if i == 0: j = np.linalg.norm(SP_-[0, 3, 4], axis=1).argmin()
+    else:
+        D = np.linalg.norm(c[:, None]-np.array(C)[None], axis=2); need = .90*(reach[i]+reach[np.arange(i)]); foot_ = np.linalg.norm(SP_[:, None]-np.array(B)[None], axis=2).min(1) > 4.6; slack = (D-need).min(1); s_ = np.where((slack > 0)&foot_, slack, 1e3)+rng.uniform(0, 2.6, len(c))-.085*SP_[:, 2]+.03*np.abs(SP_[:, 0]); j = s_.argmin()          # more of them on the open front than behind
+        if s_[j] > 900: print('no room after', i); break
+    pick.append(j); C.append(c[j]); A.append(t[j]); Bn.append(SN_[j]); B.append(SP_[j]-SN_[j]*1.4)
+NP = len(pick); r, hc, reach = r[:NP], hc[:NP], reach[:NP]; half, shut = half[half < NP], shut[shut < NP]; C, A, B, Bn = map(np.array, (C, A, B, Bn)); phi = np.radians(rng.normal(15, 13, NP)); phi[half] = np.radians(rng.uniform(56, 80, len(half))); hub = rng.uniform(0, TW, NP); gap = np.sort(np.linalg.norm(C[:, None]-C[None], axis=2)-(r[:, None]+r[None])+np.eye(NP)*99, 1)[:, :3]
 E1 = unit(np.cross(A, np.stack([np.cos(hub), np.zeros(NP), np.sin(hub)], 1)+.01)); E2 = np.cross(A, E1); SEED = (np.arange(NP)*.61803398+.137) % 1; warp = rng.normal(0, 1, (NP, 4)); NT = 10; TILE = rng.permutation(np.arange(NP) % NT); TURN = rng.uniform(0, TW, NP); FLIP = rng.choice([-1., 1.], NP)
 print('LAYOUT polyps', NP, 'disc dia', np.percentile(2*r, [0, 25, 50, 75, 100]).round(1), 'rim to rim, 1st 2nd 3rd neighbour', np.median(gap, 0).round(2), flush=True)
 NB = []          # neighbours in each polyp's own plane
@@ -103,10 +146,10 @@ def cage(i):
         for j in range(K):
             if (q, j) not in hole: F.append([full[q][j], full[q+1][j], full[q+1][(j+1) % K], full[q][(j+1) % K]])
     # column
-    c = np.array([.10, .28, .60, 1.03]); tc = base[::2]; top = C[i]-A[i]*.42*ri; h = np.linalg.norm(top-B[i]); cc = np.concatenate([[0], c]); p1 = top-A[i]*h*.45; p2 = B[i]+Bn[i]*h*.3; k_ = cc[:, None]; cen = (1-k_)**3*top+3*(1-k_)**2*k_*p1+3*(1-k_)*k_**2*p2+k_**3*B[i]; ax = unit(lerp(A[i], Bn[i], smoothstep(.2, 1, k_))); e1 = unit(E1[i]-(ax@E1[i])[:, None]*ax); e2 = np.cross(ax, e1); rad = max(1.35, .43*ri)*(1+.05*np.sin(7*cc+i)+.75*np.exp(-cc/.16)+.55*smoothstep(.72, 1.03, cc)**2); wob = 1+.06*rnoise(tc, 2, 5, 700+i)[None]
+    c = np.array([.10, .28, .60, 1.03]); tc = base[::2]; top = C[i]-A[i]*.42*ri; h = np.linalg.norm(top-B[i]); cc = np.concatenate([[0], c]); p1 = top-A[i]*h*.45; p2 = B[i]+Bn[i]*h*.3; k_ = cc[:, None]; cen = (1-k_)**3*top+3*(1-k_)**2*k_*p1+3*(1-k_)*k_**2*p2+k_**3*B[i]; ax = unit(lerp(A[i], Bn[i], smoothstep(.2, 1, k_))); e1 = unit(E1[i]-(ax@E1[i])[:, None]*ax); e2 = np.cross(ax, e1); rad = max(1.35, .43*ri)*(1+.05*np.sin(7*cc+i)+.75*np.exp(-cc/.16)+.95*smoothstep(.70, 1.03, cc)**2); wob = 1+.06*rnoise(tc, 2, 5, 700+i)[None]
     Kc = cen[:, None]+(rad[:, None]*wob)[..., None]*(np.cos(tc)[None, :, None]*e1[:, None]+np.sin(tc)[None, :, None]*e2[:, None]); Kc = Kc+(last[::2][None]-Kc[:1])*(1-smoothstep(0, .62, cc))[:, None, None]; prev = full[-1]
     for q, cq in enumerate(c):
-        new = add(Kc[q+1], att(np.cos(tc), np.sin(tc), c=cq, th=(1.4+.8*cq)*ri/5.5, rad=.7*(1-cq), sw=.35*max(1-cq, 0)**1.3))
+        new = add(Kc[q+1], att(np.cos(tc), np.sin(tc), c=cq, th=(1.4+.8*cq)*ri/5.5, rad=.7*(1-cq), sw=max(.35*max(1-cq, 0)**1.3, .004)))
         if q == 0: [F.append([prev[2*j], new[j], new[(j+1) % len(new)], prev[(2*j+2) % K], prev[2*j+1]]) for j in range(len(new))]
         else: quad(prev, new)
         prev = new
@@ -129,11 +172,37 @@ def polyp(M, i, budgets):
         v, f = reduce(V, F, cnt); SHARE.append([len(v), 0]); near = [tree.find_nearest(p) for p in v.tolist()]; fi = np.array([q[2] for q in near]); p = np.array([q[0][:] for q in near]); t = V[F[fi]]; a, b, c_ = t[:, 0], t[:, 1], t[:, 2]; e0, e1, e2 = b-a, c_-a, p-a; d00, d01, d11, d20, d21 = [(x*y).sum(1) for x, y in ((e0, e0), (e0, e1), (e1, e1), (e2, e0), (e2, e1))]; dn = np.maximum(d00*d11-d01**2, 1e-18); w1 = (d11*d20-d01*d21)/dn; w2 = (d00*d21-d01*d20)/dn; w = np.clip(np.stack([1-w1-w2, w1, w2], 1), 0, 1); w /= w.sum(1)[:, None]; at = np.einsum('ij,ijk->ik', w, At[F[fi]]); nn = unit(np.einsum('ij,ijk->ik', w, N[F[fi]]))
         px, py, c, s, th, mo, rad, sw = at.T; SHARE[-1][1] = (s > .02).sum(); x, y = spin(i, px, py); ux, uy = x[f], y[f]; cf = c[f]; col = cf.mean(1) > .02; ln = np.maximum(np.hypot(ux, uy), 1e-6); k = (1-.62*np.clip(cf, 0, 1))/ln if i not in shut else (1-.95*np.clip(cf, 0, 1))/ln; U = np.where(col[:, None, None], chart(COL[i % 2], ux*k*.49+.5, uy*k*.49+.5), chart(DT[TILE[i]], ux/SP*.5+.5, uy/SP*.5+.5)); one = np.ones(len(v)); tip = smoothstep(.45, 1, s) if i not in shut else .35*smoothstep(.9, 1, c)
         m.add(v, f, U, np.stack([th/10, tip, np.maximum(mo, .3*np.exp(-((c-.1)/.1)**2)*(c > .02)), one], 1), np.stack([SEED[i]*one, rad, sw, np.where(c > 0, 1-smoothstep(0, .08, c), 1.) if i not in shut else 0*one], 1), nn)
-def mat(M, n, rep):
-    s = np.linspace(-1, 1, n+1); a, b = np.meshgrid(s, s); x = a*np.sqrt(1-b*b/2); z = b*np.sqrt(1-a*a/2); q = np.hypot(x, z); th = np.arctan2(z, x); R = outline(th); X = x*R; Z = z*R; Y = rock(X, Z); P = np.stack([X, Z], -1)
-    for i in range(NP): d = np.hypot(X-B[i, 0], Z-B[i, 2])/max(1.6, .55*r[i]); Y += 1.1*np.exp(-(d/1.35)**2)
-    Y += .30*noise(P, 6, 8)+.16*noise(P, 3.2, 9); lipz = smoothstep(.90, 1., q); Y += .5*np.exp(-((q-.93)/.035)**2)-5.5*lipz**2.2; V = np.stack([X, Y, Z], -1).reshape(-1, 3); i, j = np.meshgrid(np.arange(n), np.arange(n), indexing='ij'); i, j = i.ravel(), j.ravel(); k = i*(n+1)+j; F = np.concatenate([np.stack([k, k+n+1, k+n+2], 1), np.stack([k, k+n+2, k+1], 1)]); ga, gb = tri((a.ravel()+1)/2*rep), tri((b.ravel()+1)/2*rep); U = chart(MATC, ga[F], gb[F]); qq = q.ravel()
-    M.add(V, F, U, np.stack([.30-.18*smoothstep(.85, 1, qq), smoothstep(.88, .97, qq)*.7, np.zeros(len(V)), np.ones(len(V))], 1), np.stack([np.full(len(V), .5), np.zeros(len(V)), np.zeros(len(V)), np.zeros(len(V))], 1))
+def mat(Ms, counts):
+    """one thin living sheet over the closed rock: thickest at the feet, thinning to nothing in small round lobes some millimetres outside the last polyp. Texture from three sides"""
+    feet = B+Bn*1.4; X = [a.reshape([-1 if i == k else 1 for i in range(3)]) for k, a in enumerate(GAX)]; kf = RT.kd_of(feet); d = np.array([kf.find(p)[2] for p in SP_.tolist()]); inner = SP_[d < 9]; kd = RT.kd_of(inner); c = np.full(GF.shape, 60, 'f4'); I = np.argwhere(np.abs(GF) < 6); P = I+GLO; c[tuple(I.T)] = [kd.find(p)[2] for p in P.tolist()]
+    w = 4.2*np.maximum(1+.38*RT.waves(X, 10, 61, 24)+.16*RT.waves(X, 5, 62, 24), .25); u = c/w; T = .15+1.05*np.sqrt(np.maximum(1-u**2.4, 0)); T = np.where(u < 1, T, .15-(u-1)*w*.8); T += (.22*RT.waves(X, 6, 63, 24)+.13*RT.waves(X, 3, 64, 24))*np.clip(1-u, 0, 1)
+    st = .5; hi = np.array([a[-1] for a in GAX]); ax = [np.arange(l, h, st, 'f4') for l, h in zip(GLO, hi)]; up = lambda q: RT.upsample(q.astype('f4'), GLO, 1., ax); g = up(GF); f = np.maximum(g-up(T), -(g+1.6)); f = RT.gauss(f, .8); fl = RT.vdb.FloatGrid(3.); fl.gridClass = RT.vdb.GridClass.LEVEL_SET; fl.transform = RT.vdb.createLinearTransform(st); fl.copyFromArray(np.clip(f, -3, 3), ijk=tuple(np.round(GLO/st).astype(int).tolist())); v, q = fl.convertToQuads(); v = v.astype('f8'); F = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]).astype('i8')[:, ::-1]
+    keep = (at(GF, v) > -.9)[F].any(1); v, F = compact(v, F[keep]); lab = components(len(v), F)[F[:, 0]]; un, ct = np.unique(lab, return_counts=True); v, F = compact(v, F[np.isin(lab, un[ct > .04*len(F)])]); N0 = vertex_normals(v, F); t0 = bvh(v, F)
+    if (N0*grad(GF, v)).sum(1).mean() < 0: F = F[:, ::-1]; N0 = -N0
+    for M, cnt in zip(Ms, counts):
+        V, G = reduce(v, F, cnt); fi = np.array([t0.find_nearest(p)[2] for p in V.tolist()]); N = unit(N0[F[fi]].mean(1)); N = np.where(((vertex_normals(V, G)*N).sum(1) < .3)[:, None], vertex_normals(V, G), N); a_ = np.abs(face_normals(V, G)); k = a_.argmax(1); U = np.zeros((len(G), 3, 2))
+        for ax_ in range(3): i, j = [q for q in range(3) if q != ax_]; m = k == ax_; Q = V[G[m]]; U[m] = chart(MATC, tri(Q[..., i]/27+.31*ax_+2), tri(Q[..., j]/27+.57*ax_+2))
+        thin = 1-smoothstep(.1, 1.0, at(GF, V)); one = np.ones(len(V)); M.add(V, G, U, np.stack([.24-.15*thin, .35*thin*(at(c, V) > 2), 0*one, one], 1), np.stack([.5*one, 0*one, 0*one, 0*one], 1), N)
+    print('MAT', len(F), 'fine faces, low', v[:, 1].min().round(1), flush=True)
+def undrape(Ms, at_y=0.):
+    """the app lays the colony over the rock by a coarse, smoothed height grid (src/coral/soft.ts, drape). The colony is built on the real rock,
+    so what the app will add is taken off here. Polyps move as one, by the height at their middle; the mat and shut polyps point by point"""
+    A = np.concatenate([V for M in Ms for V in M.V]); lo, hi = A.min(0), A.max(0); n = 29; gx = lo[0]+(hi[0]-lo[0])*np.arange(n)/(n-1); gz = lo[2]+(hi[2]-lo[2])*np.arange(n)/(n-1); H = np.array([[np.clip(np.nan_to_num(ray(x, z), nan=-50/GR.scale), -30, 12) for x in gx] for z in gz])
+    for _ in range(3):
+        S_, W_ = np.zeros((n, n)), np.zeros((n, n))
+        for q in (-1, 0, 1):
+            for w in (-1, 0, 1): k = 1 if q or w else 2; j, i = np.mgrid[0:n, 0:n]; y, x = j+q, i+w; ok = (y >= 0)&(x >= 0)&(y < n)&(x < n); S_ += np.where(ok, H[np.clip(y, 0, n-1), np.clip(x, 0, n-1)], 0)*k; W_ += ok*k
+        H = S_/W_
+    def h(x, z): u = np.clip((x-lo[0])/(hi[0]-lo[0]), 0, .9999)*(n-1); t = np.clip((z-lo[2])/(hi[2]-lo[2]), 0, .9999)*(n-1); i, j = u.astype(int), t.astype(int); a, b = u-i, t-j; return (H[j, i]*(1-a)+H[j, i+1]*a)*(1-b)+(H[j+1, i]*(1-a)+H[j+1, i+1]*a)*b
+    out = []
+    for M in Ms:
+        dy = []
+        for V, N, c1 in zip(M.V, M.N, M.c1):
+            top = (c1[:, 3] > .5)&(c1[:, 1] < .62)
+            if top.any(): m = V[top].mean(0); dy.append(np.full(len(V), h(m[0], m[2])))
+            else: dy.append(h(V[:, 0], V[:, 2])); e = 1.; gx_, gz_ = (h(V[:, 0]+e, V[:, 2])-h(V[:, 0]-e, V[:, 2]))/2, (h(V[:, 0], V[:, 2]+e)-h(V[:, 0], V[:, 2]-e))/2; N[:] = unit(np.stack([N[:, 0]+gx_*N[:, 1], N[:, 1], N[:, 2]+gz_*N[:, 1]], 1))
+        out.append(np.concatenate(dy))
+    return out
 # ---------------------------------------------------------------- textures: height in mm and a grey detail
 def rays(nth, lrho, seed, W=2048, Hh=256):
     """noise in polar coordinates, drawn out along the radius: nth waves round the disc, lrho long (in rho); -> function of angle, rho"""
@@ -151,8 +220,8 @@ def paint():
         d = .5+env*(.075*(ridge-.55)*amp*mod+.055*st+.035*st2)*(.45+.55*inn)+.045*st3*env+.055*ln*(1-inn)+.030*g1+.016*g2+.010*g3+g.uniform(.05, .16)*smoothstep(1.3, 2.4, grain(n, n, g.uniform(.25, .6)/mm, 70+t))*env*inn
         put(c, h, d, mm)
     for t, c in enumerate(COL):
-        n = c[2]; q = ((np.arange(n)+.5)/n*2-1)/.98; X, Y = np.meshgrid(q, q); rho = np.hypot(X, Y); th = np.arctan2(Y, X); mm = .011; g1, g2, g3, g4 = (grain(n, n, p, 200+10*t+k) for k, p in enumerate((150, 50, 18, 7))); a, b, e = rays(17, .5, 500+t)(th, rho), rays(46, .25, 510+t)(th, rho), rays(6, .05, 520+t)(th, rho); put(c, .07*a+.022*b+.022*e+.02*g2+.007*g3+.0025*g4, .5+.05*a+.03*b+.04*g1+.03*g2+.025*g3, mm)
-    n = MATC[2]; g1, g2, g3, g4 = (grain(n, n, p, 300+k) for k, p in enumerate((480, 170, 64, 22))); put(MATC, .16*g1+.10*g2-.10*np.maximum(g3-.9, 0)+.04*g3+.010*g4, .5+.05*g1+.05*g2+.05*g3+.08*np.maximum(grain(n, n, 34, 9)-1.6, 0), 30/n)
+        n = c[2]; q = ((np.arange(n)+.5)/n*2-1)/.98; X, Y = np.meshgrid(q, q); rho = np.hypot(X, Y); th = np.arctan2(Y, X); mm = .011; g1, g2, g3, g4 = (grain(n, n, p, 200+10*t+k) for k, p in enumerate((150, 50, 18, 7))); a, b, e = rays(17, .5, 500+t)(th, rho), rays(46, .25, 510+t)(th, rho), rays(6, .05, 520+t)(th, rho); put(c, .06*a+.012*b+.006*e+.014*g2+.007*g3+.0025*g4, .5+.05*a+.03*b+.04*g1+.03*g2+.025*g3, mm)
+    n = MATC[2]; g1, g2, g3, g4 = (grain(n, n, p, 300+k) for k, p in enumerate((480, 170, 64, 22))); put(MATC, .16*g1+.10*g2-.10*np.maximum(g3-.9, 0)+.04*g3+.010*g4, .47+.045*g1+.045*g2+.035*g3+.022*g4+.08*np.maximum(grain(n, n, 34, 9)-1.6, 0), 30/n)
     D += .5-D.mean(); return NM*.5+.5, np.clip(D, .03, .97)
 def micro():
     """tileable skin grain, 2 mm across 512 px"""
@@ -161,9 +230,10 @@ HIT, SHARE = [], []
 if __name__ == '__main__':
     half_ = lambda a, k: a.reshape(S//k, k, S//k, k, *a.shape[2:]).mean((1, 3)); (HERE/'build').mkdir(exist_ok=True); T = lambda n: HERE/f'build/{n}.jpg'
     NM, D = paint(); save_image(T('normal'), NM, 90); save_image(T('detail'), half_(D, 2), 90); save_image(OUT/'zoanthid-micro-normal.jpg', micro(), 93); u = lambda a: unit(a*2-1)*.5+.5; save_image(T('normal-mid'), u(half_(NM, 4)), 91); save_image(T('detail-mid'), half_(D, 4), 90); del NM, D
-    share = np.where(np.isin(np.arange(NP), shut), .35, (r/6)**.9); share = share/share.sum(); hi, mi = Mesh(), Mesh(); mat(hi, 38, 4); mat(mi, 22, 4)
-    for i in range(NP): polyp((hi, mi), i, (int(246500*share[i]), int(31000*share[i])))
+    share = np.where(np.isin(np.arange(NP), shut), .35, (r/6)**.9); share = share/share.sum(); hi, mi = Mesh(), Mesh(); mat((hi, mi), (15000, 2600))
+    for i in range(NP): polyp((hi, mi), i, (int(236000*share[i]), int(29600*share[i])))
     hit = np.array(HIT); print('LASHES', len(hit), 'still in a neighbour', int((hit > .3).sum()), flush=True)
-    for M, nm, sf in ((hi, 'zoanthid', ''), (mi, 'zoanthid-mid', '-mid')):
-        V, F, U, N, c0, c1 = M.done(); V = V*MM; e = V[F]; sh = np.array(SHARE)[(1 if sf else 0)::2].sum(0); print('lash share of points', sh, (sh[1]/sh[0]).round(2)); ok = np.linalg.norm(np.cross(e[:, 1]-e[:, 0], e[:, 2]-e[:, 0]), axis=1) > 1e-12; F, U = F[ok], U[ok]; c0[:, 3] = np.clip(ao_bake(V, F, N, 14*MM), 0, 1); write_glb(OUT/f'{nm}.glb', V, F, U, N, c0, c1, dict(detail=T('detail'+sf), normal=T('normal'+sf)))
+    TN = [np.concatenate(M.N).copy() for M in (hi, mi)]; DY = undrape((hi, mi)); print('DRAPE taken off, mm', np.percentile(DY[0], [0, 5, 50, 95, 100]).round(1), flush=True)
+    for M, nm, sf, dy, tn in ((hi, 'zoanthid', '', DY[0], TN[0]), (mi, 'zoanthid-mid', '-mid', DY[1], TN[1])):
+        V, F, U, N, c0, c1 = M.done(); V = V*MM; e = V[F]; sh = np.array(SHARE)[(1 if sf else 0)::2].sum(0); print('lash share of points', sh, (sh[1]/sh[0]).round(2)); ok = np.linalg.norm(np.cross(e[:, 1]-e[:, 0], e[:, 2]-e[:, 0]), axis=1) > 1e-12; F, U = F[ok], U[ok]; rk = new_object('rock', GR.V*MM, GR.F); c0[:, 3] = np.clip(ao_bake(V, F, tn, 14*MM), 0, 1); bpy.data.objects.remove(rk); write_glb(OUT/f'{nm}.glb', V-np.stack([0*dy, dy, 0*dy], 1)*MM, F, U, N, c0, c1, dict(detail=T('detail'+sf), normal=T('normal'+sf)))
         if not sf: print('SIZE mm', (np.ptp(V, 0)/MM).round(1), 'low', (V.min(0)/MM).round(1), 'AO', np.percentile(c0[:, 3], [5, 50, 95]).round(2)); write_layout(OUT, 'zoanthid', C*MM, r*MM, A, SEED, V, dict(usnm=None, licence='own work'), dict(channels=dict(COLOR_1=['polyp random', 'radius: 0 mouth, 0.7 rim, 1 lash tip', 'sway', 'top side'])))

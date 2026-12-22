@@ -16,17 +16,70 @@ if '--tint' in sys.argv:
     def acc(i): x = J['accessors'][i]; v = J['bufferViews'][x['bufferView']]; dt = {5126: '<f4', 5123: '<u2', 5121: 'u1'}[x['componentType']]; q = np.frombuffer(B, dt, x['count']*dict(VEC3=3, VEC4=4)[x['type']], v.get('byteOffset', 0)).reshape(x['count'], -1).astype('f8'); return q if dt == '<f4' else q/np.iinfo(dt).max
     gp, gc = acc(g['POSITION'])*1e3, acc(g['COLOR_0']); kd = kdtree.KDTree(len(gp)); [kd.insert(q, i) for i, q in enumerate(gp)]; kd.balance()
     m = json.loads((A/'cups.json').read_text())['layout']['cups']['shape']; raw = (A/'cups.bin').read_bytes(); R = np.frombuffer(raw, '<f4', m[0]*m[1]).reshape(m).copy(); T = tint(R.astype('f8'), gp, gc, kd).astype('<f4'); (A/'cups.bin').write_bytes(T.tobytes()+raw[m[0]*m[1]*4:]); print('TINT', len(T), 'tip', np.percentile(T[:, 18]//1, [5, 50, 95]), 'shade', np.percentile(T[:, 19]//1, [5, 50, 95]), 'width', T[:, 19].min() % 1); sys.exit(0)
-src = (H/'branch.py').read_text(); src = src[:src.index('# ---- instances baked with exactly')]
-def swap(a, b):
+ROOT_ = H.parents[1]; sys.path.insert(0, str(H.parent/'common')); sys.path.insert(1, str(H)); import tips as TIPS; TIPS.restore(ROOT_, name)
+full = (H/'branch.py').read_text(); full = full[:full.index('# ---- instances baked with exactly')]
+def swap(a, b, n=1):
     global src
-    assert src.count(a) == 1, (src.count(a), a); src = src.replace(a, b)
-swap("public/assets/hyacinthus/hyacinthus.glb')); col", f"public/assets/{name}/{name}.glb')); col")
-# whole colony instead of one patch: sample counts grow with the area so the density stays what the rules were tuned at
-swap("at = toB(view[:3])*1e3", "at = (V.min(0)+V.max(0))/2"); swap("RG = float(opt('--reach', 40))", "RG = 400.")
-swap("fn = face_normals(Vn, Fn); ar = np.linalg.norm(fn, axis=1)/2; k = rg.choice(len(Fn), 30000,", "fn = face_normals(Vn, Fn); ar = np.linalg.norm(fn, axis=1)/2; NP = int(max(30000, ar.sum()*DENS)); k = rg.choice(len(Fn), NP,")
-swap("nc = 9000;", "nc = int(NP*.3);"); swap("nd = int(min(130000, ar.sum()*5))", "nd = int(ar.sum()*5)")
-src = src.replace("__file__", repr(str(H/'branch.py'))); sys.argv = sys.argv[:sys.argv.index('--')] if '--' in sys.argv else sys.argv
-g = dict(__name__='branch', DENS=1.6); t0 = time.time(); exec(compile(src, 'branch.py', 'exec'), g)
+    assert src.count(a) == n, (src.count(a), a); src = src.replace(a, b)
+def run(cut=None, given=None):
+    """branch.py as it stands, on the whole colony instead of one patch: sample counts grow with the area so the density stays what the rules were tuned at"""
+    global src; src = full
+    if cut: src = src[:src.index(cut)]
+    swap("public/assets/hyacinthus/hyacinthus.glb')); col", f"public/assets/{name}/{name}.glb')); col")
+    swap("OUT = ROOT/'public/assets/corallite'", "OUT = pathlib.Path(__file__).resolve().parent/'pieces'")
+    swap("at = toB(view[:3])*1e3", "at = (V.min(0)+V.max(0))/2"); swap("RG = float(opt('--reach', 40))", "RG = 400.")
+    swap("fn = face_normals(Vn, Fn); ar = np.linalg.norm(fn, axis=1)/2; k = rg.choice(len(Fn), 30000,", "fn = face_normals(Vn, Fn); ar = np.linalg.norm(fn, axis=1)/2; NP = int(max(30000, ar.sum()*DENS)); k = rg.choice(len(Fn), NP,")
+    swap("nc = 9000;", "nc = int(NP*.3);")
+    if given:
+        swap("nd = int(min(130000, ar.sum()*5))", "nd = int(ar.sum()*5)"); swap("for c in np.argsort(-score):", "tips = list(GIVEN)\nfor c in []:")
+        # the axial grows straight out of the shaped end: on its axis, short, foot on the end's own paraboloid; every fifth or so is a little taller
+        i = src.index("    nm = 'axial-a' if"); j = src.index("add(nm, p-y*sink", i); src = src[:i]+"""    nm = 'axial-a' if rg.random() < .3 else 'axial-b'; s = AXS[i]; y = d; z = unit(np.cross(y, rg.normal(size=3))); x = np.cross(y, z); p = settle(B, p, x, y, z, s, AXA[i]); c = seat_axial(B, p, x, y, z, s, AXA[i]); sink = .12; """+src[j:]
+        swap("c+[0, 0, 0, 0, 0, sink/s])", "c+np.array([0, 0, 0, 0, 0, sink/s]))")
+        # side cups close in on the axial, smaller and more upright towards it
+        swap("< PL['axialClear']: continue", "< (.98*AXS[i] if q@TD[i] < .1 else 1.6): continue"); swap("y = unit(y-max(0, y@z-.45)*z*.8);", "lift = np.exp(-t/2.2) if t < 39 else 0.; y = unit(y-max(0, y@z-.45)*z*.8+.30*lift*z);")
+        swap("w = np.array(PL['mix']['young'])*(1-old)+np.array(PL['mix']['old'])*old;", "w = np.array(PL['mix']['young'])*(1-old)+np.array(PL['mix']['old'])*old; w = lerp(w, np.array([.28, .06, .06, .60]), 1-smoothstep(2., 5.5, t));")
+        # rough or narrow spot: stand on the true local normal and try two smaller buds
+        i = src.index("    if cf is None: s *= .68"); j = src.index("    if cf is None: continue", i); src = src[:i]+"""    for f_ in (.72, .52):
+        if cf is not None: break
+        y = unit(np.array(B.find_nearest(Vector(p))[1])+.35*unit(ns[js].sum(0))); z = unit(z-(z@y)*y); x = np.cross(y, z); s *= f_ if f_ > .6 else .74; nm = names[3 if rg.random() < .6 else 1]; cf = conform(p, x, y, z, s, .56, False)
+    if cf is not None and t < 5.5 and nm != 'radial-d' and (np.hypot(cf[0], cf[1]) > .40 or np.abs(cf[2:5]).max() > .60): nm = 'radial-d'; cf = conform(p, x, y, z, s, .56, False)          # a stretched foot closes the mouth of a tall cup: a round low one instead
+"""+src[j:]
+        swap("s = lerp(PL['scaleTip'], 1, young)", "s = lerp(.62, 1, 1-np.exp(-t/2.4))")
+    env = dict(__name__='branch', DENS=1.6, **(given or {})); exec(compile(src.replace("__file__", repr(str(H/'branch.py'))), 'branch.py', 'exec'), env); return env
+sys.argv = sys.argv[:sys.argv.index('--')] if '--' in sys.argv else sys.argv; t0 = time.time()
+# 1. find the ends on the scan, fit a branch to each, reject what is not one
+full = full.replace("if score[c] < 1.62: break", "if score[c] < 1.25: break"); g = run(cut='TP, TD = np.array('); np, unit, Vector = g['np'], g['unit'], g['Vector']
+ray = lambda o, d: (lambda h: None if h is None else np.array(h))(g['B'].ray_cast(Vector(o), Vector(d), 14)[0]); ends = []; why = {}; blunt = []
+gap = 2.8 if name == 'hyacinthus' else 3.6
+J_ = json.loads((ROOT_/f'public/assets/{name}/{name}.json').read_text())['layout']['polyps']; pr = np.frombuffer((ROOT_/f'public/assets/{name}/{name}.bin').read_bytes(), '<f4', J_['shape'][0]*8, J_['offset']).reshape(-1, 8).astype('f8'); pr = pr[:np.argmax(pr[:, 3] < pr[0, 3]*.999)]      # coral_prep's own branch ends come first, all with the axial radius
+more = [(np.array([q[0], -q[2], q[1]])*1e3, unit(np.array([q[4], -q[6], q[5]]))) for q in pr]; print('SEEDS', len(g['tips']), '+', len(more))
+for p, d in g['tips']+[q for q in more if q[1][2] > .15]:
+    e, w = TIPS.branch_fit(p, d, g['P'], g['N'], g['kd'], ray)
+    if e is None: why[w] = why.get(w, 0)+1; blunt += [p]*(w in ('thin', 'axis')); continue
+    if any(np.linalg.norm(e[0]-f[0]) < gap for f in ends): why['close'] = why.get('close', 0)+1; continue
+    ends.append(e)
+rs = np.random.default_rng(23); print('ENDS', name, 'found', len(g['tips'])+len(more), 'kept', len(ends), 'refused', why, 'branch radius', np.percentile([e[3] for e in ends], [5, 50, 95]).round(2)); G = lambda v: np.stack([v[..., 0], v[..., 2], -v[..., 1]], -1)
+T_, D_, A_ = np.array([e[0] for e in ends]), np.array([e[1] for e in ends]), np.array([e[2] for e in ends]); AXS = np.clip(.62+.26*A_, .74, .95)*rs.uniform(.9, 1.1, len(ends)); reach = rs.uniform(2.6, 5.6, len(ends))*np.clip(np.array([e[3] for e in ends])/1.7, .7, 1.15)
+# 2. shape the skin, 3. place every cup on it
+TIPS.shape(ROOT_, name, G(T_), G(D_), A_, np.array([e[3] for e in ends]), reach, G(np.array(blunt).reshape(-1, 3)))
+def settle(B, p, x, y, z, s, A):
+    """the end as it really came out: where the skin stops short of the apex the axial comes down to it instead of growing a long bare foot"""
+    d = []
+    for u in [(0, 0)]+[(.4*np.cos(a), .4*np.sin(a)) for a in np.arange(8)*np.pi/4]:
+        h = B.ray_cast(Vector(p+(x*u[0]+z*u[1])*s+y*1.5), Vector(-y), 7)[3]
+        if h is not None: d.append(h-1.5-(u[0]**2+u[1]**2)*s*s/(2*A))
+    return p-y*np.clip(np.median(d), -.6, 4.) if d else p
+def seat_axial(B, p, x, y, z, s, A):
+    """foot = the shaped end's own paraboloid, turned and bent as far as the skin really asks for: it must neither float nor show an edge, so it is fitted to three rings of ray hits and then let down to the lowest side"""
+    k = -s/(2*A); q_, h_ = [], []
+    for r in (.55, .9, 1.22):
+        for a in np.arange(16)*np.pi/8:
+            u = np.array([np.cos(a), np.sin(a)])*r; h = B.ray_cast(Vector(p+(x*u[0]+z*u[1])*s+y*1.5), Vector(-y), 5.5)[3]
+            if h is not None: q_.append(u); h_.append((1.5-h)/s)
+    if len(h_) < 24: return np.array([0, 0, k, 0, k, -.15])
+    u, h = np.array(q_), np.array(h_); w = np.exp(-np.maximum(np.abs(h-k*(u*u).sum(1))-.35, 0)*1.5); X = np.stack([u[:, 0], u[:, 1], u[:, 0]**2, u[:, 0]*u[:, 1], u[:, 1]**2, 0*w+1], 1); R = np.diag([1., 1., 4, 4, 4, .01]); c0 = np.array([0, 0, k, 0, k, 0]); c = c0+np.linalg.solve((X*w[:, None]).T@X+R, (X*w[:, None]).T@(h-X@c0)); c[:2] = np.clip(c[:2], -.45, .45)
+    rim = np.hypot(*u.T) > .8; c[5] += np.clip(np.percentile((h-X@c)[rim], 12)+.03, -.40, .10); return c
+g = run(given=dict(GIVEN=list(zip(T_, D_)), AXS=AXS, AXA=A_, seat_axial=seat_axial, settle=settle))
 np, RULE, ROOT, SK, names, rg = (g[k] for k in ('np', 'RULE', 'ROOT', 'SK', 'names', 'rg')); kinds = names+['axial-a', 'axial-b']; share = sum(RULE['placement']['polypShare'])
 toG = lambda v: np.array([v[0], v[2], -v[1]]); rows, pol = [], []
 # No cups on dead rock (COLOR_0.r = 0), and half of them along its feathered edge.

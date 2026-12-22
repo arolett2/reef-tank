@@ -1,7 +1,7 @@
 """python3 -I assets/fish2/check.py : GLB attributes against docs/ASSETS.md. Standard library only."""
 import json, os, struct, sys
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/assets/fish/'); bad = 0
-WANT = {'tang': (15000, 30000), 'chromis': (15000, 30000), 'tang-mid': (6500, 9500), 'chromis-mid': (4800, 7200), 'tang-cornea': (1, 3000), 'chromis-cornea': (1, 3000)}
+WANT = {'clownfish': (15000, 30000), 'clownfish-cornea': (1, 3000), 'tang': (15000, 30000), 'chromis': (15000, 30000), 'tang-mid': (6500, 9500), 'chromis-mid': (4800, 7200), 'tang-cornea': (1, 3000), 'chromis-cornea': (1, 3000)}
 for n, (lo, hi) in WANT.items():
     b = open(f'{D}{n}.glb', 'rb').read(); jl = struct.unpack('<I', b[12:16])[0]; g = json.loads(b[20:20+jl]); o = 28 + jl
     def arr(i):
@@ -17,9 +17,12 @@ for n, (lo, hi) in WANT.items():
     t(all(abs(sum(p*q for p, q in zip(v, w))) < 1e-2 for v, w in zip(A['NORMAL'], A['TANGENT'])), 'tangent not square to normal')
     t(all(0 <= x <= 1 for k in ('TEXCOORD_0', 'COLOR_0') for v in A[k] for x in v), 'uv/colour range')
     ps, C = A['POSITION'], A['COLOR_0']; ids = {}
-    for p, c in zip(ps, C): ids.setdefault((round(c[0], 2), round(c[2]*7, 2)), []).append((p, c))
+    for p, c in zip(ps, C):
+        if n == 'clownfish' and c[2] == 0: c = (0, *c[1:])      # its tail base ramps r on the body, see assets/fish/SOURCE.md
+        ids.setdefault((round(c[0], 2), round(c[2]*7, 2)), []).append((p, c))
     size = [max(p[k] for p in ps) - min(p[k] for p in ps) for k in range(3)]
     if 'cornea' not in n:
+        ids.pop((1, 0), None); [ids.pop(k) for k in list(ids) if 0 < k[0] < 1 and k[1] == 0]      # skin under a long fin, lit as fin (join_sails)
         t(set(ids) == {(0, 0), (0, 7)} | {(1, k) for k in range(1, 7)}, f'part ids {sorted(ids)}')
         for (r, k), v in ids.items():
             if r: f = [c[1] for _, c in v]; t(min(f) < .005 and max(f) > .99, f'flex of fin {k}')

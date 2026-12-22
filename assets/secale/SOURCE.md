@@ -30,6 +30,8 @@ The scan is then rebuilt as one closed surface through a distance field, which r
 
 Polyp rows are otherwise in random order, so any shorter prefix still covers the colony evenly.
 
+**Branch tips and pores:** after the build, `assets/corallite/colony.py -- secale` and then `assets/corallite/pores.py -- secale` change the exported files (see `assets/corallite/SOURCE.md`). 228 branch ends reshaped, all carry an axial corallite; 1 of 10,164 polyp rows dropped. `turntable.png` predates this.
+
 ## Known faults
 
 - Branches at the back are a copy of the front.

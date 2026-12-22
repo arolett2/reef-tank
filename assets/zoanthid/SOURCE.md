@@ -48,3 +48,15 @@ Thickness is the modelled tissue thickness (disc 0.75-1.45 mm, lash = its own di
 - A bare strip of mat shows at the back left, beside the shut polyps, and the mat's flank is bare.
 - No `close` shape key: opening is fixed in the mesh.
 - The mat has its own shape; it follows the real rock only by sinking in.
+
+## Rooted foot (2026-12-22)
+
+The foot is now modelled on the rock or sand the coral really stands on, so position, turn, lean, scale and sink in `src/scene/aquascape.ts` must stay as they were in `assets/mussa/rooted/pose.json`.
+If the coral or a rock moves: refresh pose.json from `window.__reef` (world matrices), then `Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/ground.py -- zoanthid` (writes ground.npz) and rebuild.
+build.py now lays mat and polyps on the real rock (ground.npz) and takes off what `drape` in src/coral/soft.ts will add, so the two must stay in step. The mat stops at steep drops: 37 polyps instead of 58. Mat texture is laid by length along the surface.
+
+## Second pass on the foot (2026-12-22)
+
+Where this differs from the section above, this one holds.
+
+build.py now makes the mat as a distance-field sheet over the closed rock (about 1 mm, thinning to lobes, texture laid on from three sides) and grows 58 polyps one by one on the rock face, over the front edge too, tilted with the rock by at most about 42 degrees. `ray` uses the mid rock models, which are what the app casts at. The packing described under Method no longer applies. 138 of 2,455 lash paths still touch another disc or lash.

@@ -18,7 +18,7 @@ export type Cups = Awaited<ReturnType<typeof loadCups>>;
 export function cupField(data: Cups, parent: THREE.Object3D, makeMaterial: (mask: any, tip: any, seed: any, foot: any, shade: any) => any, o = { near: 0.62, cap: 14000 }) {
   const { rows, skinY: SK } = data, n = rows.length / ROW, store = storage(new THREE.StorageBufferAttribute(rows, 4), 'vec4', n * 5).toReadOnly() as any;
   const kinds = data.pieces.map((shape, id) => {
-    const low = id >= 6, axial = id % 6 >= 4, cap = Math.min(low ? o.cap : 900, n), g = shape.clone(), I = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); I.setUsage(THREE.DynamicDrawUsage);
+    const low = id >= 6, axial = id % 6 >= 4, cap = Math.min(low ? o.cap : 1600, n), g = shape.clone(), I = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); I.setUsage(THREE.DynamicDrawUsage);
     const at = int(instancedBufferAttribute(I) as any).mul(5), row = (k: number) => store.element(at.add(k)), seed = varying(float(0)) as any, foot = varying(float(0)) as any, under = varying(vec2(0)) as any;
     const m = makeMaterial(varying(attribute('mask', 'vec4')) as any, under.x, seed, foot, under.y);
     m.positionNode = Fn(() => {
@@ -41,7 +41,7 @@ export function cupField(data: Cups, parent: THREE.Object3D, makeMaterial: (mask
     inv.copy(parent.matrixWorld).invert(); eye.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv); cam.getWorldDirection(dir).transformDirection(inv);
     key.set(eye.x + dir.x * 0.2, eye.y + dir.y * 0.2, eye.z + dir.z * 0.2, cam.fov * 0.002); if (diff.copy(last).sub(key).length() < 0.003) return; last.copy(key);
     const reach = o.near / sc.setFromMatrixScale(parent.matrixWorld).x, half = Math.cos(Math.min(Math.atan(Math.tan((cam.fov * Math.PI) / 360) * Math.hypot(1, cam.aspect)) + 0.06, 1.4)); for (const k of kinds) k.c = 0;
-    const big = (0.0014 * innerHeight * devicePixelRatio) / (2 * Math.tan((cam.fov * Math.PI) / 360) * 26); // full detail only where a cup is over 26 pixels
+    const big = (0.0014 * innerHeight * devicePixelRatio) / (2 * Math.tan((cam.fov * Math.PI) / 360) * 20); // full detail only where a cup is over 20 pixels
     for (let i = 0; i < n; i++) {
       const q = i * ROW, dx = eye.x - rows[q], dy = eye.y - rows[q + 1], dz = eye.z - rows[q + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (d > reach || dx * rows[q + 4] + dy * rows[q + 5] + dz * rows[q + 6] < -0.45 * d || -(dx * dir.x + dy * dir.y + dz * dir.z) < half * d - 0.004) continue;

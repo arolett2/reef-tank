@@ -173,7 +173,7 @@ export class Fish {
     const pcap = lerp3(LIMITS.pitchRate) * 0.97, pw = clamp((this.wishPitch - this.pitch) * (g > 0.5 ? 6 : 2.6), -pcap, pcap); this.pitchRate += (pw - this.pitchRate) * dt / (quick * 1.3); this.pitch += this.pitchRate * dt;
     c.bendPitch += (clamp(this.pitchRate * 0.12, -0.12, 0.12) - c.bendPitch) * dt / 0.1;
     const bank = -S.bank * clamp(this.yawRate / (110 * RAD), -1.6, 1.6) * smooth(0.1, 0.7, U) + this.intent.roll * (this.hovering ? 1 : 0) + this.wob(5, t, 4.1) * 1.2 * RAD; this.roll += (bank - this.roll) * dt / 0.22;
-    c.eyeYaw += (clamp(err * 0.7, -15 * RAD, 15 * RAD) + this.wob(6, t, 1.9) * 3 * RAD - c.eyeYaw) * dt / 0.05;
+    c.eyeYaw += (clamp(err * 0.4, -6 * RAD, 6 * RAD) + this.wob(6, t, 1.9) * 2 * RAD - c.eyeYaw) * dt / 0.05;
     // go
     const aMax = lerp3(LIMITS.accel) * 0.95; let wish = this.wishSpeed + (this.hovering ? 0.16 * Math.min(Math.abs(this.yawRate) / (60 * RAD), 1) : 0), braking = 0, a: number;
     const travelling = !this.hovering && wish > 0.3 && g < 1.5;
@@ -229,7 +229,7 @@ export class Mind {
     }
   }
   fieldFor(f: Fish) { return f.kind === 'clownfish' ? this.rock : this.rockAndHost; }
-  spacing(a: Fish, b: Fish) { if (a.kind === 'chromis' && b.kind === 'chromis') return a.TL * (a.state === 'feed' ? 0.7 : this.school.alarm > 0.3 ? 0.85 : 1.25); if (a.kind === 'clownfish' && b.kind === 'clownfish') return a.shiverWant || b.shiverWant ? 0.03 : 0.045; if (a.kind === 'clownfish' && a.state !== 'feed') return 0.05; return (a.TL + b.TL) * 0.6; }
+  spacing(a: Fish, b: Fish) { if (a.kind === 'chromis' && b.kind === 'chromis') return a.TL * (a.state === 'feed' ? 0.7 : this.school.alarm > 0.3 ? 0.85 : 1.25); if (a.kind === 'clownfish' && b.kind === 'clownfish') return a.shiverWant || b.shiverWant ? 0.03 : 0.045; if (a.kind === 'clownfish' && a.state !== 'feed') return 0.05; return (a.TL + b.TL) * (a.kind === 'chromis' && b.kind === 'tang' && a.state !== 'feed' ? 0.95 : 0.6); }
 
   /** A random open place in this fish's part of the tank, with this much room. */
   somewhere(f: Fish, room: number): V3 {

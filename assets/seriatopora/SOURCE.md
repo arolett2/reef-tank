@@ -36,3 +36,16 @@ Polyp rows are otherwise in random order, so any shorter prefix still covers the
 - Polyp rows are a reconstruction; faint cups in the scan slide sideways into rows.
 - A few pink patches remain on the slab, where small twigs or bumps are thinner than the rock rule.
 - Colours in `turntable.png` are a preview made from the masks, not part of the asset.
+
+## Rooted foot (2026-12-22)
+
+The foot is now modelled on the rock or sand the coral really stands on, so position, turn, lean, scale and sink in `src/scene/aquascape.ts` must stay as they were in `assets/mussa/rooted/pose.json`.
+If the coral or a rock moves: refresh pose.json from `window.__reef` (world matrices), then `Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/ground.py -- seriatopora` (writes ground.npz) and rebuild.
+Rebuild with `Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/prep.py -- seriatopora` (this replaces assets/common/coral_prep.py for this coral). The turntable picture was not taken again.
+The dead base flares into the rock, with relief and tone projected from assets/rock on three axes. Fault: flat dark grey until the crust colours in src/coral/stony.ts are changed.
+
+## Second pass on the foot (2026-12-22)
+
+Where this differs from the section above, this one holds.
+
+The foot's detail map is encoded for the shader change in `assets/mussa/rooted/foot-shader.mjs`: -0.44 to -0.09 is stone from dark to light, 0.11 to 0.44 coralline purple from light to dark (`crust` in root.py). Without that change the foot looks flat dark grey.

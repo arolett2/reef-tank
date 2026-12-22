@@ -30,6 +30,8 @@ The scan is then rebuilt as one closed surface through a distance field, which r
 
 Polyp rows are otherwise in random order, so any shorter prefix still covers the colony evenly.
 
+**Branch tips and pores:** after the build, `assets/corallite/colony.py -- hyacinthus` and then `assets/corallite/pores.py -- hyacinthus` change the exported files (see `assets/corallite/SOURCE.md`). 414 branch ends reshaped, 409 carry an axial corallite; five thin splinters smoothed away; 28 of 16,400 polyp rows dropped. `turntable.png` predates this.
+
 ## Known faults
 
 - Radial corallite cups are drawn in the normal and detail maps only; they do not break the silhouette. Real relief needs the `corallite` instances, or a rebuild from the full-resolution scan.

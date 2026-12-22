@@ -38,3 +38,15 @@ The detail texture is brighter on veins and bumps, so it can drive the paler vei
 - The cluster is set for gently sloping rock; on steep rock some feet will show.
 - The dark rock in `closeup.png` is a stand-in, not part of the asset.
 - Seeds are fixed; counts and sizes repeat, but the files are not byte-identical between runs.
+
+## Rooted foot (2026-12-22)
+
+The foot is now modelled on the rock or sand the coral really stands on, so position, turn, lean, scale and sink in `src/scene/aquascape.ts` must stay as they were in `assets/mussa/rooted/pose.json`.
+If the coral or a rock moves: refresh pose.json from `window.__reef` (world matrices), then `Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/ground.py -- mushroom` (writes ground.npz) and rebuild.
+build.py now stands every stalk on the real rock (ground.npz) and lets the foot creep over it. `-- --reuse` keeps the simulated discs. Mid level 34,543 triangles, 14.6% more than before.
+
+## Second pass on the foot (2026-12-22)
+
+Where this differs from the section above, this one holds.
+
+Foot rings now lie on the rock itself, toes are more uneven, and the feet of discs 3, 4 and 8 are smaller. Fault: the stalk under the front left disc is still a broad smooth blue shape.

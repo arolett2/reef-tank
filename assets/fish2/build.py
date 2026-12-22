@@ -20,6 +20,8 @@ base[:] = fl.rgb(sp.FILL); nmap[:] = (0, 0, 1); arm[:] = (1, .5, 0)
 def put(A, n, v): x, y, w, h = fl.RECT[n]; A[y:y+h, x:x+w] = v
 
 patches = [body.patch().build(out)]; nb = patches[0].bake(out); nb = fl.unit(nb + sp.tilt(body)) if hasattr(sp, 'tilt') else nb; put(nmap, 'body', nb)
+fl.join_tail(patches[0], body, next(f for f in fins if f.name == 'caudal'))
+if hasattr(sp, 'SAILS'): fl.join_sails(patches[0], body, [f for f in fins if f.name in sp.SAILS])
 c, r, ao = sp.paint_body(body); put(base, 'body', c); put(arm, 'body', np.stack([ao, r, 0*r], -1))
 for f in fins:
     ps = [p.build(out) for p in f.patches()]

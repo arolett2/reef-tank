@@ -38,3 +38,16 @@ Polyp rows are otherwise in random order, so any shorter prefix still covers the
 - The hollow underside at the back is plain skin with one dark hole; it cannot be seen in the tank.
 - The ribs on the front wall wander like wood grain and hardly show in the shade there.
 - Colours in `turntable.png` are a preview made from the masks, not part of the asset.
+
+## Rooted foot (2026-12-22)
+
+The foot is now modelled on the rock or sand the coral really stands on, so position, turn, lean, scale and sink in `src/scene/aquascape.ts` must stay as they were in `assets/mussa/rooted/pose.json`.
+If the coral or a rock moves: refresh pose.json from `window.__reef` (world matrices), then `Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/ground.py -- mussa` (writes ground.npz) and rebuild.
+Rebuild with `Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/prep.py -- mussa` (this replaces assets/common/coral_prep.py for this coral). The turntable picture was not taken again.
+Lobes are lowered 6 mm in the mesh and droop up to 14.5 mm more to the sand; each polyp has its own depth of tone in the detail map. Faults: a small shadowed gap stays under one front lobe, and the right rear lobe ends in a pointed drip.
+
+## Second pass on the foot (2026-12-22)
+
+Where this differs from the section above, this one holds.
+
+More polyps are mid to deep red (`tone.pow`), though about half of those seen from the front are still salmon, the front lobe that hung over the sand is pressed down (`droop.press`), and the right rear lobe ends in a rounded body (`root.fill`). Faults: the lowest skin of dark polyps is still lighter than the polyp above; the added lobe end is plain.

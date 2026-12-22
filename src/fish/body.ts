@@ -15,7 +15,7 @@ interface Look { wave: number; curl: number; trans: number; clear: number; rough
 // FISH.md section 4, "Surface response". sheen: facing colour, tilted colour, strength, lobe roughness.
 const LOOK: Record<Kind, Look> = {
   clownfish: { wave: 0.95, curl: 1.3, trans: 1, clear: 0.35, rough: 0.5, sheen: ['#ffd9a0', '#ffd9a0', 0.05, 0.45], tilt: 0.02, pitch: 0.0185, normal: 0.6, wrap: 0.15, fill: 0.10 },
-  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0, rough: 0.5, sheen: ['#ffe98a', '#fff3c8', 0.07, 0.32], tilt: 0.03, pitch: 1 / 130, normal: 0.7, wrap: 0.24, fill: 0.16 },
+  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0.4, rough: 0.5, sheen: ['#ffe98a', '#fff3c8', 0.07, 0.32], tilt: 0.03, pitch: 1 / 130, normal: 0.7, wrap: 0.24, fill: 0.16 },
   chromis: { wave: 0.95, curl: 1, trans: 1, clear: 0.5, rough: 0.38, sheen: ['#22C98A', '#1E93C4', 0.34, 0.24], tilt: 0.16, pitch: 1 / 27, normal: 1.0, wrap: 0.05, fill: 0.03 },
 };
 const ROWS = 7; // vec4 per fish and frame
@@ -123,7 +123,7 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
   const px = screenCoordinate.xy, shift = px.add(frame.mod(64).mul(5.588238)), grain = fract(fract(shift.x.mul(0.06711056).add(shift.y.mul(0.00583715))).mul(52.9829189));
   // Over a bright, moving background the averaging fails and grain shows, so only fins that need it are clear.
   const paired = smoothstep(3.6, 3.9, c.z.mul(7)).mul(smoothstep(5.4, 5.1, c.z.mul(7)));
-  if (K.clear) m.maskNode = grain.greaterThanEqual(trans.mul(K.clear).mul(kind === 'clownfish' ? paired.mul(smoothstep(0.86, 0.70, c.y)) : 1)); /* black margins are solid */ m.positionNode = position(geometry);
+  if (K.clear) m.maskNode = grain.greaterThanEqual(trans.mul(K.clear).mul(kind === 'clownfish' ? paired.mul(smoothstep(0.86, 0.70, c.y)) : kind === 'tang' ? paired : 1)); /* black margins are solid */ m.positionNode = position(geometry);
 
   const group = new THREE.Group(), put = (g: THREE.BufferGeometry, mat: any, shadow: boolean) => { const o: any = new THREE.Mesh(g, mat); o.count = n; o.frustumCulled = false; o.castShadow = o.receiveShadow = shadow; group.add(o); return o; };
   put(geometry, m, true);

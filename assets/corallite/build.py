@@ -6,7 +6,7 @@ import sys, json, pathlib, struct
 H = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(H.parent/'common'))
 from meshkit import *
 from mathutils import Vector
-OUT = ROOT/'public/assets/corallite'; OUT.mkdir(parents=True, exist_ok=True); SKIN = .15; TAU = 2*np.pi; CUPS = json.loads((H/'cups.json').read_text())
+OUT = H/'pieces' if '--staged' in sys.argv else ROOT/'public/assets/corallite'; OUT.mkdir(parents=True, exist_ok=True); SKIN = .15; TAU = 2*np.pi; CUPS = json.loads((H/'cups.json').read_text())
 VO, VR = .46, .62                     # v at the top of the outer wall, at the inside of the rim
 
 def outline(name, what, lo, hi, order=5):
@@ -62,10 +62,10 @@ class Cup:
         G1 = fl+rad*(r*.95)[..., None]+a*(.40*s.deep); G2 = fl+rad*(r*.66)[..., None]+a*(.10*s.deep); G3 = fl-a*(.10*s.deep)+rad*(0*r)[..., None]; inn = bez(I, G1, G2, G3, g)
         amp = s.sept[ks]*(sh-.35)*smoothstep(0, .25, g)*(1-smoothstep(.60, .95, g)); inn = inn+(a*.20*s.r-rad*.10*s.r)*(amp*smoothstep(.1, .5, g))[..., None]; inn = inn+a*(.16*s.r*np.exp(-((g-.84)/.08)**2))[..., None]
         P = np.where((v < VO)[..., None], wall, np.where((v < VR)[..., None], arc, inn))
-        cost = np.cos(th*24+.9*np.sin(th*2+p[8]))*(1+.6*np.sin(5*th+p[9]))*(.0042 if s.axial else .0030)*smoothstep(VO*.45, VO, v)*(1-smoothstep(VR, VR+.12, v)); P = P+rad*cost[..., None]      # soft ribs running over the rim
+        cost = np.cos(th*24+.9*np.sin(th*2+p[8]))*(1+.6*np.sin(5*th+p[9]))*(.0014 if s.axial else .0030)*smoothstep(VO*.45, VO, v)*(1-smoothstep(VR, VR+.12, v)); P = P+rad*cost[..., None]      # soft ribs running over the rim
         if fine: P = P+s.nrm(u, v)*s.grain(P, th, v)[..., None]
         return P
-    def grain(s, P, th, v): return grain_height(P, s.seed)*((1-smoothstep(VR-.03, VR+.08, v))*(1-.45*smoothstep(VO-.05, VO+.03, v))+.10)
+    def grain(s, P, th, v): return (grain_height(P, s.seed) if not s.axial else grain_height(P, s.seed)*.8-blobs(P/.26, s.seed+60)*.030)*((1-smoothstep(VR-.03, VR+.08, v))*(1-.45*smoothstep(VO-.05, VO+.03, v))+.10)
     def nrm(s, u, v, fine=False):
         e = 2e-3; f = lambda u, v: s(u, v, fine); du = f(u+e, v)-f(u-e, v); v0 = np.maximum(v-e, 0); v1 = np.minimum(v+e, 1); return unit(np.cross(du, f(u, v1)-f(u, v0)))
 
@@ -91,7 +91,7 @@ def colour(cup, P, N, F, uv):
     v = uv[:, 1]; D = cup(*np.meshgrid(np.arange(97)/96, np.linspace(0, 1, 60))).reshape(-1, 3)                      # dense copy, so close and low agree
     k = np.arange(59)[:, None]*97+np.arange(96); A = k.ravel(); DF = np.concatenate([np.stack([A, A+1, A+98], 1), np.stack([A, A+98, A+97], 1)]); r = rays(D[::1][:0] if 0 else P, N, F, 24, 3., True, .7); B = bvh(D, DF)
     th = thick(P, N, B, 3.); ao = 1-np.clip(occ(P, N, B, 2.), 0, 1); foot = 1-smoothstep(.03, .22, v); th = lerp(th, np.maximum(th, 1.8), foot); ao = lerp(ao, 1, 1-smoothstep(0, .10, v))      # the seam takes the branch's own values
-    rim = np.exp(-((v-(VO+VR)/2)/.13)**2); h = (P@cup.a-(P@cup.a).min())/np.ptp(P@cup.a); g = smoothstep(.0, 1., h)*(.8 if cup.axial else .6)+.10*rim; g = g*(1-.4*smoothstep(VR, VR+.2, v)); pit = smoothstep(VR-.02, VR+.26, v); return np.clip(np.stack([th/10, g, pit, ao], 1), 0, 1)
+    rim = np.exp(-((v-(VO+VR)/2)/.13)**2); h = (P@cup.a-(P@cup.a).min())/np.ptp(P@cup.a); g = smoothstep(.0, 1., h)*(.8 if cup.axial else .6)+.10*rim; g = g*(1-.4*smoothstep(VR, VR+.2, v)); pit = smoothstep(VR-.02, VR+.26, v); ao = ao*(1-.8*smoothstep(VR+.02, VR+.22, v)) if cup.axial else ao; return np.clip(np.stack([th/10, g, pit, ao], 1), 0, 1)
 def hemi(N, n, cone): i = np.arange(n)+.5; r = np.sqrt(i/n)*np.sin(cone); g = np.pi*(1+5**.5)*i; t, b = frame(N); return unit(t[:, None]*(r*np.cos(g))[None, :, None]+b[:, None]*(r*np.sin(g))[None, :, None]+N[:, None]*np.sqrt(1-r*r)[None, :, None])
 def thick(P, N, B, reach):
     d = hemi(-N, 24, .7); return np.array([np.mean([B.ray_cast(Vector(p-n*.012), Vector(x), reach)[3] or reach for x in q]) for p, n, q in zip(P, N, d)])
@@ -125,8 +125,8 @@ SPEC = {   # name: real cup whose outline is used, then mm: outer and pit radius
  'radial-b': Cup('r7', .34, .125, .70, rd(38), .10, .06, (.54, .58), .13, 2, bulge=56, bend=-.08, neck=.46),                     # plump bud, nearly closed
  'radial-c': Cup('r11', .45, .19, .58, rd(58), .34, .10, (.68, .70), .16, 3, bulge=40, neck=.44, bend=-.05, oval=.17),           # wide scale
  'radial-d': Cup('r4', .34, .165, .30, rd(34), .10, .06, (.56, .58), .15, 4, bulge=44, neck=.38, bend=.05, oval=.06),            # small, half immersed
- 'axial-a': Cup('x1', .64, .25, 3.0, rd(4), .10, .10, (1.22, 1.22), .24, 5, axial=True, bulge=15, bend=.07, neck=.26),
- 'axial-b': Cup('x3', .60, .23, 2.25, rd(-6), .12, -.09, (1.12, 1.12), .22, 6, axial=True, bulge=18, bend=-.09, neck=.26)}
+ 'axial-a': Cup('x1', .74, .25, 2.35, rd(4), .10, .08, (1.24, 1.24), .46, 5, axial=True, bulge=7, bend=.06, neck=.30),
+ 'axial-b': Cup('x3', .70, .23, 1.95, rd(-5), .13, -.07, (1.18, 1.18), .42, 6, axial=True, bulge=9, bend=-.07, neck=.30)}
 CELL = {n: (i % 2, i//2) for i, n in enumerate(SPEC)}; NW, NH = 512, 256; atlas = np.zeros((NH*3, NW*2, 3), 'f4'); atlas[:] = (.5, .5, 1)
 def cell_uv(n, uv): c, r = CELL[n]; q = np.stack([(c+(uv[:, 0]*(NW-4)+2)/NW)/2, (r+1-(uv[:, 1]*(NH-4)+2)/NH)/3], 1); return q
 
@@ -159,23 +159,27 @@ def fit_quadric(B, p, X, y, Z, s, foot, axial=False, drop=.9, start=1.):
     A = lambda x, z: np.stack([x, z, x*x, x*z, z*z, 0*x+1], -1); M = A(*q[ok].T); c = np.linalg.solve(M.T@M+np.diag([1e-3, 1e-3, 1e-2, 1e-2, 1e-2, 1e-4]), M.T@h[ok]); gap = (M@c-h[ok]).max()
     if gap > .15 and not axial: return None, 'gap'
     c[5] -= np.clip(gap-.04, 0, .3); return c, ''
-def whorls(cup, seed, layouts=4):
-    """buds growing on the lower third of an axial: position, axes, scale and foot quadric in the axial's own frame"""
+def whorls(cup, seed, layouts=24):
+    """buds growing on an axial, every layout different: a lower crowd of 2-5 and 1-4 smaller ones anywhere up to 0.5 mm below the lip. Position, axes, scale and foot quadric in the axial's own frame"""
     u, v = np.meshgrid(np.arange(97)/96, np.linspace(0, 1, 60)); D = cup(u, v).reshape(-1, 3); k = np.arange(59)[:, None]*97+np.arange(96); A = k.ravel(); B = bvh(D, np.concatenate([np.stack([A, A+1, A+98], 1), np.stack([A, A+98, A+97], 1)])); g = np.random.default_rng(seed); out = []
     for _ in range(layouts):
-        n = g.integers(5, 8); f0 = g.random()*TAU; L = []
-        for i in range(n):
-            f = f0+(i+g.normal(0, .15))*TAU/n; y0 = SKIN+(.55 if i % 2 else 1.05)+g.normal(0, .13); d = np.array([np.sin(f), 0, np.cos(f)]); c = np.array([cup.E[0]*y0/cup.E[1], y0, cup.E[2]*y0/cup.E[1]]); h, m, _, _ = B.ray_cast(Vector(c+d*4), Vector(-d), 5)
-            if h is None: continue
-            h = np.array(h); m = np.array(m); m = m*np.sign(m@d); y = unit(m+[0, .12, 0]); z = unit(np.array([0, 1., 0])-y[1]*y); s = g.uniform(.66, .92); q, _ = fit_quadric(B, h, np.cross(y, z), y, z, s, .6, start=.5)
-            if q is not None: q[5] -= .06; L.append(dict(piece='radial-'+'abd'[g.choice(3, p=[.45, .4, .15])], at=[round(float(t), 3) for t in h], y=[round(float(t), 3) for t in y], z=[round(float(t), 3) for t in z], scale=round(s, 3), skin=[round(float(t), 3) for t in q]))
+        L = []; at = []; want = [(g.uniform(.45, .95), g.uniform(.66, .95)) for _ in range(g.integers(2, 6))]+[(g.uniform(.95, max(1., cup.L-.62)), g.uniform(.46, .70)) for _ in range(g.integers(1, 5))]
+        for y1, s in want:
+            for _ in range(12):
+                f = g.random()*TAU; y0 = SKIN+y1; d = np.array([np.sin(f), 0, np.cos(f)]); c = np.array([cup.E[0]*y0/cup.E[1], y0, cup.E[2]*y0/cup.E[1]]); h, m, _, _ = B.ray_cast(Vector(c+d*4), Vector(-d), 5)
+                if h is None: continue
+                h = np.array(h)
+                if all(np.linalg.norm(h-o) > .55*(s+t) for o, t in at): break
+            else: continue
+            m = np.array(m); m = m*np.sign(m@d); y = unit(m+[0, g.uniform(.05, .45), 0]); z = unit(np.array([0, 1., 0])-y[1]*y); q, _ = fit_quadric(B, h, np.cross(y, z), y, z, s, .6, start=.5)
+            if q is not None: q[5] -= .06; at.append((h, s)); L.append(dict(piece='radial-'+'abd'[g.choice(3, p=[.35, .15, .50])], at=[round(float(t), 3) for t in h], y=[round(float(t), 3) for t in y], z=[round(float(t), 3) for t in z], scale=round(float(s), 3), skin=[round(float(t), 3) for t in q]))
         out.append(L)
     return out
 
 if __name__ == '__main__':
     info = {}; R3 = lambda x: [round(float(q), 3) for q in x]
     for n, cup in SPEC.items():
-        ax = cup.axial; close = (48, [0, .05, .12, .22, .34, VO, .50, .54, .58, VR, .67, .73, .80, .88, .94, 1]) if ax else (24, [0, .035, .08, .14, .20, .26, .33, .40, VO, .49, .52, .55, .585, VR, .66, .71, .76, .82, .88, .94, 1]); low = (12, [0, .20, VO, .54, .66, 1]) if ax else (10, [0, .20, .41, .54, .66, 1]); e = info[n] = {}
+        ax = cup.axial; close = (48, [0, .05, .12, .22, .34, VO, .50, .54, .58, VR, .67, .73, .80, .88, .94, 1]) if ax else (24, [0, .035, .08, .14, .20, .26, .33, .40, VO, .49, .52, .55, .585, VR, .66, .71, .76, .82, .88, .94, 1]); low = (16, [0, .09, .24, VO, .50, .54, .58, VR, .74, 1]) if ax else (10, [0, .20, .41, .54, .66, 1]); e = info[n] = {}
         for tag, (nu, vs) in (('', close), ('-low', low)):
             P, N, T, uv, F = grid(cup, nu, vs, bool(tag)); C = colour(cup, P, N, F, uv); k, size, _ = glb(n+tag, P, N, T, cell_uv(n, uv), C, F); e['triangles'+tag.replace('-', '_')] = k
             if not tag: e['size'] = R3(size); K = (nu, np.array(vs), N.reshape(len(vs), nu+1, 3), T.reshape(len(vs), nu+1, 3)); print(n, k, R3(size), 'colour min/mean/max', np.round(C.min(0), 3), np.round(C.mean(0), 3), np.round(C.max(0), 3))

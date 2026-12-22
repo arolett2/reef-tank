@@ -36,3 +36,16 @@ Polyp rows are otherwise in random order, so any shorter prefix still covers the
 - Which mouths share a valley is a guess; the smallest discs (0.7 mm radius) sit in crowded valleys.
 - Where the skeleton was chipped or worn (left edge, lower right front) the cups are modelled, shallower and less regular than elsewhere.
 - Colours in `turntable.png` are a preview made from the masks, not part of the asset.
+
+## Rooted foot (2026-12-22)
+
+The foot is now modelled on the rock or sand the coral really stands on, so position, turn, lean, scale and sink in `src/scene/aquascape.ts` must stay as they were in `assets/mussa/rooted/pose.json`.
+If the coral or a rock moves: refresh pose.json from `window.__reef` (world matrices), then `Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/ground.py -- goniastrea` (writes ground.npz) and rebuild.
+Rebuild with `Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/prep.py -- goniastrea` (this replaces assets/common/coral_prep.py for this coral). The turntable picture was not taken again.
+The margin is a rounded lip that follows the rock. Faults: the lip is plain and pale, without cups; polyp rows fell from 458 to 265.
+
+## Second pass on the foot (2026-12-22)
+
+Where this differs from the section above, this one holds.
+
+The lip is 1.5 mm wide and 0.8 mm thick, and small cups are cut down to about 1 mm from the rock (298 polyp rows). This removed the bare skirt and the flaps on the right.

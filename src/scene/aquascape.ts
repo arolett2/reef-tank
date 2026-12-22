@@ -103,17 +103,17 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights) {
     for (const [x, y, z, R] of balls) { const v = o.localToWorld(new THREE.Vector3(x, y, z)); solids.push([v.x, v.y, v.z, R]); }
   });
   // Where rock meets sand: current heaps the sand a few millimetres against the foot, and chips off the rock collect there. A clean cut line looks like a model set down on a table.
-  if (bedInfo) {
-    const { nx, nz, values } = bedInfo.height as { nx: number; nz: number; values: number[] }, S = TANK.sand;
+  const bank = async (balls: Ball[], high = 0.0062, chipped = true) => {
+    if (!bedInfo) return; const { nx, nz, values } = bedInfo.height as { nx: number; nz: number; values: number[] }, S = TANK.sand;
     const top = (x: number, z: number) => { const u = Math.min(Math.max(x / TANK.width + 0.5, 0), 0.9999) * (nx - 1), v = Math.min(Math.max(-z / TANK.depth, 0), 0.9999) * (nz - 1), i = u | 0, j = v | 0, a = u - i, b = v - j, h = (q: number, w: number) => values[w * nx + q]; return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
-    const feet = solids.map(([x, y, z, R]) => [x, z, Math.sqrt(Math.max(R * R - (y - S) ** 2, 0))]).filter((f) => f[2] > 0.004), away = (x: number, z: number) => { let d = 1; for (const [fx, fz, r] of feet) d = Math.min(d, Math.hypot(x - fx, z - fz) - r); return d; };
-    const heap = (x: number, z: number) => Math.exp(-Math.max(away(x, z), 0) / 0.013) * 0.0062 * (0.62 + 0.38 * Math.sin(x * 71 + Math.sin(z * 53) * 1.7) * Math.cos(z * 64));
+    const feet = balls.map(([x, y, z, R]) => [x, z, Math.sqrt(Math.max(R * R - (y - S) ** 2, 0))]).filter((f) => f[2] > 0.004), away = (x: number, z: number) => { let d = 1; for (const [fx, fz, r] of feet) d = Math.min(d, Math.hypot(x - fx, z - fz) - r); return d; };
+    const heap = (x: number, z: number) => Math.exp(-Math.max(away(x, z), 0) / 0.013) * high * (0.62 + 0.38 * Math.sin(x * 71 + Math.sin(z * 53) * 1.7) * Math.cos(z * 64));
     for (const p of sand) {
       const P = p.geometry.getAttribute('position'), N = p.geometry.getAttribute('normal'), D = p.geometry.getAttribute('deep'), e = 0.002, n = new THREE.Vector3();
       for (let i = 0; i < P.count; i++) { if (D.getX(i) >= 0) continue; const x = P.getX(i), z = P.getZ(i), h = heap(x, z); if (h < 1e-4) continue; P.setY(i, P.getY(i) + h); n.set(N.getX(i) - (heap(x + e, z) - heap(x - e, z)) / (2 * e), N.getY(i), N.getZ(i) - (heap(x, z + e) - heap(x, z - e)) / (2 * e)).normalize(); N.setXYZ(i, n.x, n.y, n.z); }
       P.needsUpdate = N.needsUpdate = true;
     }
-    if (await exists('/assets/sand/sand-grains.glb')) {
+    if (chipped && (await exists('/assets/sand/sand-grains.glb'))) {
       const chips = await loadPieces('/assets/sand/sand-grains.glb'), at = new THREE.Object3D(), rows: THREE.Matrix4[][] = chips.map(() => []); let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       for (let i = 0; i < 6000 && feet.length; i++) {
         const [fx, fz, r] = feet[Math.floor(rnd() * feet.length)], a = rnd() * Math.PI * 2, off = -Math.log(1 - rnd() * 0.98) * 0.0085, x = fx + Math.cos(a) * (r + off), z = fz + Math.sin(a) * (r + off), big = rnd() ** 5;
@@ -123,7 +123,8 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights) {
       chips.forEach((g, k) => { if (!rows[k].length) return; const mat: any = sandMat(g), own = varying(hash(instanceIndex.add(k * 131))) as any; mat.colorNode = mat.colorNode.mul(mix(vec3(0.42, 0.35, 0.31), vec3(1.0, 0.98, 0.95), own.pow(0.7)));
         const m = new THREE.InstancedMesh(g.geometry, mat, rows[k].length); m.receiveShadow = true; m.frustumCulled = false; m.layers.set(1); rows[k].forEach((q, i) => m.setMatrixAt(i, q)); root.add(m); });
     }
-  }
+  };
+  await bank(solids);
   /** Rock height at a point for something lying on the ledge at height `y`: looks down from just above, so an arch overhead does not count. */
   const under = (y: number) => (x: number, z: number) => { ray.set(new THREE.Vector3(x, y + 0.022, z), new THREE.Vector3(0, -1, 0)); return ray.intersectObjects(hit, false)[0]?.point.y ?? y - 0.05; };
   /** Pose for a colony: seated on the ground, leaning partly with it. */
@@ -131,5 +132,5 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights) {
     const g = ground(x, z), up = new THREE.Vector3(0, 1, 0), n = up.clone().lerp(g.normal, lean).normalize(), q = new THREE.Quaternion().setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, turn));
     return { at: new THREE.Vector3(x, g.y, z).addScaledVector(n, -sink), turn: new THREE.Euler().setFromQuaternion(q) };
   };
-  return { root, solids, ground, seat, under, missing, update(cam: THREE.Camera) { for (const s of swaps) { const n = cam.position.distanceTo(s.c) < s.r + 0.7; s.near.visible = n; s.far.layers.set(n ? 2 : 0); } } };
+  return { root, solids, ground, seat, under, bank, missing, update(cam: THREE.Camera) { for (const s of swaps) { const n = cam.position.distanceTo(s.c) < s.r + 0.7; s.near.visible = n; s.far.layers.set(n ? 2 : 0); } } };
 }

@@ -45,6 +45,7 @@ async function start() {
   for (const p of planned) if (p) { // seated in order on the finished rock
     const { c } = p, s = reef.seat(c.x, c.z, c.turn, c.lean, c.sink * c.scale), k = await p.make.place(s.at, s.turn, c.scale, c.kind === 'zoanthid' ? reef.under(s.at.y) : undefined);
     scene.add(k.object); corals.push(k); solids.push(...k.solids); spots.push({ name: c.label, at: k.centre, radius: k.radius, close: c.close });
+    if (c.kind === 'mussa') await reef.bank(k.solids, 0.004, false); // it lives on the sand, which drifts against it
   }
   if (params.has('lineup')) { // every coral side by side in open water, for judging
     let i = 0; for (const name of ['secale', 'seriatopora', 'pavona', 'goniastrea', 'mussa']) { const c = await (await loadStony(name, lights)).place(new THREE.Vector3(-0.44 + 0.22 * i++, 0.25, -0.12)); scene.add(c.object); corals.push(c); }
