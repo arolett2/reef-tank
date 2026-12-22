@@ -14,7 +14,7 @@ The runtime relies on this. Change it here first, then in code.
 | `<name>-mid.glb` | 20-35k triangles, same UVs, attributes and textures (reference by the same file names or embed at 1024) |
 | `<name>.json` / `.bin` | `{layout:{polyps:{offset,shape:[N,8]}}, spheres:[[x,y,z,r]...], size:[x,y,z], source:{usnm,licence}}`. Little-endian float32. Polyp row = position xyz, radius, normal xyz, seed 0-1 |
 
-`COLOR_0` (vec4, linear data, not a colour): **r** local tissue thickness, mm / 10, by inward ray casts averaged over a cone; **g** growth edge or branch tip, 0-1, soft; **b** valley, pit or mouth, 0-1; **a** ambient occlusion, 0-1.
+`COLOR_0` (vec4, linear data, not a colour): **r** local tissue thickness, mm / 10, by inward ray casts averaged over a cone; **g** growth edge or branch tip, 0-1, soft; **b** valley, pit or mouth, 0-1; **a** ambient occlusion, 0-1. On corals **r = 0 means dead skeleton** (feathered edge; living tissue is never below 0.06).
 Textures: normal (from the scan, softened where the tissue would bridge sharp skeleton) and `detail` in the base-colour slot: greyscale, mean 0.5, high-pass of the scan colour, **no museum lighting, dust, stain or colour**.
 Tissue: living flesh covers skeleton. Push out along smoothed normals 0.2-0.4 mm (0.5-1.0 mm on Goniastrea and Mussa) and round sharp edges.
 
@@ -27,3 +27,13 @@ Textures 2048: base colour, normal (scales), and `arm`-packed roughness. The eye
 ## Evidence for every asset
 
 `assets/<name>/turntable.png`: 6 views on neutral grey in Cycles (4 round, 1 top, 1 close-up), clay above, textured or attribute colours below. `assets/<name>/SOURCE.md`: source, licence, what was done, triangle counts, known faults.
+
+## Rock and sand
+
+Rocks 1-3 have 130-150k triangles. `rock.json`: per piece `spheres` (solids for fish), `ledges` (point and normal of flat seats) and `ledgeRadii`. Rocks 4 and 5 are scaled to 2048 px maps by `tools/shrink-glb.py`. `rock-detail-*.jpg` tile for extreme close-ups; not used yet.
+
+`sand.glb` has two meshes: the top (TEXCOORD_0) and `sand-face`, the cut against the glass (TEXCOORD_1). `sand.json`: height grid, and `lipGrains`, 1,500 loose grains along the front edge drawn from `sand-grains.glb`.
+
+## Cups
+
+`<name>/cups.bin` and `cups.json`, written by `assets/corallite/colony.py`: 20 floats per cup, layout in that file's header. It must be re-run whenever the colony's GLB changes.

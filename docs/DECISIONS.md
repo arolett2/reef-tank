@@ -22,3 +22,11 @@ Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the ow
 | 16 | 12-21 | Lead | Lamp fades follow the clock, not the frame rate | With frames slowed to 1 per second a 6 s fade took a minute |
 | 17 | 12-21 | Lead | Fill light raised from 0.30 to 0.52, stronger from below | Shaded rock went black; pale sand bounces light up in a real tank. `artifacts/m2-b` and `m2-c` |
 | 18 | 12-21 | Lead | Mushrooms are smooth blue-purple Discosoma, not fingered Rhodactis | The model that was built; no reference photo of either is on disk |
+| 19 | 12-22 | Lead | Acropora cups are baked one by one onto the finished colony (64k on the table, 52k on the purple one), with feet bent to the skin | The scan's triangles are wider than a cup; runtime guesses looked like pipes and thorns. `assets/corallite/colony.py`, re-run after any rebuild |
+| 20 | 12-22 | Lead | Mussa and Goniastrea get modelled flesh over the scanned skeleton | Museum scans are bare skeleton; a living colony hides it |
+| 21 | 12-22 | Lead | COLOR_0.r = 0 means dead rock: crust colour, no cups, no polyps | Colony bases are old skeleton |
+| 22 | 12-22 | Lead | Red and green that the screen cannot show inside a blue lamp are still given to skin and flesh (`lost` in reef-light.ts), less in moonlight | Yellow and orange fish turned red under the evening lamp |
+| 23 | 12-22 | Lead | Fill light at its physical size: sky 0.6, sand bounce about 1.3 (was 0.32 and 0.47); exposure 1.35 | White sand returns about half the lamp's light. Beside the tank photo ours was half as bright, with black rock. Replaces 17. `artifacts/m2-l` and `m2-m` |
+| 24 | 12-22 | Lead | Torch tentacles drawn 20% thinner, flesh darker towards the root | Reference photos show fingers about ten times longer than wide |
+| 25 | 12-22 | Lead | Opening view moved closer, so the tank fills 90% of the width | It is what the tank photo does; the dark room was wasted space |
+| 26 | 12-22 | Lead | Frame-rate and long-run tests wait while Other work has the GPU | It uses 100% of the GPU, so readings would mean nothing; the run is not ours to stop |
