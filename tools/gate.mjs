@@ -27,7 +27,7 @@ try {
     }
     const st = (a) => { a = [...a].sort((x, y) => x - y); const at = (p) => +a[Math.min(a.length - 1, Math.ceil(p * a.length) - 1)].toFixed(2); return { n: a.length, p50: at(.5), p95: at(.95), p99: at(.99), max: at(1) }; };
     const part = (a, b) => st(out.filter((o) => o.t >= a && o.t < b).map((o) => o.ms));
-    return { all: st(out.map((o) => o.ms)), cpu: headed ? undefined : st(out.map((o) => o.cpu)), wide: part(0, .12), first: part(.2, .40), second: part(.48, .66), third: part(.74, .88), triangles: renderer.info.render.triangles, calls: renderer.info.render.drawCalls };
+    return { all: st(out.map((o) => o.ms)), cpu: headed ? undefined : st(out.map((o) => o.cpu)), wide: part(0, .12), first: part(.2, .40), second: part(.48, .66), third: part(.74, .88), spikes: out.filter((o) => o.ms > 40).slice(0, 12).map((o) => `${o.t.toFixed(3)}: ${o.ms.toFixed(0)} ms (cpu ${(o.cpu ?? 0).toFixed(0)})`), triangles: renderer.info.render.triangles, calls: renderer.info.render.drawCalls };
   }, { seconds, headed });
   const res = { mode: headed ? 'visible window' : 'submit to GPU done', width, height, seconds, ...r }; console.log(JSON.stringify(res, null, 1)); mkdirSync('artifacts/gate', { recursive: true }); writeFileSync(`artifacts/gate/${headed ? 'window' : 'gpu'}.json`, JSON.stringify(res, null, 1));
 } catch (e) { bad = true; console.error(String(e)); } finally { if (logs.length) console.log([...new Set(logs)].slice(0, 6).join('\n').slice(0, 1500)); await browser.close(); }

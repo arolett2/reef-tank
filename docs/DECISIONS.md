@@ -20,3 +20,5 @@ Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the ow
 | 14 | 12-21 | Lead | Evening and moonlight include eye adaptation (blue discounted, exposure opened) and a stronger coral glow (3.2x and 2.2x day) | Without it blue light only turns everything blue; `artifacts/modes.png`. The extra glow is artistic, beyond the physical estimate |
 | 15 | 12-21 | Lead | Corals are seated by rays cast on the finished rock, not at hand-typed heights | Survives a changed rock; no floating or buried colonies |
 | 16 | 12-21 | Lead | Lamp fades follow the clock, not the frame rate | With frames slowed to 1 per second a 6 s fade took a minute |
+| 17 | 12-21 | Lead | Fill light raised from 0.30 to 0.52, stronger from below | Shaded rock went black; pale sand bounces light up in a real tank. `artifacts/m2-b` and `m2-c` |
+| 18 | 12-21 | Lead | Mushrooms are smooth blue-purple Discosoma, not fingered Rhodactis | The model that was built; no reference photo of either is on disk |
