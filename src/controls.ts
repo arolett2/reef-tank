@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { WATER_N } from './render/glass';
-import { TANK } from './tank';
+import { TANK, VIEWS } from './tank';
 
 /** Follow a mouse ray from the air through the front pane, so clicks land where things appear. */
 export function bendRay(o: THREE.Vector3, d: THREE.Vector3) {
@@ -11,7 +11,8 @@ export function bendRay(o: THREE.Vector3, d: THREE.Vector3) {
 
 /** What you can lean in on: a sphere in true tank position. */
 export interface Spot { name: string; at: THREE.Vector3; radius: number; close: number; moving?: () => THREE.Vector3; }
-const HOME = { eye: new THREE.Vector3(0, 0.34, 1.45), target: new THREE.Vector3(0, 0.27, -0.25), fov: 38 };
+/** Stepping back always returns to the opening view. */
+const HOME = { eye: new THREE.Vector3(...(VIEWS.wide.eye as [number, number, number])), target: new THREE.Vector3(...(VIEWS.wide.target as [number, number, number])), fov: VIEWS.wide.fov as number };
 const LIM = { x: TANK.width / 2 - 0.03, y0: 0.06, y1: TANK.water - 0.02, z0: 0.05, z1: 1.9 };
 
 /** Standing in front of a tank: slide along the glass, lean in, look around a little. The eye never leaves the front pane's outline. */
@@ -80,8 +81,8 @@ export class LeanIn {
     const { origin, dir } = this.ray(x, y), hit = origin.clone().addScaledVector(dir, 0.22 / Math.max(-dir.z, 0.2));
     if (g > 0) { this.wantEye.x += (hit.x - this.wantEye.x) * g; this.wantEye.y += (hit.y + 0.02 - this.wantEye.y) * g; this.wantTarget.lerp(hit, g); }
     else { const b = Math.min((to - from) / Math.max(HOME.eye.z - from, 0.05), 1); this.following = null; this.wantEye.x += (HOME.eye.x - this.wantEye.x) * b; this.wantEye.y += (HOME.eye.y - this.wantEye.y) * b; this.wantTarget.lerp(HOME.target, b); }
-    this.wantEye.z = to; this.wantFov = THREE.MathUtils.lerp(30, HOME.fov, THREE.MathUtils.smoothstep(to, 0.2, 1.2)); this.clamp();
-    if (to > 1.2) this.onFocus(null);
+    this.wantEye.z = to; this.wantFov = THREE.MathUtils.lerp(30, HOME.fov, THREE.MathUtils.smoothstep(to, 0.2, HOME.eye.z)); this.clamp();
+    if (to > HOME.eye.z * 0.9) this.onFocus(null);
   }
   private clamp() {
     const e = this.wantEye, t = this.wantTarget;
