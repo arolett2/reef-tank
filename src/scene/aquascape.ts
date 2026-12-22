@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, mix, normalMap, positionWorld, smoothstep, texture, varying, vec2, vec3 } from 'three/tsl';
+import { attribute, cross, dot, float, mix, normalLocal, normalMap, normalView, normalize, positionLocal, positionView, positionWorld, smoothstep, texture, triplanarTexture, varying, vec2, vec3 } from 'three/tsl';
 import { living, pigment } from '../render/living-material';
 import type { ReefLights } from '../render/water';
 import { TANK } from '../tank';
@@ -28,6 +28,12 @@ export const CORALS: { kind: string; label: string; x: number; z: number; turn: 
 /** The torch's stalks reach 105 mm below its origin; `rise` leaves the lower part inside the rock. */
 export const TORCH = { x: 0.05, z: -0.250, rise: 0.022 };
 
+/** Tilts a view-space normal by a height in metres, using screen derivatives (Mikkelsen's surface gradient). */
+const carve = (n: any, h: any) => {
+  const px = positionView.dFdx() as any, py = positionView.dFdy() as any, r1 = cross(py, n) as any, r2 = cross(n, px) as any, det = dot(px, r1).toVar() as any;
+  return normalize(det.abs().mul(n).sub(det.sign().mul(r1.mul(h.dFdx()).add(r2.mul(h.dFdy())))));
+};
+
 /** Builds rock and sand. `ground(x, z)` finds the surface by ray, so everything rests on what is really there. */
 export async function buildReef(scene: THREE.Scene, lights: ReefLights) {
   const root = new THREE.Group(); scene.add(root); const hit: THREE.Mesh[] = [], solids: Ball[] = [], ray = new THREE.Raycaster(), missing: string[] = [];
@@ -54,17 +60,21 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights) {
   bed.receiveShadow = true; bed.frustumCulled = false; root.add(bed); bed.updateMatrixWorld(true); hit.push(bed);
 
   // --- rock
-  const rockMat = (p: Piece) => {
-    const k = varying(attribute('mask', 'vec4')) as any, base = p.map ? srgb(p.map) : vec3(0.3, 0.26, 0.2), algae = smoothstep(0.35, 0.7, k.r);
-    const dust = smoothstep(0.75, 1, k.g).mul(0.18), color = mix(base, vec3(0.42, 0.38, 0.31), dust);
-    return living({ color, glow: pigment(lights, 'orange').mul(algae).mul(0.06), tissue: base.mul(algae).mul(0.5), thicknessMM: float(6), softShadowMM: float(0.6), scatter: float(0.03), wrap: 0.1, ao: k.a, roughness: mix(float(0.88), float(0.62), algae), normal: p.normalMap ? normalMap(texture(p.normalMap), vec2(1, 1)) : undefined });
+  // The baked maps hold about 0.15 mm per texel; a tiling grain carries the surface below that, fading out with distance.
+  const grain = (await exists('/assets/sand/sand-height.jpg')) ? await new THREE.TextureLoader().loadAsync('/assets/sand/sand-height.jpg') : null;
+  if (grain) { grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.anisotropy = 8; }
+  const rockMat = (p: Piece, fine: boolean) => {
+    const k = varying(attribute('mask', 'vec4')) as any, base = p.map ? srgb(p.map) : vec3(0.3, 0.26, 0.2), g1 = fine && grain ? (triplanarTexture(texture(grain), null as any, null as any, float(11), positionLocal, normalLocal).r as any) : float(0.5), g2 = fine && grain ? (triplanarTexture(texture(grain), null as any, null as any, float(3.2), positionLocal, normalLocal).r as any) : float(0.5), cut = g1.sub(0.55).mul(1.3).add(g2.sub(0.55).mul(1.0)).add(1).clamp(0.35, 1.6), algae = smoothstep(0.35, 0.7, k.r);
+    const baked = p.normalMap ? (normalMap(texture(p.normalMap), vec2(1, 1)) as any) : (normalView as any);
+    const dust = smoothstep(0.75, 1, k.g).mul(0.18), color = mix(base, vec3(0.42, 0.38, 0.31), dust).mul(cut);
+    return living({ color, glow: pigment(lights, 'orange').mul(algae).mul(0.06), tissue: base.mul(algae).mul(0.5), thicknessMM: float(6), softShadowMM: float(0.6), scatter: float(0.03), wrap: 0.1, ao: k.a.mul(cut.min(1)), roughness: mix(float(0.88), float(0.62), algae), normal: fine && grain ? carve(baked, g1.mul(0.0007).add(g2.mul(0.0016))) : baked });
   };
   const meta: any = (await exists('/assets/rock/rock.json')) ? await (await fetch('/assets/rock/rock.json')).json() : null;
   const swaps: { near: THREE.Mesh; far: THREE.Mesh; c: THREE.Vector3; r: number }[] = [];
   const have = await Promise.all(ROCKS.map(async (r) => (await exists(`/assets/rock/rock-${r.id}.glb`)) ? Promise.all([loadPieces(`/assets/rock/rock-${r.id}.glb`), loadPieces(`/assets/rock/rock-${r.id}-mid.glb`)]) : null));
   ROCKS.forEach((r, i) => {
     const got = have[i]; if (!got) { missing.push(`rock-${r.id}`); return; }
-    const [[close], [mid]] = got, o = new THREE.Group(), near = new THREE.Mesh(close.geometry, rockMat(close) as any), far = new THREE.Mesh(mid.geometry, rockMat(mid) as any);
+    const [[close], [mid]] = got, o = new THREE.Group(), near = new THREE.Mesh(close.geometry, rockMat(close, true) as any), far = new THREE.Mesh(mid.geometry, rockMat(mid, false) as any);
     const g = ground(r.x, r.z, 0.05); o.position.set(r.x, g.y - r.sink, r.z); o.rotation.y = r.turn; o.add(near, far); root.add(o); o.updateMatrixWorld(true);
     for (const m of [near, far]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } near.layers.set(1);
     hit.push(far); const box = new THREE.Box3().setFromObject(far); swaps.push({ near, far, c: box.getCenter(new THREE.Vector3()), r: box.getSize(new THREE.Vector3()).length() / 2 });
