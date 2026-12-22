@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn as FnT, cameraPosition, cameraViewMatrix, modelWorldMatrix, positionLocal, positionPrevious, positionWorld, renderGroup, select, sub, uniform, varying, vec3, vec4 } from 'three/tsl';
+import { float, Fn as FnT, cameraPosition, cameraViewMatrix, modelWorldMatrix, positionLocal, positionPrevious, positionWorld, renderGroup, select, sub, uniform, varying, vec3, vec4 } from 'three/tsl';
 const Fn = FnT as any;
 
 export const WATER_N = 1.339;
@@ -29,6 +29,8 @@ export function apparentDepth(d: number, r: number, e: number) {
 export const InTank = <T extends new (...a: any[]) => THREE.NodeMaterial>(Base: T) => class extends (Base as any) {
   static get type() { return 'InTank' + (Base as any).type; }
   get isInTank() { return true; }
+  /** Any node on a material tells three.js to refresh its uniforms every frame. Without one, the mirrors keep the light and haze of the first frame. */
+  liveNode = float(1);
   setupPositionView() { return cameraViewMatrix.mul(vec4(apparentWorld((modelWorldMatrix as any).mul(positionLocal).xyz, cameraPosition), 1)).xyz; }
   setup(builder: any) { builder.context.positionView = cameraViewMatrix.mul(vec4(positionWorld, 1)).xyz; (super.setup as any)(builder); }
 } as unknown as T;
