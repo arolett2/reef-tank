@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; }, minutes = Number(opt('minutes', '20')), [width, height] = opt('size', '1280x720').split('x').map(Number);
-const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--js-flags=--expose-gc'] }), logs = [], rows = [], bad = [];
+const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--js-flags=--expose-gc', '--enable-precise-memory-info'] }), logs = [], rows = [], bad = [];
 try {
   const p = await b.newPage({ viewport: { width, height } }); await p.routeWebSocket(/.*/, () => {});
   p.on('pageerror', (e) => logs.push(e.message)); p.on('console', (m) => m.type() === 'error' && logs.push(m.text()));
