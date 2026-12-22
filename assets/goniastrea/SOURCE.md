@@ -1,0 +1,38 @@
+# goniastrea
+
+**Source:** Goniastrea favulus, Smithsonian NMNH, USNM 91201. File `assets/src-cache/USNM_91201-150k-4096-high.glb`. Record: http://n2t.net/ark:/65665/382be60eb-bff9-45a8-8171-cc9d89cb83aa
+**Licence:** CC0 1.0 for the 3D media (see docs/m0/SCANS.md and DOWNLOADS.md).
+
+**Rebuild:** `Blender -b --factory-startup --python-exit-code 1 -P assets/common/coral_prep.py -- goniastrea`, then the same with `assets/common/turntable.py`, then `assets/common/check.py`. Settings are in `config.json`; measured results in `report.json`.
+
+## Result
+
+| | |
+|---|---|
+| Close level | 146,000 triangles, 86,702 vertices |
+| Mid level | 32,000 triangles, own 1024 maps on its own reduced UVs |
+| Size | 89.6 x 40.0 x 76.3 mm (x, y, z) |
+| Polyp points | 205, median spacing 3.64 mm |
+| Triangle edge | 0.39 mm where the viewer looks, 1.03 mm in hidden places |
+| Lowest point | -2.1 mm |
+
+**Sink into rock:** 1.5 mm.
+
+## What was done
+
+No plinth. Turned so the living face points up and forward; the lowest dead underside is cut away. Cups are found by watershed on the tissue surface, long valleys get several points, and discs are shrunk or dropped until they only touch.
+
+The scan is then rebuilt as one closed surface through a distance field, which removes folds, foil-thin flaps and facets, and covered with a layer of tissue. Triangles are spent on tips, edges and the front. The mesh has a new texture atlas; fine detail comes from the scan by position. `detail` is scan brightness divided by its local average, with byte value 0.5 neutral: read it as raw data, not sRGB. Unused texels are neutral.
+
+**Dead rock and bare skeleton:** `COLOR_0.r` = 0 means dead; draw rock there. Living tissue never goes below 0.06, and the change is feathered over 2 to 3 mm. No polyps are placed on dead areas. 38% of the surface is dead.
+
+**Corallite size:** Colony enlarged to 113%: valleys about 4 to 5 mm wide (natural range not checked against a source).
+
+Polyp rows are otherwise in random order, so any shorter prefix still covers the colony evenly.
+
+## Known faults
+
+- The back is bare broken skeleton, marked dead. Place it against rock.
+- Which mouths share a valley is a guess; the smallest discs (0.7 mm radius) sit in crowded valleys.
+- A few small dead flecks sit among living cells at the front, where the skeleton is chipped.
+- Colours in `turntable.png` are a preview made from the masks, not part of the asset.

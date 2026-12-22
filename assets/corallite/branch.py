@@ -5,8 +5,8 @@ a = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []; opt = lambda 
 def piece(f):
     """our own GLB -> P (mm), N, uv (v up), colour, F"""
     b = pathlib.Path(f).read_bytes(); n = struct.unpack('<I', b[12:16])[0]; J = json.loads(b[20:20+n]); B = b[28+n:]; g = J['meshes'][0]['primitives'][0]
-    def acc(i): x = J['accessors'][i]; v = J['bufferViews'][x['bufferView']]; dt = {5126: '<f4', 5123: '<u2'}[x['componentType']]; q = np.frombuffer(B, dt, x['count']*dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)[x['type']], v['byteOffset']); return q.reshape(x['count'], -1).astype('f8')
-    A = g['attributes']; u = acc(A['TEXCOORD_0']); u[:, 1] = 1-u[:, 1]; return acc(A['POSITION'])*1e3, acc(A['NORMAL']), u, acc(A['COLOR_0'])/65535, acc(g['indices']).astype('i8').reshape(-1, 3)
+    def acc(i): x = J['accessors'][i]; v = J['bufferViews'][x['bufferView']]; dt = {5126: '<f4', 5125: '<u4', 5123: '<u2', 5121: 'u1'}[x['componentType']]; q = np.frombuffer(B, dt, x['count']*dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)[x['type']], v['byteOffset']); return q.reshape(x['count'], -1).astype('f8')
+    A = g['attributes']; u = acc(A['TEXCOORD_0']); u[:, 1] = 1-u[:, 1]; return acc(A['POSITION'])*1e3, acc(A['NORMAL']), u, acc(A['COLOR_0'])/{5123: 65535, 5121: 255}[J['accessors'][A['COLOR_0']]['componentType']], acc(g['indices']).astype('i8').reshape(-1, 3)
 old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=str(ROOT/'public/assets/hyacinthus/hyacinthus.glb')); col = [o for o in set(bpy.data.objects)-old if o.type == 'MESH'][0]
 me = col.data; n = len(me.vertices); V = np.empty(n*3, 'f4'); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3).astype('f8')*1e3; F = np.empty(len(me.loops), 'i4'); me.loops.foreach_get('vertex_index', F); F = F.reshape(-1, 3)       # Blender z-up, mm
 view = np.array([float(x) for x in opt('--view', '0.028,0.088,-0.004,0.25,0.75,0.9').split(',')]); toB = lambda q: np.array([q[0], -q[2], q[1]]); at = toB(view[:3])*1e3; vd = unit(toB(view[3:])); W = float(opt('--w', 45)); RG = float(opt('--reach', 40))

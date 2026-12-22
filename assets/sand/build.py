@@ -1,5 +1,5 @@
-"""Sand: 12 instancing grains, a tiling 2k grain texture, and the bed.
-  Blender -b --factory-startup --python-exit-code 1 -P assets/sand/build.py -- <grains|tile|bed|view> ..."""
+"""Sand: 12 instancing grains with a shared atlas, a tiling 2k grain texture, the same sand pressed against glass, and the bed.
+  Blender -b --factory-startup --python-exit-code 1 -P assets/sand/build.py -- <grains|tile|face|bed|view> ..."""
 import sys, pathlib, json, struct; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'rock'))
 from lib import *
 HERE = pathlib.Path(__file__).parent; CACHE = HERE/'cache'; PUB = ROOT/'public/assets/sand'; steps = sys.argv[sys.argv.index('--')+1:]; TILE = 120.  # mm
@@ -11,33 +11,61 @@ def poly(X, r, rng, n=11, sharp=.4):
     d = rng.normal(size=(n, 3)); d /= np.linalg.norm(d, axis=1, keepdims=True); off = r*rng.uniform(.62, 1.05, n); v = X@d.T-off; k = r*(1-sharp)*.35+1e-3; m = v.max(1, keepdims=True); return m[:, 0]+k*np.log(np.exp((v-m)/k).sum(1))
 def grid(r, n): a = np.linspace(-r, r, n).astype(np.float32); return np.stack(np.meshgrid(a, a, a, indexing='ij'), -1).reshape(-1, 3), 2*r/(n-1)
 def solid(d, r, n): d = d.reshape(n, n, n).astype(np.float32).copy(); h = 2*r/(n-1); d[[0, -1]] = h; d[:, [0, -1]] = h; d[..., [0, -1]] = h; P, F = polys(Vol(d, (0, 0, 0), 1.), 9.) ; P, F = largest(P, F); P = P-(P.max(0)+P.min(0))/2; c = P@np.linalg.svd(P-P.mean(0), full_matrices=False)[2].T; c -= (c.max(0)+c.min(0))/2; c = c[:, [0, 1, 2]]*(1 if np.linalg.det(np.linalg.svd(P-P.mean(0), full_matrices=False)[2]) > 0 else np.array([1, 1, -1])); return c/np.ptp(c, 0).max(), F
-def grains(seed, count, tris):
+def grains(seed, count, tris, n0=56, hs=(.3, .4), hi=False):
     """list of (name, unit-length verts with flattest axis z, faces)"""
-    rng = np.random.default_rng(seed); G = []; b = np.load(HERE.parent/'rock/cache/brick_gon_under.npz'); gv = mesh_sdf(b['P'], b['F'], .3, 8); gn = normals(b['P'], b['F']); P2, F2 = scan('p0-Part-100k-4096.glb', 1); sv = mesh_sdf(P2, F2, .4, 8); P2n = normals(P2, F2); ctr = P2.mean(0); far = np.argsort(-np.linalg.norm(P2-ctr, axis=1))[:4000]
+    rng = np.random.default_rng(seed); G = []; b = np.load(HERE.parent/'rock/cache/brick_gon_under.npz'); gv = mesh_sdf(b['P'], b['F'], hs[0], 8); gn = normals(b['P'], b['F']); P2, F2 = scan('p0-Part-100k-4096.glb', 1); sv = mesh_sdf(P2, F2, hs[1], 8); P2n = normals(P2, F2); ctr = P2.mean(0); far = np.argsort(-np.linalg.norm(P2-ctr, axis=1))[:4000]
     kinds = ['chip', 'chip', 'shard', 'chip', 'branch', 'worn', 'chip', 'flake', 'shard', 'worn', 'snail', 'branch']
     for i in range(count):
-        k = kinds[i % 12] if count == 12 else rng.choice(['chip', 'worn', 'shard', 'branch', 'flake'], p=[.46, .24, .17, .08, .05]); n = 56; r = 1.
+        k = kinds[i % 12] if count == 12 else rng.choice(['chip', 'worn', 'shard', 'branch', 'flake'], p=[.46, .24, .17, .08, .05]); n = n0; r = 1.
         X, _ = grid(1.25, n)
         if k in ('chip', 'worn'):
             j = rng.integers(len(b['P'])); s = rng.uniform(2.6, 5) if k == 'chip' else rng.uniform(5, 8); q = b['P'][j]-gn[j]*s*.5+X*s; d = np.maximum(gv.sample(q.astype(np.float32))/s, poly(X, .95, rng, 12 if k == 'chip' else 9, .75 if k == 'chip' else .25)); d = d+(vnoise(X, .3, i)-.5)*(.06 if k == 'chip' else .03)
             if (d < 0).mean() < .06: d = poly(X, .95, rng, 12, .6)+(fbm(X, .35, 3, i)-.5)*.16
-        elif k == 'branch':
-            j = far[rng.integers(len(far))]; s = 5.5; c = P2[j]; d = sv.sample((q0 := (c-P2n[j]*1.2+X*s)).astype(np.float32))/s; d = np.maximum(d, np.linalg.norm(X, axis=1)-1.1-(fbm(X, .5, 2, i)-.5)*.4)
-        elif k == 'shard':
-            R = rng.uniform(1.1, 1.9); C = np.array([0, 0, -R]); v = X-C; rad = np.linalg.norm(v, axis=1); ang = np.arctan2(v[:, 0], v[:, 1]+2.2); d = np.abs(rad-R-.022*np.sin(ang*rng.uniform(26, 40)))-rng.uniform(.045, .075); Y = X*[1, rng.uniform(1.1, 1.6), .4]; d = np.maximum(d, poly(Y, .95, rng, 9, .9)); n = n
+        elif k == 'branch':   # snapped, not sawn: each end breaks on its own rough slope
+            best = 0
+            for _ in range(70 if hi else 12):
+                j = far[rng.integers(len(far))]; sc_ = rng.uniform(4.6, 7.); Xs = X[::7]; c = P2[j]; e = sv.sample((c-P2n[j]*1.2+Xs*sc_).astype(np.float32)); q = Xs[(e < 0) & (np.linalg.norm(Xs, axis=1) < 1)]
+                if len(q) < 60: continue
+                w_ = np.sqrt(np.linalg.eigvalsh(np.cov(q.T))); el = w_[2]/w_[1]
+                if el > best and w_[1] > .17: best = el; sel_ = (c-P2n[j]*1.2, sc_)
+            c, sc_ = sel_; d = sv.sample((c+X*sc_).astype(np.float32))/sc_; core = X[(d < 0) & (np.linalg.norm(X, axis=1) < 1)]
+            ax = np.linalg.svd((core-core.mean(0))[::97], full_matrices=False)[2][0]; X_c = X-core.mean(0)
+            for sg in (-1, 1): e = ax*sg+rng.normal(0, .38, 3); e /= np.linalg.norm(e); d = np.maximum(d, X_c@e-rng.uniform(.62, .95)-(fbm(X, .42, 3, i*3+sg)-.5)*.42)
+        elif k == 'shard':   # a chip of a ribbed bivalve, thin at the lip
+            R = rng.uniform(.95, 1.5); C = np.array([0, 0, -R]); v = X-C; rad = np.linalg.norm(v, axis=1); ang = np.arctan2(v[:, 0], v[:, 1]+2.2); gl = np.hypot(X[:, 0], X[:, 1]+1.6); th = (.052 if hi else .06)*(1-.35*np.clip(np.hypot(X[:, 0], X[:, 1]), 0, 1)); d = np.abs(rad-R-.020*np.sin(ang*rng.uniform(30, 44))-.010*np.sin(gl*38+4*vnoise(X, .5, i)))-th; Y = X*[1, rng.uniform(1.05, 1.45), .4]; d = np.maximum(d, poly(Y, .98, rng, 7, .95)+(fbm(X, .3, 3, i)-.5)*.22)
         elif k == 'flake':
             a = np.arctan2(X[:, 1], X[:, 0]); rr = np.linalg.norm(X[:, :2]*[1, 1.2], axis=1); d = np.maximum(rr-.95*(1-.10*np.cos(a*3+1)-.05*np.cos(a*5)), np.abs(X[:, 2]-.12*rr**2+.05*np.sin(X[:, 0]*3))-.10-.05*(1-rr)); d = d+(vnoise(X, .2, i)-.5)*.05
         else:   # snail: a tapering coil
             d = np.full(len(X), 9., np.float32)
-            for t in np.linspace(0, 1, 60): a = t*4.2*2*math.pi; q = .43*(1-t)**.9+.02; d = np.minimum(d, np.linalg.norm(X-np.array([q*math.cos(a), q*math.sin(a), -.72+1.75*t]), axis=1)-(.40*(1-t)**.95+.045))
-        X_, F_ = solid(d, 1.25, n); wipe_o = to_mesh('g', X_, F_); m = wipe_o.modifiers.new('d', 'DECIMATE'); t = tris if isinstance(tris, int) else tris[i % 12]; m.ratio = min(1, t/len(F_)); me = bpy.data.meshes.new_from_object(wipe_o.evaluated_get(bpy.context.evaluated_depsgraph_get())); o = bpy.data.objects.new('t', me); g = from_mesh(o); bpy.data.objects.remove(wipe_o); bpy.data.objects.remove(o); G.append((k, *g))
+            for t in np.linspace(0, 1, 60): a = t*4.2*2*math.pi; q = .43*(1-t)**.9+.02; d = np.minimum(d, np.linalg.norm(X-np.array([q*math.cos(a), q*math.sin(a), -.72+1.75*t]), axis=1)-(.40*(1-t)**.95+.045)*(1+.035*math.cos(a*9)))
+        X_, F_ = solid(d, 1.25, n); wipe_o = to_mesh('g', X_, F_); wipe_o.data.materials.clear(); m = wipe_o.modifiers.new('d', 'DECIMATE'); t = tris if isinstance(tris, int) else tris[i % 12]; m.ratio = min(1, t/len(F_)); me = bpy.data.meshes.new_from_object(wipe_o.evaluated_get(bpy.context.evaluated_depsgraph_get())); o = bpy.data.objects.new('t', me); g = from_mesh(o); bpy.data.objects.remove(wipe_o); bpy.data.objects.remove(o); G.append((k, *g, X_, F_) if hi else (k, *g))
     return G
 if 'grains' in steps:
-    G = grains(5, 12, [120, 140, 90, 110, 130, 80, 100, 70, 80, 60, 148, 120]); wipe(); rng = np.random.default_rng(3); size = [2.6, 1.8, 3.6, 1.3, 3.8, 1.6, 2.2, 3.2, 2.4, 1.1, 2.8, 2.9]; col = [(.86, .83, .76), (.80, .74, .63), (.90, .86, .81), (.88, .86, .82), (.89, .87, .82), (.78, .71, .60), (.72, .66, .57), (.90, .89, .84), (.83, .68, .64), (.55, .50, .44), (.84, .76, .66), (.87, .84, .78)]; info = []
-    m = bpy.data.materials.new('grain'); m.use_nodes = True; bs = m.node_tree.nodes['Principled BSDF']; bs.inputs['Roughness'].default_value = .7; a = m.node_tree.nodes.new('ShaderNodeVertexColor'); a.layer_name = 'Color'; m.node_tree.links.new(a.outputs[0], bs.inputs[0])
-    for i, ((k, P, F), s, c) in enumerate(zip(G, size, col)):
-        P = P*s/1000; o = to_mesh(f'grain-{i+1:02d}-{k}', P, F); v = LIN(np.clip(np.array(c)*(.86+.28*fbm(P*1000, .5, 2, i))[:, None], 0, 1)); ca = o.data.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT'); ca.data.foreach_set('color', np.c_[v, np.ones(len(v))].astype(np.float32).ravel()); o.data.materials.append(m); info.append(dict(name=o.name, kind=k, mm=s, triangles=len(F)))
-    bpy.ops.object.select_all(action='SELECT'); bpy.ops.export_scene.gltf(filepath=str(PUB/'sand-grains.glb'), export_format='GLB', use_selection=True, export_vertex_color='ACTIVE', export_yup=True, export_animations=False, export_tangents=False); json.dump(info, open(CACHE/'grains.json', 'w')); log('grains', [(d['kind'], d['triangles']) for d in info])
+    G = grains(5, 12, [130, 150, 150, 120, 150, 110, 130, 120, 150, 90, 150, 150], 104, (.2, .2), True); log('shapes'); wipe(); sc = cycles(8, 512); sc.cycles.use_denoising = False; rng = np.random.default_rng(3); size = [2.6, 1.8, 3.6, 1.3, 3.8, 1.6, 2.2, 3.2, 2.4, 1.1, 2.8, 2.9]; col = [(.86, .83, .76), (.80, .74, .63), (.90, .86, .81), (.88, .86, .82), (.89, .87, .82), (.78, .71, .60), (.72, .66, .57), (.90, .89, .84), (.83, .68, .64), (.55, .50, .44), (.84, .76, .66), (.87, .84, .78)]; info = []; AT = 1024
+    TL = np.load(HERE.parent/'rock/cache/tiles.npz'); fim = {}
+    for nm in ('porous', 'knobs', 'pits'):
+        for q in 'HC': v = TL[f'{nm}_{q}']; w4 = np.ones((*v.shape[:2], 4), np.float32); w4[..., :3] = v[..., None] if v.ndim == 2 else v; i = bpy.data.images.new(nm+q, v.shape[1], v.shape[0], float_buffer=True, is_data=True); i.pixels.foreach_set(w4.ravel()); i.update(); i.pack(); fim[nm+q] = i
+    img = {k: bpy.data.images.new(k, AT, AT, float_buffer=True, is_data=True) for k in ('colour', 'normal')}
+    for v in img.values(): v.pixels.foreach_set(np.tile(np.float32([.5, .5, 1, 1] if v.name == 'normal' else [.8, .8, .8, 1]), AT*AT))
+    lows = []; lm = bpy.data.materials.new('grain'); lm.use_nodes = True; tn = lm.node_tree.nodes.new('ShaderNodeTexImage'); lm.node_tree.nodes.active = tn
+    for i, ((k, P, F, HP, HF), s, c) in enumerate(zip(G, size, col)):
+        lo_ = to_mesh(f'grain-{i+1:02d}-{k}', P*s, F); lo_.data.materials.append(lm); hi = to_mesh('hi', HP*s, HF); hm = bpy.data.materials.new('h'); hm.use_nodes = True; nt = hm.node_tree; lk = nt.links.new; new = nt.nodes.new; hi.data.materials.append(hm); out = nt.nodes['Material Output']; pb = nt.nodes['Principled BSDF']; em = new('ShaderNodeEmission')
+        # skin from the scans: porous rock for chips, corallites for branch bits, stained pits for worn grains; shells stay nearly smooth
+        nm, tile, amp = dict(chip=('porous', 11, .20), worn=('pits', 13, .10), branch=('knobs', 14, .26), flake=('pits', 11, .10), shard=('pits', 26, .03), snail=('pits', 22, .04))[k]; tc = new('ShaderNodeTexCoord'); mp = new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1/tile,)*3; mp.inputs['Location'].default_value = tuple(rng.random(3)); lk(tc.outputs['Object'], mp.inputs[0]); t = {}
+        for q in 'HC': x = new('ShaderNodeTexImage'); x.projection = 'BOX'; x.projection_blend = .3; x.image = fim[nm+q]; lk(mp.outputs[0], x.inputs[0]); t[q] = x.outputs[0]
+        bp = new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 1; bp.inputs['Distance'].default_value = amp; lk(t['H'], bp.inputs['Height']); lk(bp.outputs[0], pb.inputs['Normal'])
+        ao = new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = .5; ao.samples = 12; mr = new('ShaderNodeMapRange'); mr.inputs[3].default_value = .42; lk(ao.outputs['AO'], mr.inputs[0]); vm = new('ShaderNodeVectorMath'); vm.operation = 'SCALE'; lk(t['C'], vm.inputs[0]); lk(mr.outputs[0], vm.inputs['Scale']); v2 = new('ShaderNodeVectorMath'); v2.operation = 'SCALE'; lk(vm.outputs[0], v2.inputs[0]); v2.inputs['Scale'].default_value = .72; last = v2.outputs[0]
+        if k in ('shard', 'snail'):   # growth bands
+            wv = new('ShaderNodeTexWave'); wv.wave_type = 'RINGS'; wv.inputs['Scale'].default_value = .9; wv.inputs['Distortion'].default_value = 2.5; lk(tc.outputs['Object'], wv.inputs[0]); m2 = new('ShaderNodeMapRange'); m2.inputs[3].default_value = .82; m2.inputs[4].default_value = 1.12; lk(wv.outputs['Fac'], m2.inputs[0]); v3 = new('ShaderNodeVectorMath'); v3.operation = 'SCALE'; lk(last, v3.inputs[0]); lk(m2.outputs[0], v3.inputs['Scale']); last = v3.outputs[0]
+        lk(last, em.inputs[0])
+        bpy.ops.object.select_all(action='DESELECT'); lo_.select_set(True); bpy.context.view_layer.objects.active = lo_; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.2, island_margin=.03); bpy.ops.object.mode_set(mode='OBJECT')
+        uv = np.empty(len(lo_.data.loops)*2, np.float32); L = lo_.data.uv_layers[0].data; L.foreach_get('uv', uv); uv = uv.reshape(-1, 2); uv = (uv-uv.min(0))/np.ptp(uv, 0).max(); uv = (uv*.93+.035+[i % 4, i//4])/4; L.foreach_set('uv', uv.astype(np.float32).ravel())
+        be = sc.render.bake; be.use_selected_to_active = True; be.use_clear = False; be.cage_extrusion = .09*s; be.margin = 4; hi.select_set(True)
+        for q, typ, sk in (('normal', 'NORMAL', pb), ('colour', 'EMIT', em)): [nt.links.remove(l) for l in list(out.inputs[0].links)]; lk(sk.outputs[0], out.inputs[0]); tn.image = img[q]; bpy.ops.object.bake(type=typ, normal_space='TANGENT', use_clear=False)
+        bpy.data.objects.remove(hi); lo_.data.transform(mathutils.Matrix.Scale(.001, 4)); v = np.clip(LIN(np.clip(np.array(c)*(.9+.2*fbm(P*s, .8, 2, i))[:, None], 0, 1))*1.22, 0, 1); ca = lo_.data.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT'); ca.data.foreach_set('color', np.c_[v, np.ones(len(v))].astype(np.float32).ravel()); lo_.data.color_attributes.active_color = ca; lows.append(lo_); info.append(dict(name=lo_.name, kind=k, mm=s, triangles=len(F)))
+    A = np.clip(img_np(img['colour'])[..., :3], 0, 1); A = np.where(A <= .0031308, A*12.92, 1.055*A**(1/2.4)-.055); ai = np_img('grain-atlas', A, 'sRGB'); ai.pack(); ni = np_img('grain-normal', np.clip(img_np(img['normal'])[..., :3], 0, 1), 'Non-Color'); ni.pack()
+    nt = lm.node_tree; bs = nt.nodes['Principled BSDF']; bs.inputs['Roughness'].default_value = .78; tn.image = ai; vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Color'; mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs['Factor'].default_value = 1; nt.links.new(tn.outputs[0], mx.inputs[6]); nt.links.new(vc.outputs[0], mx.inputs[7]); nt.links.new(mx.outputs[2], bs.inputs[0]); t2 = nt.nodes.new('ShaderNodeTexImage'); t2.image = ni; nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(t2.outputs[0], nm.inputs['Color']); nt.links.new(nm.outputs[0], bs.inputs['Normal'])
+    bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in lows]; bpy.ops.export_scene.gltf(filepath=str(PUB/'sand-grains.glb'), export_format='GLB', use_selection=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_yup=True, export_animations=False, export_tangents=True, export_image_format='JPEG', export_jpeg_quality=90); fix_glb(PUB/'sand-grains.glb'); json.dump(info, open(CACHE/'grains.json', 'w')); log('grains', [(d['kind'], d['triangles']) for d in info])
 if 'tile' in steps:
     G = grains(11, 46, 260); rng = np.random.default_rng(8); log('tile grains ready')
     # drop grains one at a time onto a periodic height map; each settles on what is under it
@@ -76,33 +104,63 @@ if 'tile' in steps:
         sc.cycles.samples = spp; bpy.ops.object.bake(type=typ, normal_space='TANGENT'); I[k] = img_np(i)[..., :3]; log('baked', k, I[k].mean((0, 1)).round(3), I[k].min((0, 1)).round(2))
     ao = I['ao'][..., 0]; c = I['col']; c = c*(1-.15*(1-ao)[..., None]*[.8, 1, 1.2]); hole = I['nor'][..., 2] < .02; nor = np.where(hole[..., None], [.5, .5, 1], I['nor'])
     np_img('a', c, 'sRGB', PUB/'sand-basecolor.jpg', 92); np_img('n', nor, 'Non-Color', PUB/'sand-normal.jpg', 93); hg = I['hgt'][..., 0]; np_img('o', np.stack([ao, np.clip(.72+.2*(1-ao), 0, 1), 0*ao], -1), 'Non-Color', PUB/'sand-orm.jpg', 90); np_img('h', hg, 'Non-Color', PUB/'sand-height.jpg', 92); json.dump(dict(tile=TILE/1000, heightRange=.004), open(CACHE/'tile.json', 'w')); log('tile done, holes', float(hole.mean()))
+if 'face' in steps:
+    # the same sand seen through the glass: grains flattened where they touch, gaps packed with fines, sorted layers, an algae line
+    W, Hh, FW, FH = 4096, 1024, 280., 70.; px = FW/W; rd = lambda n, c: read_img(PUB/f'sand-{n}.jpg', c)[..., :3]; col = rd('basecolor', None); hg = rd('height', 'Non-Color')[..., 0]; rng = np.random.default_rng(21)
+    u = (np.arange(W)+.5)*px; v = (np.arange(Hh)+.5)*px; U, V = np.meshgrid(u, v); depth = FH-V; th = 2*math.pi*U/FW; Rr = FW/(2*math.pi); cyl = np.stack([Rr*np.cos(th).ravel(), Rr*np.sin(th).ravel(), V.ravel()], 1).astype(np.float32); nz = lambda sc_, o, sd, vz=1.: fbm(cyl*[1, 1, vz], sc_, o, sd).reshape(Hh, W)
+    # three shifted, turned copies of the tile, meeting along grain-scale seams, so 120 mm never shows
+    pick = np.argmax(np.stack([nz(26, 4, 30+i)+.05*nz(1.2, 1, 40+i) for i in range(3)]), 0)
+    def lay(U, V, pick):
+        C = np.zeros((*U.shape, 3), np.float32); H = np.zeros(U.shape, np.float32)
+        for i, (ox, oy, sx, sy, sw) in enumerate([(13, 7, 1, 1, 0), (71, 40, -1, 1, 0), (29, 90, 1, -1, 1)]): a, b = (U*sx, V*sy) if not sw else (V*sy, U*sx); q = np.stack([(a+ox)/TILE, (b+oy)/TILE], -1).reshape(-1, 2); m = (pick == i).ravel(); C.reshape(-1, 3)[m] = sample_uv(col, q[m]); H.ravel()[m] = sample_uv(hg, q[m])
+        return C, H
+    C, H = lay(U, V, pick); f = int(20/px); C2, H2 = lay(U[:, :f]+FW, V[:, :f], pick[:, :f]); w = np.linspace(0, 1, f)[None]+(nz(3, 2, 77)[:, :f]-.5)*.5 > .5; C[:, :f] = np.where(w[..., None], C[:, :f], C2); H[:, :f] = np.where(w, H[:, :f], H2)   # u = 0 continues from u = 280 mm
+    H = (H-H.min())/np.ptp(H)*4; rank = (np.argsort(np.argsort(H[::4, ::4].ravel()))/H[::4, ::4].size).reshape(Hh//4, W//4); srt = np.sort(H[::4, ::4].ravel()); lev = lambda t: np.interp(t, np.linspace(0, 1, len(srt)), srt)
+    band = nz(150, 4, 50, 14.); band = sstep(.36, .64, band)                                 # nearly level sorting layers, thin and broken
+    fill = lev(np.clip(.22+.38*band+.10*(nz(9, 3, 52)-.5)*2+.08*sstep(35, 60, depth), .1, .75)); top = lev(np.clip(.80+.10*(1-band), 0, .95)); fines = fill+(nz(.32, 2, 60)-.5)*.16+(nz(.9, 2, 61)-.5)*.10; soft = sstep(-.10, .16, H-fines); hh = fines*(1-soft)+np.maximum(H, fines)*soft; hh = np.where(hh > top, top+(hh-top)*.12, hh)
+    mean = col.mean((0, 1)); lin = LIN(C); lm = LIN(mean); fcol = LIN(np.float32([.83, .785, .70]))*(.80+.40*nz(.30, 2, 62))[..., None]*(.94+.12*nz(2.5, 2, 63))[..., None]; c = fcol*(1-soft[..., None])+lin*soft[..., None]; touch = sstep(0, .25, hh-top+.1); c = c*(1+.05*touch[..., None])      # wet contact spots
+    c *= (LIN(mean)/c.mean((0, 1)))*1.0; c *= (1-.13*sstep(28, 58, depth+8*(nz(40, 2, 64)-.5)*2))[..., None]; c = c*(1-.07*band[..., None]*[.6, 1., 1.6])
+    # algae line: strongest some way down, broken along its length, in the fines more than on the grains
+    d2 = depth+7*(nz(30, 3, 70)-.5)*2; al = sstep(2.5, 7, d2)*(1-sstep(9, 17, d2))*sstep(.32, .52, nz(34, 4, 71))*(.35+.65*sstep(.35, .6, nz(2.4, 3, 72)))*(1-.45*soft); br = sstep(.45, .7, nz(18, 3, 73))[..., None]; tint = LIN(np.float32([.42, .45, .24]))*(1-br)+LIN(np.float32([.46, .36, .23]))*br; c = c*(1-.8*al[..., None])+tint*.8*al[..., None]
+    speck = (nz(.55, 1, 80) > .93) & (nz(12, 2, 81) > .52); c = np.where(speck[..., None], c*[.42, .36, .30], c)
+    hs = hh*.3; gx = (np.roll(hs, -1, 1)-np.roll(hs, 1, 1))/(2*px); gy = np.gradient(hs, px, axis=0); nn = np.stack([-gx, -gy, np.ones_like(gx)], -1); nn /= np.linalg.norm(nn, axis=-1, keepdims=True); bl = blur2(hh, 6); ao = np.clip(1-.38*np.clip(bl-hh, 0, 1.2), .5, 1); ro = np.clip(.62+.2*(1-soft)-.12*touch, 0, 1)
+    s_ = np.where(c <= .0031308, c*12.92, 1.055*np.maximum(c, 0)**(1/2.4)-.055); s_ *= (.90+.10*ao)[..., None]; s_ *= col.mean()/s_.mean(); np_img('fc', np.clip(s_, 0, 1), 'sRGB', PUB/'sand-face-basecolor.jpg', 92); np_img('fn', nn*.5+.5, 'Non-Color', PUB/'sand-face-normal.jpg', 92); np_img('fo', np.stack([ao, ro, 0*ao], -1), 'Non-Color', PUB/'sand-face-orm.jpg', 90); log('face mean', s_.mean((0, 1)).round(3), 'top mean', mean.round(3))
 if 'bed' in steps:
-    wipe(); nx, ny = 217, 91; x = np.linspace(-600, 600, nx); y = np.linspace(0, 500, ny); X, Y = np.meshgrid(x, y); p = np.stack([X.ravel(), Y.ravel(), 0*X.ravel()], 1).astype(np.float32); f = lambda s, o, k: fbm(p, s, o, k).reshape(ny, nx)-.5
+    wipe(); nx, ny = 217, 91; x = np.linspace(-600, 600, nx); y = np.r_[0, .9, 2.2, 4.2, np.linspace(8, 500, ny-4)]; X, Y = np.meshgrid(x, y); p = np.stack([X.ravel(), Y.ravel(), 0*X.ravel()], 1).astype(np.float32); f = lambda s, o, k: fbm(p, s, o, k).reshape(ny, nx)-.5
     # flow from the left: long low dunes with a steep lee side, ripples in the open, scour hollows, a few pits dug by animals
     warp = f(260, 3, 1)*240; ph = (X+.45*Y+warp)/330; s = ph-np.floor(ph); saw = np.where(s < .72, s/.72, (1-s)/.28); z = 11*(saw**1.3-.45)*(.55+1.1*(f(420, 2, 3)+.5))+26*f(380, 3, 5)+7*f(110, 3, 7)+9*sstep(120, 500, Y)
     rp = (X+.2*Y+70*f(150, 3, 9))/38; z += .75*np.sin(2*math.pi*rp+.6*np.sin(2*math.pi*rp))*sstep(.0, .16, f(230, 2, 11)); rng = np.random.default_rng(4)
     for _ in range(11):   # scour bowl with a spill mound on the lee side
         cx, cy, r, d = rng.uniform(-560, 560), rng.uniform(25, 470), rng.uniform(16, 60), rng.uniform(.12, .22); q = np.hypot(X-cx, (Y-cy)*1.15)/r; z += d*r*(-np.exp(-q**2*1.6)+.45*np.exp(-((q-1.15)/.35)**2)*(1+.8*(X-cx)/r/1.2).clip(0, 2))
-    z += 2.2*f(26, 2, 13); dx, dy = x[1]-x[0], y[1]-y[0]
+    z += 2.2*f(26, 2, 13); dx, dy = x[1]-x[0], np.diff(y)[:, None]
     for _ in range(120):   # nothing stands steeper than sand can
         for ax, d in ((1, dx), (0, dy)): g = np.diff(z, axis=ax); e = np.sign(g)*np.maximum(np.abs(g)-.56*d, 0)*.24; pad = [(0, 0), (0, 0)]; pad[ax] = (0, 1); z += np.pad(e, pad); pad[ax] = (1, 0); z -= np.pad(e, pad)
-    z = np.maximum(z-z.mean()+45, 14); z += 45-z.mean(); log('height', z.min().round(1), z.max().round(1), z.mean().round(2)); I = np.arange(nx*ny).reshape(ny, nx); quad = lambda a, b, c, d: np.stack([a, b, c, a, c, d], -1).reshape(-1, 3)
-    PP = [np.stack([X, Y, z], -1).reshape(-1, 3)]; FF = [quad(I[:-1, :-1], I[:-1, 1:], I[1:, 1:], I[1:, :-1]).reshape(-1, 3)]; U = [PP[0][:, :2]/TILE]
+    z = np.maximum(z-z.mean()+45, 14); z += 45-z.mean(); lipy = np.clip(1-y/3.4, 0, 1); z -= ((2.6+1.1*(fbm(np.c_[x, 0*x, 0*x].astype(np.float32), 14, 2, 15)-.5)*2)[None]*(1-np.sqrt(1-(.97*lipy)**2))[:, None]); log('height', z.min().round(1), z.max().round(1), z.mean().round(2)); I = np.arange(nx*ny).reshape(ny, nx); quad = lambda a, b, c, d: np.stack([a, b, c, a, c, d], -1).reshape(-1, 3)
+    PP = [np.stack([X, Y, z], -1).reshape(-1, 3)]; FF = [quad(I[:-1, :-1], I[:-1, 1:], I[1:, 1:], I[1:, :-1]).reshape(-1, 3)]; arc = np.zeros_like(z); st = np.hypot(np.diff(y)[:, None], np.diff(z, axis=0)); arc[8] = y[8]; arc[9:] = y[9:, None]
+    for r_ in range(7, -1, -1): arc[r_] = arc[r_+1]-st[r_]   # texture runs along the rounded lip, not through it
+    arc = np.minimum(arc, y[:, None]+0); top_uv = np.stack([X, arc], -1).reshape(-1, 2)/TILE; U = [top_uv]; U2 = [top_uv]
     def skirt(line, u):   # vertical face down to the glass floor, own vertices for a clean edge
-        n = len(line); k = sum(map(len, PP)); t = np.linspace(1, 0, 3); Q = np.concatenate([line*[1, 1, a] for a in t]); PP.append(Q); U.append(np.stack([np.tile(u, 3), Q[:, 2]], 1)/TILE); J = np.arange(3*n).reshape(3, n)+k; FF.append(quad(J[1:, :-1], J[1:, 1:], J[:-1, 1:], J[:-1, :-1]).reshape(-1, 3))
-    top = PP[0].reshape(ny, nx, 3); skirt(top[0], x); skirt(top[::-1, 0], -y[::-1]); skirt(top[:, -1], y); P = np.concatenate(PP); F = np.concatenate(FF); o = to_mesh('sand', P/1000, F); uvs = np.concatenate(U)[F.ravel()].astype(np.float32); uv = o.data.uv_layers.new(name='UVMap'); uv.data.foreach_set('uv', uvs.ravel()); o.data.materials.append(bpy.data.materials.new('sand'))
+        n = len(line); k = sum(map(len, PP)); t = np.linspace(1, 0, 3); Q = np.concatenate([line*[1, 1, a] for a in t]); PP.append(Q); U.append(np.stack([np.tile(u, 3), Q[:, 2]], 1)/TILE); U2.append(np.stack([np.tile(u, 3)/280, 1-(np.tile(line[:, 2], 3)-Q[:, 2])/70], 1)); J = np.arange(3*n).reshape(3, n)+k; FF.append(quad(J[1:, :-1], J[1:, 1:], J[:-1, 1:], J[:-1, :-1]).reshape(-1, 3))
+    top = PP[0].reshape(ny, nx, 3); skirt(top[0], x); skirt(top[::-1, 0], -y[::-1]); skirt(top[:, -1], y); P = np.concatenate(PP); F = np.concatenate(FF); o = to_mesh('sand', P/1000, F); uvs = np.concatenate(U)[F.ravel()].astype(np.float32); uv = o.data.uv_layers.new(name='UVMap'); uv.data.foreach_set('uv', uvs.ravel()); uv2 = o.data.uv_layers.new(name='Face'); uv2.data.foreach_set('uv', np.concatenate(U2)[F.ravel()].astype(np.float32).ravel()); o.data.uv_layers.active_index = 0; o.data.uv_layers[0].active_render = True; o.data.materials.append(bpy.data.materials.new('sand')); o.data.materials.append(bpy.data.materials.new('sand-face')); o.data.polygons.foreach_set('material_index', (np.arange(len(F)) >= len(FF[0])).astype(np.int32))
     bpy.ops.object.select_all(action='SELECT'); path = PUB/'sand.glb'; bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True, export_yup=True, export_tangents=True, export_animations=False)
     # point the material at the shared texture files instead of embedding copies
-    b = path.read_bytes(); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20+n]); rest = b[20+n:]; j['samplers'] = [dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497)]; j['images'] = [dict(uri=u, mimeType='image/jpeg') for u in ('sand-basecolor.jpg', 'sand-normal.jpg', 'sand-orm.jpg')]; j['textures'] = [dict(source=i, sampler=0) for i in range(3)]; j['materials'] = [dict(name='sand', pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=2), metallicFactor=0), normalTexture=dict(index=1), occlusionTexture=dict(index=2))]
-    s = json.dumps(j, separators=(',', ':')).encode(); s += b' '*(-len(s) % 4); path.write_bytes(struct.pack('<4sIIII', b'glTF', 2, 20+len(s)+len(rest), len(s), 0x4E4F534A)+s+rest)
+    b = path.read_bytes(); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20+n]); rest = b[20+n:]; j['samplers'] = [dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497)]; j['images'] = [dict(uri=f'sand-{u}.jpg', mimeType='image/jpeg') for u in ('basecolor', 'normal', 'orm', 'face-basecolor', 'face-normal', 'face-orm')]; j['textures'] = [dict(source=i, sampler=0) for i in range(6)]; mt = lambda nm, k, tc: dict(name=nm, pbrMetallicRoughness=dict(baseColorTexture=dict(index=k, texCoord=tc), metallicRoughnessTexture=dict(index=k+2, texCoord=tc), metallicFactor=0), normalTexture=dict(index=k+1, texCoord=tc), occlusionTexture=dict(index=k+2, texCoord=tc)); j['materials'] = [mt(m['name'], 3 if m['name'] == 'sand-face' else 0, 1 if m['name'] == 'sand-face' else 0) for m in j['materials']]
+    s = json.dumps(j, separators=(',', ':')).encode(); s += b' '*(-len(s) % 4); path.write_bytes(struct.pack('<4sIIII', b'glTF', 2, 20+len(s)+len(rest), len(s), 0x4E4F534A)+s+rest); fix_glb(path)
+    # loose grains that hide the seam along the front glass: [x, y, z, yaw, tilt, roll, scale, grain index]
+    rng = np.random.default_rng(31); lipg = []
+    for _ in range(1500): gx_ = rng.uniform(-597, 597); gy_ = abs(rng.normal(0, 2.2))+.45; k_ = int(rng.choice(12, p=np.float64([3, 5, 1, 7, 1, 7, 4, 1, 1, 6, .15, 1])/37.15)); sc_g = float(np.clip(rng.lognormal(-.45, .3), .35, 1.1)); zz = float(np.interp(gy_, y, [np.interp(gx_, x, z[r_]) for r_ in range(8)]+[0]*(ny-8))) if gy_ < 20 else 0.; lipg.append([round(gx_/1000, 5), round((zz+.25*sc_g)/1000, 5), round(-gy_/1000, 5), round(rng.uniform(0, 6.28), 2), round(rng.normal(0, .5), 2), round(rng.normal(0, .5), 2), round(sc_g, 2), k_])
     # small height grid so the runtime can seat rocks and grains
-    json.dump(dict(size=[1.2, .5], meanHeight=round(float(z.mean())/1000, 5), triangles=len(F), tile=TILE/1000, heightTextureRange=.004, height=dict(nx=61, nz=26, x=[-.6, .6], z=[0, -.5], rows='front to back, x ascending', values=[round(float(v)/1000, 4) for v in z[np.round(np.linspace(0, ny-1, 26)).astype(int)][:, np.round(np.linspace(0, nx-1, 61)).astype(int)].ravel()]), grains=json.load(open(CACHE/'grains.json'))), open(PUB/'sand.json', 'w')); log('bed tris', len(F))
+    json.dump(dict(size=[1.2, .5], meanHeight=round(float(z.mean())/1000, 5), triangles=len(F), tile=TILE/1000, heightTextureRange=.004, height=dict(nx=61, nz=26, x=[-.6, .6], z=[0, -.5], rows='front to back, x ascending', values=[round(float(v)/1000, 4) for v in z[np.round(np.linspace(0, ny-1, 26)).astype(int)][:, np.round(np.linspace(0, nx-1, 61)).astype(int)].ravel()]), grains=json.load(open(CACHE/'grains.json')), face=dict(material='sand-face', texCoord=1, uMetres=.28, vMetres=.07, note='v = 1 at the sand surface, falling with depth'), lipGrains=dict(columns=['x', 'y', 'z', 'yaw', 'tilt', 'roll', 'scale', 'grain'], rows=lipg)), open(PUB/'sand.json', 'w')); log('bed tris', len(F))
 if 'view' in steps:
-    wipe(); sc = cycles(64, 800); world(.4); T = str(CACHE); bpy.ops.import_scene.gltf(filepath=str(PUB/'sand.glb')); bed = bpy.context.selected_objects[0]; clay = mat_clay(.5); tex = bed.data.materials[0]; tmp = []
+    wipe(); sc = cycles(64, 800); world(.4); T = str(CACHE); bpy.ops.import_scene.gltf(filepath=str(PUB/'sand.glb')); bed = bpy.context.selected_objects[0]; clay = mat_clay(.5); tex = list(bed.data.materials); tmp = []
     print('[chk', len(bed.data.polygons), [round(v, 3) for v in bed.dimensions], [round(v, 3) for v in bed.matrix_world@mathutils.Vector(bed.bound_box[0])]); bpy.ops.import_scene.gltf(filepath=str(PUB/'sand-grains.glb')); gr = sorted(bpy.context.selected_objects, key=lambda o: o.name); print('[chk grains', [(o.name, len(o.data.polygons), round(max(o.dimensions)*1000, 2)) for o in gr])
+    J = json.load(open(PUB/'sand.json'))['lipGrains']['rows']
+    for r_ in J:   # instanced exactly as the runtime can
+        if abs(r_[0]) > .16: continue
+        g = bpy.data.objects.new('lip', gr[r_[7]].data); g.location = (r_[0], -r_[2], r_[1]); g.scale = (r_[6],)*3; g.rotation_euler = (r_[4], r_[5], r_[3]); bpy.context.scene.collection.objects.link(g)
     for i, o in enumerate(gr): o.location = ((i % 4)*.0045-.00675, 1.0+(1-i//4)*.0045, 0); o.rotation_euler = (.35, .2, i)
-    V = [((0, .25, .04), (.1, -1, .75), 1.35), ((.2, .2, .045), (-.5, -1, .28), .5), ((-.1, .1, .045), (.2, -1, .8), .16), ((0, 0, .035), (.15, -1, .25), .11)]
+    V = [((0, .25, .04), (.1, -1, .75), 1.35), ((.2, .2, .045), (-.5, -1, .28), .5), ((-.1, .1, .045), (.2, -1, .8), .16), ((0, 0, .035), (.15, -1, .25), .13)]
     for mt in (clay, tex):
-        bed.data.materials[0] = mt
+        for q_ in (0, 1): bed.data.materials[q_] = clay if mt is clay else tex[q_]
         for c, d, r in V: t = f'{T}/v{len(tmp)}.png'; shot(t, c, d, r, light=(-.7, -.3, .8), lens=50); tmp.append(t)
     t = f'{T}/v8.png'; shot(t, (0, 1.0, 0), (.1, -.5, 1), .034, light=(-.7, -.3, .8), lens=50); tmp = tmp[:4]+[t]+tmp[4:]+[t]; montage(tmp, 5, steps[-1])

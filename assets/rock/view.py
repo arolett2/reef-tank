@@ -10,7 +10,7 @@ while nd.type != 'TEX_IMAGE': nd = next(l.from_node for i in nd.inputs for l in 
 base = nd.outputs[0]; pts = [o.matrix_world@mathutils.Vector(c) for c in o.bound_box]; hi = np.max(pts, 0); lo = np.min(pts, 0); c = (hi+lo)/2; r = np.linalg.norm(hi-lo)/2
 if '--ledges' in a:
     m = bpy.data.materials.new('r'); m.use_nodes = True; m.node_tree.nodes['Principled BSDF'].inputs[0].default_value = (1, .1, 0, 1)
-    for l in json.load(open(pathlib.Path(__file__).parent/f'cache/rock-{ID}.json'))['ledges']: q = mathutils.Vector((l[0], -l[2], l[1])); nn = mathutils.Vector((l[3], -l[5], l[4])); bpy.ops.mesh.primitive_cone_add(radius1=r*.025, depth=r*.14, location=q+nn*r*.07, rotation=nn.to_track_quat('Z', 'Y').to_euler()); bpy.context.object.data.materials.append(m)
+    for l in json.load(open(pathlib.Path(__file__).parent/f'cache/rock-{ID}.json'))['ledges']: q = mathutils.Vector((l[0], -l[2], l[1])); nn = mathutils.Vector((l[3], -l[5], l[4])); bpy.ops.mesh.primitive_cylinder_add(radius=.010, depth=.0012, vertices=48, location=q+nn*.0014, rotation=nn.to_track_quat('Z', 'Y').to_euler()); bpy.context.object.data.materials.append(m)   # a 20 mm coral base
 V = [((.2, -1, .28), 2.75), ((-1, -.25, .3), 2.75), ((-.2, 1, .3), 2.75), ((1, -.35, .3), 2.75), ((.05, -.45, 1), 2.75), ((.3, -1, .4), 1.05)]; tmp = []
 for clay in (1, 0):
     if '--ledges' in a and clay: continue

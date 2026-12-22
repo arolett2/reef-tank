@@ -8,25 +8,25 @@ import { exists, loadPieces, type Piece } from '../util/glb';
 export type Ball = [number, number, number, number];
 /** Where each rock stands: x, z, turn, and what it rests on. Order matters: later rocks may lie on earlier ones. */
 export const ROCKS: { id: number; x: number; z: number; turn: number; sink: number }[] = [
-  { id: 1, x: -0.30, z: -0.31, turn: 0.15, sink: 0.018 },
-  { id: 3, x: 0.33, z: -0.32, turn: -0.35, sink: 0.018 },
+  { id: 1, x: -0.30, z: -0.31, turn: 0.15, sink: 0.022 },
+  { id: 3, x: 0.33, z: -0.32, turn: -0.35, sink: 0.022 },
   { id: 2, x: -0.24, z: -0.33, turn: 0.5, sink: 0.012 },
-  { id: 4, x: 0.05, z: -0.222, turn: 0.3 + Math.PI, sink: 0.010 },
-  { id: 5, x: 0.14, z: -0.10, turn: 1.1, sink: 0.012 },
+  { id: 4, x: 0.05, z: -0.222, turn: 0.3 + Math.PI, sink: 0.018 },
+  { id: 5, x: 0.14, z: -0.10, turn: 1.1, sink: 0.025 },
 ];
 /** Corals by place on the reef. Light lovers high, torch low with 15 cm of clear water round it. `lean` = how far the colony tilts with the rock. */
 export const CORALS: { kind: string; label: string; x: number; z: number; turn: number; scale: number; sink: number; lean: number; close: number }[] = [
   { kind: 'hyacinthus', label: 'Table Acropora', x: -0.215, z: -0.30, turn: 0.4, scale: 1, sink: 0.010, lean: 0.12, close: 0.16 },
   { kind: 'secale', label: 'Purple Acropora', x: 0.36, z: -0.33, turn: 1.0, scale: 0.8, sink: 0.006, lean: 0.35, close: 0.16 },
   { kind: 'seriatopora', label: "Bird's nest coral", x: -0.45, z: -0.27, turn: 2.0, scale: 0.75, sink: 0.006, lean: 0.4, close: 0.16 },
-  { kind: 'goniastrea', label: 'Brain coral', x: 0.273, z: -0.255, turn: 0.2, scale: 0.6, sink: 0.008, lean: 0.8, close: 0.15 },
+  { kind: 'goniastrea', label: 'Brain coral', x: 0.243, z: -0.300, turn: 0.2, scale: 0.75, sink: 0.007, lean: 0.8, close: 0.15 },
   { kind: 'pavona', label: 'Cactus coral', x: 0.402, z: -0.258, turn: 0.8, scale: 0.45, sink: 0.008, lean: 0.5, close: 0.16 },
-  { kind: 'mussa', label: 'Meat coral', x: -0.14, z: -0.13, turn: 0, scale: 0.6, sink: 0.010, lean: 0.4, close: 0.16 },
-  { kind: 'zoanthid', label: 'Zoanthids', x: -0.375, z: -0.232, turn: 0, scale: 0.7, sink: 0.020, lean: 0.5, close: 0.13 },
+  { kind: 'mussa', label: 'Meat coral', x: -0.14, z: -0.13, turn: 0, scale: 0.6, sink: 0.018, lean: 0.4, close: 0.16 },
+  { kind: 'zoanthid', label: 'Zoanthids', x: -0.202, z: -0.236, turn: 0, scale: 0.7, sink: 0.018, lean: 0.5, close: 0.13 },
   { kind: 'mushroom', label: 'Mushroom corals', x: 0.140, z: -0.088, turn: 0, scale: 0.72, sink: 0.007, lean: 0.8, close: 0.13 },
 ];
 /** The torch's stalks reach 105 mm below its origin; `rise` leaves the lower part inside the rock. */
-export const TORCH = { x: 0.05, z: -0.250, rise: 0.022 };
+export const TORCH = { x: 0.05, z: -0.250, rise: 0.012 };
 
 /** Tilts a view-space normal by a height in metres, using screen derivatives (Mikkelsen's surface gradient). */
 const carve = (n: any, h: any) => {
@@ -57,16 +57,28 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights) {
     const deep = varying(p?.geometry.hasAttribute('deep') ? attribute('deep', 'float') : float(-1)) as any, cut = smoothstep(-0.5, 0, deep) as any, soak = (deep.max(0).mul(-1 / 4.5).exp().mul(0.62) as any).add(deep.max(0).mul(-1 / 22).exp().mul(0.26));
     return living({ color: m, tissue: m, thicknessMM: float(12), softShadowMM: mix(float(0.4), deep.add(3), cut), scatter: cut.mul(soak), wrap: 0.15, roughness: float(0.92), normal: p?.normalMap ? normalMap(texture(p.normalMap, p.geometry.hasAttribute('uv') ? undefined : uv), vec2(1, 1)) : undefined });
   };
-  const sand = (await exists('/assets/sand/sand.glb')) ? (await loadPieces('/assets/sand/sand.glb'))[0] : (missing.push('sand'), null);
-  const dunes = sand && (await fetch('/assets/sand/sand.json').then((q) => q.json())).height as { nx: number; nz: number; values: number[] } | null;
-  if (sand && dunes) {
-    const P = sand.geometry.getAttribute('position'), N = sand.geometry.getAttribute('normal'), { nx, nz, values } = dunes, side = new Float32Array(P.count);
+  // The bed is two pieces: the top, and the cut faces against the glass with their own layered texture.
+  const sand = (await exists('/assets/sand/sand.glb')) ? await loadPieces('/assets/sand/sand.glb') : (missing.push('sand'), []);
+  const bedInfo = sand.length ? await fetch('/assets/sand/sand.json').then((q) => q.json()) : null;
+  for (const p of sand) {
+    const P = p.geometry.getAttribute('position'), N = p.geometry.getAttribute('normal'), { nx, nz, values } = bedInfo.height as { nx: number; nz: number; values: number[] }, side = new Float32Array(P.count);
     const top = (x: number, z: number) => { const u = Math.min(Math.max(x / TANK.width + 0.5, 0), 0.9999) * (nx - 1), v = Math.min(Math.max(-z / TANK.depth, 0), 0.9999) * (nz - 1), i = u | 0, j = v | 0, a = u - i, b = v - j, h = (q: number, w: number) => values[w * nx + q]; return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
     for (let i = 0; i < P.count; i++) side[i] = Math.abs(N.getY(i)) < 0.3 ? Math.max(top(P.getX(i), P.getZ(i)) - P.getY(i), 0) * 1e3 : -1;
-    sand.geometry.setAttribute('deep', new THREE.BufferAttribute(side, 1));
+    p.geometry.setAttribute('deep', new THREE.BufferAttribute(side, 1));
   }
-  const bed = new THREE.Mesh(sand?.geometry ?? new THREE.BoxGeometry(TANK.width, TANK.sand, TANK.depth).translate(0, TANK.sand / 2, -TANK.depth / 2), sandMat(sand) as any);
-  bed.receiveShadow = true; bed.frustumCulled = false; root.add(bed); bed.updateMatrixWorld(true); hit.push(bed);
+  for (const p of sand.length ? sand : [null]) {
+    const bed = new THREE.Mesh(p?.geometry ?? new THREE.BoxGeometry(TANK.width, TANK.sand, TANK.depth).translate(0, TANK.sand / 2, -TANK.depth / 2), sandMat(p) as any);
+    bed.receiveShadow = true; bed.frustumCulled = false; root.add(bed); bed.updateMatrixWorld(true); hit.push(bed);
+  }
+  // Loose grains along the front lip, where the eye is nearest the sand.
+  if (bedInfo?.lipGrains && (await exists('/assets/sand/sand-grains.glb'))) {
+    const grains = await loadPieces('/assets/sand/sand-grains.glb'), at = new THREE.Object3D();
+    grains.forEach((g, k) => {
+      const rows = (bedInfo.lipGrains.rows as number[][]).filter((r) => r[7] === k); if (!rows.length) return;
+      const m = new THREE.InstancedMesh(g.geometry, sandMat(g) as any, rows.length); m.receiveShadow = true; m.frustumCulled = false; m.layers.set(1); root.add(m);
+      rows.forEach(([x, y, z, yaw, tilt, roll, size], i) => { at.position.set(x, y, z); at.rotation.set(tilt, yaw, roll, 'YXZ'); at.scale.setScalar(size); at.updateMatrix(); m.setMatrixAt(i, at.matrix); });
+    });
+  }
 
   // --- rock
   // The baked maps hold about 0.15 mm per texel; a tiling grain carries the surface below that, fading out with distance.

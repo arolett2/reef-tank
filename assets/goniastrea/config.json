@@ -1,0 +1,134 @@
+{
+ "scan": "USNM_91201-150k-4096-high.glb",
+ "unit": 0.001,
+ "turn": [
+  [
+   "Y",
+   180
+  ],
+  [
+   "X",
+   12
+  ]
+ ],
+ "cut": 7,
+ "sink": 1.5,
+ "width": 90,
+ "close": 146000,
+ "mid": 32000,
+ "form": {
+  "scale": 3.5,
+  "edge": [
+   0.08,
+   0.35
+  ],
+  "pit": [
+   -0.02,
+   0.3
+  ]
+ },
+ "polyps": {
+  "find": "cup",
+  "share": 0.8,
+  "r": [
+   1.0,
+   2.8
+  ]
+ },
+ "look": {
+  "body": [
+   0.16,
+   0.36,
+   0.17
+  ],
+  "pit": [
+   0.42,
+   0.5,
+   0.1
+  ],
+  "tip": [
+   0.42,
+   0.24,
+   0.13
+  ],
+  "close_mm": 32
+ },
+ "source": {
+  "usnm": 91201,
+  "licence": "CC0-1.0",
+  "taxon": "Goniastrea favulus",
+  "record": "http://n2t.net/ark:/65665/382be60eb-bff9-45a8-8171-cc9d89cb83aa"
+ },
+ "split": [
+  0.8
+ ],
+ "sdf": {
+  "voxel": 0.3,
+  "round": 0.4,
+  "close": 0.4
+ },
+ "push": 0.6,
+ "skin": {
+  "relief": 0.9,
+  "gain": 0.6,
+  "cell": 0.08,
+  "detail": 0.08,
+  "detail_live": 0.7,
+  "grain": [
+   [
+    0.5,
+    0.015,
+    0.02
+   ]
+  ]
+ },
+ "cups": {
+  "voxel": 0.4,
+  "close": 0.7,
+  "round": 0.6,
+  "reach": 3.5,
+  "persist": 0.2,
+  "area": [
+   4.5,
+   140
+  ],
+  "sat_min": 0.2,
+  "above": 0,
+  "not_in": [
+   [
+    4,
+    15,
+    -50,
+    65,
+    50,
+    23
+   ]
+  ],
+  "shallow": 0.1,
+  "long": 1.45
+ },
+ "dead": {
+  "far": 2,
+  "share": 0.55,
+  "over": 5,
+  "balls": [
+   [
+    4,
+    15,
+    -50,
+    65,
+    50,
+    21
+   ]
+  ],
+  "rough": 0.3
+ },
+ "stamp": {
+  "h": 0.05,
+  "cup": 1.0,
+  "dark": 0.16,
+  "pale": 0.03,
+  "septa": 20,
+  "blade": 0.03
+ }
+}

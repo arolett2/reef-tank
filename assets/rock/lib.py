@@ -77,6 +77,12 @@ def blur(a, r, passes=2):
         for ax in range(3):
             b = np.moveaxis(a, ax, 0); n = b.shape[0]; c = np.cumsum(np.concatenate([np.repeat(b[:1], r+1, 0), b, np.repeat(b[-1:], r, 0)]), 0, dtype=np.float32 if n < 900 else np.float64); a = np.moveaxis(((c[2*r+1:]-c[:-2*r-1])/(2*r+1)).astype(np.float32), 0, ax)
     return a
+def blur2(a, r, passes=2):
+    """the same for one image, h x w or h x w x c, tiling"""
+    if r < 1: return a
+    for _ in range(passes):
+        for ax in (0, 1): b = np.moveaxis(a, ax, 0); n = b.shape[0]; c = np.cumsum(np.concatenate([b[-(r+1):], b, b[:r]]), 0, dtype=np.float64); a = np.moveaxis(((c[2*r+1:]-c[:-2*r-1])/(2*r+1)).astype(np.float32), 0, ax)
+    return a
 def down(a, k): s = [n//k*k for n in a.shape]; b = a[:s[0], :s[1], :s[2]]; return b.reshape(s[0]//k, k, s[1]//k, k, s[2]//k, k).mean((1, 3, 5))
 def components(P, F):
     """label per vertex: hook roots to smaller roots, then compress"""
@@ -93,6 +99,12 @@ def largest(P, F):
     L = components(P, F); u, n = np.unique(L, return_counts=True); k = L == u[n.argmax()]; m = np.cumsum(k)-1; return P[k], m[F[k[F[:, 0]]]]
 def normals(P, F):
     n = np.cross(P[F[:, 1]]-P[F[:, 0]], P[F[:, 2]]-P[F[:, 0]]); N = np.stack([sum(np.bincount(F[:, k], n[:, i], len(P)) for k in range(3)) for i in range(3)], 1); return (N/np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)).astype(np.float32)
+
+def visible(P, F, D, lo, h, scale):
+    """0-1: how much a viewer at the front glass sees of each vertex. Front, top and open rims high; underside, back and tunnels low"""
+    k = 4; o = blur(down(np.clip(.5-D/(4*h), 0, 1), k), max(1, round(9*scale**.5/(k*h))), 2); N = normals(P, F); S = N.copy()
+    for _ in range(4): S = np.stack([sum(np.bincount(F[:, a], S[F[:, (a+1) % 3], i]+S[F[:, (a+2) % 3], i], len(P)) for a in range(3)) for i in range(3)], 1).astype(np.float32); S /= np.maximum(np.linalg.norm(S, axis=1, keepdims=True), 1e-6)
+    f = Vol(o, np.asarray(lo)/k, h*k).sample((P+N*4).astype(np.float32)); face = np.clip(np.maximum.reduce([-S[:, 1]*1.25+.35, S[:, 2]*1.1+.3, np.abs(S[:, 0])*.75]), 0, 1); return np.clip(face*(1-sstep(.62, .88, f)), .04, 1)
 
 # ---- blender
 def to_mesh(name, P, F, attrs={}, smooth=True):
@@ -129,3 +141,21 @@ def montage(paths, cols, out):
     I = [read_img(p, 'Non-Color') for p in paths]; h, w = I[0].shape[:2]; r = -(-len(I)//cols); O = np.ones((r*h, cols*w, 4), np.float32)
     for k, b in enumerate(I): y = r-1-k//cols; x = k % cols; O[y*h:y*h+h, x*w:x*w+w] = b
     np_img('mont', O, 'Non-Color', out)
+
+# ---- mesh and glb hygiene
+def tidy(P, F, eps=1e-3):
+    """collapse near-zero-area triangles (keeps the surface closed)"""
+    import bmesh
+    o = to_mesh('tidy', P, F); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.dissolve_degenerate(bm, dist=.02, edges=bm.edges[:]); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3]); bm.to_mesh(o.data); bad = sum(not e.is_manifold for e in bm.edges); bm.free(); r = from_mesh(o); bpy.data.objects.remove(o); log('tidy', len(F), '->', len(r[1]), 'open edges', bad); return r
+def fix_glb(path):
+    """unit normals and tangents, no zero vectors; fails the build otherwise"""
+    import struct, json
+    b = bytearray(pathlib.Path(path).read_bytes()); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20+n]); base = 28+n; fixed = 0
+    def view(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; k = {'VEC3': 3, 'VEC4': 4}[a['type']]; assert a['componentType'] == 5126 and v.get('byteStride', 4*k) == 4*k; return np.frombuffer(b, np.float32, a['count']*k, base+v.get('byteOffset', 0)+a.get('byteOffset', 0)).reshape(-1, k)
+    for m in j['meshes']:
+        for p in m['primitives']:
+            A = p['attributes']; N = view(A['NORMAL']); l = np.linalg.norm(N, axis=1); q = ~(np.abs(l-1) < .01); N[q] = np.where(l[q, None] > 1e-6, N[q]/np.maximum(l[q, None], 1e-6), [0, 1, 0]); fixed += int(q.sum())
+            if 'TANGENT' not in A: continue
+            T = view(A['TANGENT']); t = T[:, :3]; l = np.linalg.norm(t, axis=1); q = ~(l > .5) | ~np.isfinite(T).all(1); ref = np.where(np.abs(N[:, :1]) < .8, [[1., 0, 0]], [[0, 0, 1.]]); alt = np.cross(N, ref); alt /= np.linalg.norm(alt, axis=1, keepdims=True); t[q] = alt[q]; t /= np.linalg.norm(t, axis=1, keepdims=True); T[:, 3] = np.where(T[:, 3] < 0, -1, 1); fixed += int(q.sum())
+            for V in (N, T[:, :3]): l = np.linalg.norm(V, axis=1); assert np.isfinite(V).all() and l.min() > .99 and l.max() < 1.01, 'bad vectors'
+    pathlib.Path(path).write_bytes(b); log('glb vectors checked, repaired', fixed)

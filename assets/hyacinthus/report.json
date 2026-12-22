@@ -2,35 +2,44 @@
  "scale": 0.5879,
  "holes": 2,
  "scan_normals": "tangent space",
- "dead_share": 0.057,
+ "dead_share": 0.064,
  "seen_share": 0.706,
  "close": 150000,
  "edge_mm": {
   "front": 0.61,
-  "hidden": 2.21
+  "hidden": 2.09
  },
- "tips": 431,
+ "tips": 472,
+ "shape_pct": [
+  -0.252,
+  -0.182,
+  -0.022,
+  0.13,
+  0.23,
+  0.337,
+  0.403
+ ],
  "found": 17097,
- "inferred": 10833,
- "buried_dropped": 29,
- "axial": 422,
- "polyps": 16479,
+ "inferred": 10810,
+ "buried_dropped": 27,
+ "axial": 462,
+ "polyps": 16515,
  "polyp_gap_mm": 1.39,
- "charts": 1013,
- "atlas_use": 0.533,
- "texel_mm": 0.1118,
+ "charts": 1025,
+ "atlas_use": 0.536,
+ "texel_mm": 0.1115,
  "detail_mean_unused": [
   0.5,
   0.502
  ],
- "close_vertices": 102664,
+ "close_vertices": 103012,
  "mid": 32000,
  "size_mm": [
   169.8,
   100.9,
   132.3
  ],
- "low_mm": -2.2,
+ "low_mm": -2.3,
  "masks": {
   "r": [
    0.15,
@@ -40,12 +49,12 @@
   "g": [
    0.0,
    0.1,
-   0.91
+   0.92
   ],
   "b": [
    0.0,
    0.0,
-   0.6
+   0.13
   ],
   "a": [
    0.26,
@@ -54,5 +63,5 @@
   ]
  },
  "spheres": 40,
- "seconds": 120
+ "seconds": 161
 }

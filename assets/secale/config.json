@@ -1,0 +1,107 @@
+{
+ "scan": "usnm_268-150k-4096-high.glb",
+ "unit": 1,
+ "plinth": [
+  0.006,
+  0.023,
+  1
+ ],
+ "cut": 1.0,
+ "sink": 2,
+ "width": 150,
+ "close": 150000,
+ "mid": 32000,
+ "red": {
+  "ratio": 0.6,
+  "blur": 2,
+  "level": 0.35,
+  "margin": 2.5
+ },
+ "bulge": 1,
+ "form": {
+  "scale": 3,
+  "tip": 6,
+  "tip_gap": 4,
+  "pit": [
+   0,
+   0.3
+  ]
+ },
+ "polyps": {
+  "find": "mouth",
+  "voxel": 0.2,
+  "small": 0.3,
+  "wide": 0.9,
+  "dark": 0.5,
+  "hole": 0.3,
+  "lip": 1.0,
+  "level": 1.2,
+  "gap": 1.1,
+  "r": 0.45,
+  "fill_gap": 1.9,
+  "axial": 0.7,
+  "open": 0.22,
+  "max_thick": 7
+ },
+ "look": {
+  "body": [
+   0.38,
+   0.22,
+   0.42
+  ],
+  "pit": [
+   0.13,
+   0.07,
+   0.16
+  ],
+  "tip": [
+   0.75,
+   0.72,
+   0.95
+  ],
+  "close_mm": 38
+ },
+ "source": {
+  "usnm": 268,
+  "licence": "CC0-1.0",
+  "taxon": "Acropora secale",
+  "record": "http://n2t.net/ark:/65665/3efb74358-0814-465f-8c7e-263836c4f72d"
+ },
+ "stamp": {
+  "h": 0.24,
+  "cup": 1.1,
+  "dark": 0.16,
+  "pale": 0.06
+ },
+ "graft": {
+  "from": 0,
+  "half": 24,
+  "rmin": 18,
+  "ymin": 8,
+  "inward": 14
+ },
+ "sdf": {
+  "voxel": 0.35,
+  "round": 0.6,
+  "open": 0.35
+ },
+ "push": 0.25,
+ "skin": {
+  "relief": 0.8,
+  "gain": 0.8,
+  "cell": 0.14,
+  "detail": 0.09,
+  "grain": [
+   [
+    0.45,
+    0.012,
+    0.02
+   ]
+  ]
+ },
+ "dead": {
+  "below": 15,
+  "ragged": 1.5,
+  "rough": 0.3
+ }
+}

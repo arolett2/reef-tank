@@ -15,7 +15,7 @@ export interface Skin {
 }
 export const SKINS: Record<string, Skin> = {
   hyacinthus: { body: [0.075, 0.115, 0.045], edge: [0.23, 0.13, 0.54], valley: [0.045, 0.055, 0.02], tissue: [0.20, 0.30, 0.09], glowBody: ['green', 0.22], glowEdge: ['cyan', 0.18], cups: true, polyp: { color: [0.36, 0.46, 0.20], glow: ['green', 0.9], reach: 1.5, open: 0.75 } },
-  secale: { body: [0.30, 0.17, 0.30], edge: [0.62, 0.42, 0.60], valley: [0.18, 0.09, 0.18], tissue: [0.52, 0.26, 0.46], glowBody: ['red', 0.10], glowEdge: ['cyan', 0.25], polyp: { color: [0.50, 0.42, 0.34], glow: ['green', 0.5] } },
+  secale: { body: [0.30, 0.17, 0.30], edge: [0.62, 0.42, 0.60], valley: [0.18, 0.09, 0.18], tissue: [0.52, 0.26, 0.46], glowBody: ['red', 0.10], glowEdge: ['cyan', 0.25], cups: true, polyp: { color: [0.50, 0.42, 0.34], glow: ['green', 0.5] } },
   seriatopora: { body: [0.52, 0.24, 0.27], edge: [0.80, 0.58, 0.55], valley: [0.34, 0.14, 0.17], tissue: [0.80, 0.34, 0.34], glowBody: ['orange', 0.10], glowEdge: ['orange', 0.10], polyp: { color: [0.62, 0.44, 0.34], open: 0.75 } },
   pavona: { body: [0.13, 0.19, 0.09], edge: [0.52, 0.60, 0.42], valley: [0.10, 0.10, 0.05], tissue: [0.30, 0.42, 0.14], glowBody: ['green', 0.26], glowEdge: ['green', 0.20], glowValley: ['gold', 0.2] },
   goniastrea: { body: [0.20, 0.10, 0.045], edge: [0.26, 0.17, 0.09], valley: [0.05, 0.30, 0.10], tissue: [0.34, 0.20, 0.08], glowBody: ['orange', 0.05], glowValley: ['green', 1.8], pit: [0.02, 0.32], rough: 0.42, scatter: 0.3 },

@@ -1,9 +1,10 @@
-"""Stage 3. Colours the bake source, unwraps, bakes 4096 maps, writes rock-N.glb, rock-N-mid.glb and cache/rock-N.json.
-  Blender -b --factory-startup --python-exit-code 1 -P assets/rock/paint.py -- <1..5>"""
+"""Stage 4. Colours the bake source, unwraps, bakes 4096 maps, writes rock-N.glb and rock-N-mid.glb.
+  Blender -b --factory-startup --python-exit-code 1 -P assets/rock/paint.py -- <1..5> [close|mid]   (both levels by default)"""
 import sys, pathlib, json; sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from lib import *
 CACHE = pathlib.Path(__file__).parent/'cache'; PUB = ROOT/'public/assets/rock'; ID = int(sys.argv[sys.argv.index('--')+1]); QUICK = '--quick' in sys.argv; RES = 2048 if QUICK else 4096; rng = np.random.default_rng(300+ID)
 Z = np.load(CACHE/f'rock-{ID}.npz'); P0, F, own, h, fit, off, scale = Z['P'], Z['F'], Z['own'], float(Z['h']), Z['fit'], Z['off'], float(Z['scale']); fin = lambda p: ((p+off)*fit).astype(np.float32)
+k_ = np.floor((P0-P0.min(0))/6).astype(np.int64); perm = np.lexsort(k_.T); inv = np.empty(len(perm), np.int64); inv[perm] = np.arange(len(perm)); P0 = P0[perm]; own = own[perm]; F = inv[F]   # neighbours in space are neighbours in memory
 P = fin(P0); N = normals(P, F); n = len(P); log('verts', n)
 # cavity: how much rock lies within a few mm / cm of a point just outside the surface (0.5 = flat)
 occ = Z['occ'].astype(np.float32)/255; H = 2*h; fineO = Vol(blur(occ, max(1, round(2.2*scale**.5/H)), 2), Z['occ_lo'], H); O2 = down(occ, 2); wide = Vol(blur(O2, max(1, round(7*scale**.5/(2*H))), 2), Z['occ_lo']/2, 2*H); O4 = down(occ, 4); far = Vol(blur(O4, max(1, round(22*scale**.5/(4*H))), 2), Z['occ_lo']/4, 4*H)
@@ -40,9 +41,17 @@ prob = (.012+light**1.6)*(.04+clump)*(1-.75*sstep(.55, .8, cw)); e1 = np.full(n,
 for i, (j, r) in enumerate(zip(seeds, rr)):
     s = near(P[j], r*1.7); d = P[s]-P[j]; e = r-np.sqrt(np.einsum('ij,ij->i', d, d))+lob[s]*r*.55; k = (e > e2[s]) & (smN[s]@smN[j] > -.1); s = s[k]; e = e[k]; w = e > e1[s]; e2[s] = np.where(w, e1[s], e); kind[s[w]] = i; e1[s[w]] = e[w]
 PAL = np.float32([[.47, .285, .375], [.53, .315, .40], [.57, .36, .425], [.60, .40, .445], [.50, .33, .43], [.42, .28, .39]]); hue = np.clip((fbm(P[seeds], 90*scale**.5, 2, 45)-.28)/.44, 0, 1)*4.99+rng.normal(0, .55, ns); hue = np.clip(hue, 0, 4.99); hi0 = hue.astype(int); ft = (hue-hi0)[:, None]; pal = ((PAL[hi0]*(1-ft)+PAL[hi0+1]*ft)*rng.uniform(.74, 1.2, (ns, 1))*[1.03, 1.0, .93]).astype(np.float32); pal = pal*.82+pal.mean(1, keepdims=True)*.18   # neighbours share a hue; it drifts over the rock
-wear = sstep(.56, .72, fbm(P, 6, 3, 51)+.2*peak); m = sstep(-.1, .45, e1)*(1-.8*wear); age = np.clip(e1/7, 0, 1); cc = pal[kind]*(1+.22*(n5-.5)+.26*(n2-.5)+.35*(n15-.5)+.08*np.sin(e1*2.6+n5*5))[:, None]; cc = mix(cc, cc*.86+np.float32([.05, .035, .045]), age*.6); cc = mix(cc, [.74, .60, .62], np.exp(-((e1-.7)/.55)**2)*.75); cc *= (.82+.18*np.clip(lum, .5, 1.3)); cc = mix(cc, cc*np.float32([.36, .30, .33]), crev*.85)
-seam = np.exp(-((e1-e2)/.55)**2)*(e2 > 0); cc = mix(cc, [.70, .54, .58], seam*.5); edge = np.clip(e1-3.4*wear, -4, 4); lift = m*(.42*sstep(-.1, 1.1, e1)+.22*np.exp(-((e1-.9)/.6)**2)+.18*seam+.16*(n2-.45))*scale**.3; log('coralline', ns, 'cover', round(float(m.mean()), 3))
-# --- small life: spirorbid worm rings, sponge smears in the shade, pink forams
+graze = sstep(.60, .74, fbm(P, 7, 3, 51)+.2*peak); edge = np.clip(e1-3.2*graze, -4, 6); m = sstep(-.1, .5, edge); gap = np.where(e2 > -4, np.clip(e1-np.maximum(e2, 0), 0, 6), 6).astype(np.float32); rank = rng.random(ns)[kind].astype(np.float32); age = np.clip(e1/7, 0, 1)
+n9, n4b = fbm(P, 9*scale**.4, 3, 81), fbm(P, 4.2, 3, 83); cc = pal[kind]*(1+.35*(n15-.5)+.25*(n5-.5))[:, None]
+cc = mix(cc, cc*np.float32([.70, .56, .66]), sstep(.50, .64, n9)*.85)                    # deep magenta, old and thick
+cc = mix(cc, cc*.45+np.float32([.40, .325, .345]), sstep(.53, .66, n4b)*.75*(1-sstep(.5, .6, n9)))   # chalky pink
+cc = mix(cc, [.78, .715, .665], sstep(.665, .72, fbm(P, 5.5, 3, 85)+.10*peak)*.5)        # bleached spots
+cc = mix(cc, cc*.88+np.float32([.045, .03, .035]), age*.5); cc *= (.85+.15*np.clip(lum, .5, 1.3)); cc = mix(cc, cc*np.float32([.40, .31, .35]), crev*.8)
+# thickness carried by the mesh itself: pits below are filled, the colony stands proud, one plate rides over its neighbour
+S = P.copy()
+for _ in range(max(3, round(1.1/h)**2)): S = np.stack([sum(np.bincount(F[:, k], S[F[:, (k+1) % 3], i]+S[F[:, (k+2) % 3], i], n) for k in range(3)) for i in range(3)], 1).astype(np.float32)/np.maximum(2*np.bincount(F.ravel(), minlength=n), 1)[:, None]
+P = P+(S-P)*(sstep(.2, 1.8, edge)*.7)[:, None]; del S; thick = rng.uniform(.30, .75, ns)[kind]*scale**.3; lift = sstep(-.1, .9, edge)*thick*(1+.5*(n2-.5)); log('coralline', ns, 'cover', round(float(m.mean()), 3))
+# --- small life: spirorbid worm rings, pink forams
 def dabs(count, p, rlo, rhi, colour, up, ring):
     global c, lift
     for j in rng.choice(n, max(count, 1), p=p/p.sum()):
@@ -50,47 +59,93 @@ def dabs(count, p, rlo, rhi, colour, up, ring):
         if ring: a = a*(1-.75*sstep(r*.42, r*.15, d))
         c[s] = mix(c[s], colour, a*.8); cc[s] = mix(cc[s], colour, a*.8); lift[s] = np.maximum(lift[s], a*up*r)
 cl2 = sstep(.52, .66, fbm(P, 30, 2, 61)); dabs(int(area/1500), cl2*(1-crev)+.02, max(.6, h*1.3), max(1.0, h*2.), [.74, .71, .65], .5, True)
-dabs(int(area/9000), sstep(.3, .7, crev)*(1-light)+1e-4, 2, 5, [.45, .22, .12], .1, False); dabs(int(area/14000), 1-crev, .6, 1.0, [.48, .13, .16], .6, False)
+dabs(int(area/14000), 1-crev, .6, 1.0, [.48, .13, .16], .6, False)
 dust = np.clip(sstep(.35, .95, smN[:, 2])*(1-sstep(.62, .86, cf))*(.45+.55*sstep(.48, .6, cs))*(.5+fbm(P, 12, 3, 71)), 0, 1); dd = dust*sstep(.5, .62, cs)*.45; c = mix(c, [.60, .56, .48], dd); cc = mix(cc, [.60, .56, .48], dd)
-rough = np.clip(.9-.22*m+.03*film, 0, 1); linear = lambda c: (lambda c: np.where(c <= .04045, c/12.92, ((c+.055)/1.055)**2.4))(np.clip(c, .02, .92)); lin = linear(c); linc = linear(cc)
-P = P+N*lift[:, None]; mask = np.stack([m, dust, crev], 1).astype(np.float32); log('painted')
+sel1 = sstep(.44, .56, fbm(P, 30*scale**.5, 3, 101)); sel2 = sstep(.60, .66, fbm(P, 26*scale**.5, 3, 105)); linear = lambda c: (lambda c: np.where(c <= .04045, c/12.92, ((c+.055)/1.055)**2.4))(np.clip(c, .02, .92)); lin = linear(c); linc = linear(cc)
+P = P+N*lift[:, None]; mask = np.stack([m, dust, crev], 1).astype(np.float32); aux = np.stack([gap, rank, film], 1).astype(np.float32); sel = np.stack([sel1, sel2, sstep(.45, .6, n40)], 1).astype(np.float32); log('painted')
 # --- scene for baking, in mm
 wipe(); sc = cycles(1, 512); sc.cycles.use_denoising = False
-hi = to_mesh('hi', P, F, dict(col=lin, colc=linc, edge=edge, mask=mask, rough=rough))
+hi = to_mesh('hi', P, F, dict(col=lin, colc=linc, edge=edge, mask=mask, aux=aux, sel=sel, smn=smN))
 def material(name): m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; [nt.nodes.remove(x) for x in list(nt.nodes)]; return m, nt
-hm, nt = material('hi'); hi.data.materials.append(hm); new = nt.nodes.new; lk = nt.links.new; out = new('ShaderNodeOutputMaterial'); em = new('ShaderNodeEmission'); pb = new('ShaderNodeBsdfPrincipled'); at = {a: new('ShaderNodeAttribute') for a in ('col', 'colc', 'edge', 'mask', 'rough')}; [setattr(v, 'attribute_name', k) for k, v in at.items()]
-def box(img, cs, tile):
-    tc = new('ShaderNodeTexCoord'); mp = new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1/tile,)*3; t = new('ShaderNodeTexImage'); t.projection = 'BOX'; t.projection_blend = .3; t.image = img; img.pack(); lk(tc.outputs['Object'], mp.inputs[0]); lk(mp.outputs[0], t.inputs[0]); return t
-# coral_ground_02 as micro relief and grain: high-passed so only the grit stays
-disp = read_img(SRC/'coral_ground_02_disp_4k.jpg', 'Non-Color', 2048)[..., 0]; hp = disp-blur(disp[None], 24, 2)[0]; hp = np.clip(hp/ (hp.std()*5)+.5, 0, 1); dif = read_img(SRC/'coral_ground_02_diff_4k.jpg', None, 2048)[..., :3].mean(-1); dh = dif-blur(dif[None], 14, 2)[0]; dh = np.clip(dh/(dh.std()*6)+.5, 0, 1)
-TILE = {1: 330, 2: 300, 3: 300, 4: 210, 5: 170}[ID]; ti = box(np_img('hp', hp, 'Non-Color'), 'Non-Color', TILE); td = box(np_img('dh', dh, 'Non-Color'), 'Non-Color', TILE*.71)
-bp = new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 1; bp.inputs['Distance'].default_value = 1.1*scale**.5; ad = new('ShaderNodeMath'); ad.operation = 'MULTIPLY_ADD'; lk(ti.outputs[0], ad.inputs[0]); ad.inputs[1].default_value = 1.; ml = new('ShaderNodeMath'); ml.operation = 'MULTIPLY'; lk(td.outputs[0], ml.inputs[0]); ml.inputs[1].default_value = .55; lk(ml.outputs[0], ad.inputs[2]); lk(ad.outputs[0], bp.inputs['Height']); lk(bp.outputs[0], pb.inputs['Normal'])
-mr = new('ShaderNodeMapRange'); lk(td.outputs[0], mr.inputs[0]); mr.inputs[3].default_value = .55; mr.inputs[4].default_value = 1.45; cm = new('ShaderNodeVectorMath'); cm.operation = 'SCALE'
-def mth(op, a, b, c=None):
-    x = new('ShaderNodeMath'); x.operation = op
+hm, nt = material('hi'); hi.data.materials.append(hm); new = nt.nodes.new; lk = nt.links.new; out = new('ShaderNodeOutputMaterial'); em = new('ShaderNodeEmission'); pb = new('ShaderNodeBsdfPrincipled'); at = {a: new('ShaderNodeAttribute') for a in ('col', 'colc', 'edge', 'mask', 'aux', 'sel', 'smn')}; [setattr(v, 'attribute_name', k) for k, v in at.items()]
+def mth(op, a, b=None, c=None, clamp=False):
+    x = new('ShaderNodeMath'); x.operation = op; x.use_clamp = clamp
     for i, v in enumerate((a, b, c)):
         if v is None: continue
         if isinstance(v, (int, float)): x.inputs[i].default_value = v
         else: lk(v, x.inputs[i])
     return x.outputs[0]
-# margin of the coralline follows the grit, texel by texel; low pores collect dark detritus
-jit = mth('ADD', mth('MULTIPLY_ADD', ti.outputs[0], 2.6, -1.3), mth('MULTIPLY_ADD', td.outputs[0], 1.6, -.8)); em_ = new('ShaderNodeMapRange'); em_.interpolation_type = 'SMOOTHSTEP'; lk(mth('ADD', at['edge'].outputs['Fac'], jit), em_.inputs[0]); em_.inputs[1].default_value = -.12; em_.inputs[2].default_value = .28
-mx = new('ShaderNodeMix'); mx.data_type = 'RGBA'; lk(em_.outputs[0], mx.inputs['Factor']); lk(at['col'].outputs[0], mx.inputs[6]); lk(at['colc'].outputs[0], mx.inputs[7]); po = new('ShaderNodeMapRange'); po.interpolation_type = 'SMOOTHSTEP'; lk(ti.outputs[0], po.inputs[0]); po.inputs[1].default_value = .22; po.inputs[2].default_value = .5; po.inputs[3].default_value = .38; gm = mth('MULTIPLY', mr.outputs[0], po.outputs[0]); lk(mx.outputs[2], cm.inputs[0]); lk(gm, cm.inputs['Scale'])
+def ss(a, b, x, lo=0., hi=1.):
+    r = new('ShaderNodeMapRange'); r.interpolation_type = 'SMOOTHSTEP'; lk(x, r.inputs[0])
+    for i, v in enumerate((a, b, lo, hi)): r.inputs[i+1].default_value = v
+    return r.outputs[0]
+def mixf(a, b, t): return mth('ADD', mth('MULTIPLY', a, mth('SUBTRACT', 1., t)), mth('MULTIPLY', b, t))
+def mixc(a, b, t):
+    x = new('ShaderNodeMix'); x.data_type = 'RGBA'; lk(t, x.inputs['Factor']) if not isinstance(t, float) else setattr(x.inputs['Factor'], 'default_value', t)
+    for i, v in ((6, a), (7, b)):
+        if isinstance(v, tuple): x.inputs[i].default_value = (*v, 1)
+        else: lk(v, x.inputs[i])
+    return x.outputs[2]
+def mulc(a, b): x = new('ShaderNodeVectorMath'); x.operation = 'MULTIPLY'; lk(a, x.inputs[0]); lk(b, x.inputs[1]); return x.outputs[0]
+def scl(a, f): x = new('ShaderNodeVectorMath'); x.operation = 'SCALE'; lk(a, x.inputs[0]); lk(f, x.inputs['Scale']) if not isinstance(f, float) else setattr(x.inputs['Scale'], 'default_value', f); return x.outputs[0]
+def sepc(v): x = new('ShaderNodeSeparateColor'); lk(v, x.inputs[0]); return x.outputs
+# scan windows (tiles.py), laid on from three sides, each turned and shifted so no two rocks and no two tiles line up
+TL = np.load(CACHE/'tiles.npz'); tc = new('ShaderNodeTexCoord').outputs['Object']; TS = .88*scale**.3
+def box(name, k, rot):
+    H, C, mm = TL[f'{name}_H'], TL[f'{name}_C'], float(TL[f'{name}_mm'])*k; out = []; ims = []
+    for q, a in (('H', H), ('C', C)): i = bpy.data.images.new(name+q, a.shape[1], a.shape[0], float_buffer=True, is_data=True); i.colorspace_settings.name = 'Non-Color'; b = np.ones((*a.shape[:2], 4), np.float32); b[..., :3] = a[..., None] if a.ndim == 2 else a; i.pixels.foreach_set(b.ravel()); i.update(); i.pack(); ims.append(i)
+    mp = new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1/mm,)*3; mp.inputs['Rotation'].default_value = rot; mp.inputs['Location'].default_value = tuple(rng.random(3)); lk(tc, mp.inputs[0])
+    # own three-way projection: the side is chosen in the turned frame, from the smoothed normal, so nothing smears
+    mn = new('ShaderNodeMapping'); mn.vector_type = 'VECTOR'; mn.inputs['Rotation'].default_value = rot; lk(at['smn'].outputs['Vector'], mn.inputs[0]); sn = new('ShaderNodeSeparateXYZ'); lk(mn.outputs[0], sn.inputs[0]); sp = new('ShaderNodeSeparateXYZ'); lk(mp.outputs[0], sp.inputs[0]); w = [mth('POWER', mth('ABSOLUTE', sn.outputs[q]), 7.) for q in range(3)]; tot = mth('ADD', mth('ADD', w[0], w[1]), mth('ADD', w[2], 1e-6)); w = [mth('DIVIDE', x, tot) for x in w]; uvs = []
+    for q in range(3): cx = new('ShaderNodeCombineXYZ'); lk(sp.outputs[(q+1) % 3], cx.inputs[0]); lk(sp.outputs[(q+2) % 3], cx.inputs[1]); uvs.append(cx.outputs[0])
+    for i in ims:
+        acc = None
+        for q in range(3):
+            t = new('ShaderNodeTexImage'); t.image = i; lk(uvs[q], t.inputs[0]); y = scl(t.outputs[0], w[q])
+            if acc is None: acc = y
+            else: ad = new('ShaderNodeVectorMath'); ad.operation = 'ADD'; lk(acc, ad.inputs[0]); lk(y, ad.inputs[1]); acc = ad.outputs[0]
+        out.append(acc)
+    x = new('ShaderNodeSeparateXYZ'); lk(out[0], x.inputs[0]); out[0] = x.outputs[0]
+    return mth('MULTIPLY', out[0], k), out[1]
+def nz(size, detail=3., off=0.):
+    x = new('ShaderNodeTexNoise'); x.inputs['Scale'].default_value = 1/size; x.inputs['Detail'].default_value = detail; mp = new('ShaderNodeMapping'); mp.inputs['Location'].default_value = (off, off*1.7, -off); lk(tc, mp.inputs[0]); lk(mp.outputs[0], x.inputs[0]); return x.outputs[0]
+hA, cA = box('porous', TS, (.35, .2, .5)); hB, cB = box('pits', TS*1.05, (-.3, .4, 1.1)); hR, cR = box('ribs', TS*.95, (.5, -.35, 2.)); hK, cK = box('knobs', .62*scale**.2, (.2, .5, .8)); hA2, _ = box('porous', TS*.43, (1., .7, .2))
+gd = blur2(read_img(SRC/'coral_ground_02_disp_4k.jpg', 'Non-Color', 1536)[..., 0], 1); gd = gd-blur2(gd, 12); TL = dict(TL); TL.update(grit_H=np.clip(gd/gd.std()*.13, -.45, .4), grit_C=np.ones((4, 4, 3), np.float32), grit_mm=58.); hG, _ = box('grit', 1., (.3, .3, .3))
+sR = sepc(at['sel'].outputs[0]); ax = sepc(at['aux'].outputs[0]); E = at['edge'].outputs['Fac']
+hb = mixf(mixf(hA, hB, sR[0]), hR, sR[1]); cb = mixc(mixc(cA, cB, sR[0]), cR, sR[1]); hb = mth('ADD', mth('ADD', mth('MULTIPLY', hb, 1.6), mth('MULTIPLY', hA2, 1.5)), hG)      # bare rock relief, mm
+n03, n07, n2_, n8 = nz(.35, 2., 3.), nz(.9, 3., 7.), nz(2.2, 3., 11.), nz(7., 3., 17.)
+# crust margin: follows the vertex field, broken by the relief it grows over and by its own small lobes
+jit = mth('ADD', mth('MULTIPLY', hb, -.45), mth('MULTIPLY_ADD', n07, 2.2, -1.1)); EE = mth('ADD', E, jit); M = ss(0., .32, EE); inside = mth('MAXIMUM', EE, 0.)
+dome = mth('SQRT', mth('SUBTRACT', 1., mth('POWER', mth('SUBTRACT', 1., mth('MINIMUM', mth('DIVIDE', inside, .9), 1.)), 2.)))
+lip = mth('EXPONENT', mth('MULTIPLY', mth('POWER', mth('DIVIDE', mth('SUBTRACT', inside, .75), .5), 2.), -1.))
+gp = mth('ADD', ax[0], mth('MULTIPLY_ADD', n07, 1.2, -.6)); seam = mth('MULTIPLY', ss(1.0, .1, gp), M); rk = ax[1]; upper = ss(.4, .6, rk)
+ridge = mth('MULTIPLY', mth('EXPONENT', mth('MULTIPLY', mth('POWER', mth('DIVIDE', mth('SUBTRACT', gp, .8), .45), 2.), -1.)), M)
+knob = mth('MULTIPLY', hK, ss(.40, .66, n8, .30, 1.15)); hc = mth('ADD', mth('ADD', mth('MULTIPLY', dome, .42), mth('MULTIPLY', lip, .16)), mth('ADD', mth('MULTIPLY', knob, .55), mth('ADD', mth('MULTIPLY', ridge, mth('MULTIPLY_ADD', upper, .30, .05)), mth('MULTIPLY', seam, -.30))))
+hc = mth('ADD', hc, mth('ADD', mth('MULTIPLY', hG, .55), mth('MULTIPLY_ADD', n03, .16, -.08))); HT = mth('ADD', mth('MULTIPLY', hb, mth('MULTIPLY_ADD', M, -.72, 1.)), mth('MULTIPLY', hc, M))
+bp = new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 1; bp.inputs['Distance'].default_value = 1.; lk(HT, bp.inputs['Height']); lk(bp.outputs[0], pb.inputs['Normal'])
+# cavity from the same height: pits dark and brown, their rims pale; a dark contact line under the lip
+pit = ss(-.25, -1.0, hb); contact = mth('MULTIPLY', ss(-.75, -.05, EE), mth('SUBTRACT', 1., M)); low = ss(-.05, -.5, knob); high = ss(.12, .55, knob); rimb = ss(.25, .8, hb)
+bare = mulc(at['col'].outputs[0], cb); bare = scl(bare, mth('ADD', mth('MULTIPLY_ADD', n03, .7, .65), mth('MULTIPLY', hG, .55))); bare = mixc(bare, mulc(bare, mixc((.30, .22, .15), (.30, .22, .15), 0.)), pit); bare = mixc(bare, (.60, .53, .42), mth('MULTIPLY', rimb, .28)); bare = mixc(bare, (.070, .050, .035), mth('MULTIPLY', contact, .55))
+cr = scl(scl(at['colc'].outputs[0], mth('MULTIPLY_ADD', n07, .55, .725)), mth('MULTIPLY_ADD', n03, .7, .65)); cr = mixc(cr, mulc(cr, mixc((.52, .34, .42), (.52, .34, .42), 0.)), mth('MULTIPLY', low, .7)); cr = mixc(cr, (.60, .42, .45), mth('MULTIPLY', high, .38)); cr = mulc(cr, mixc((1., 1., 1.), cK, .6)) 
+marg = mth('MULTIPLY', ss(1.15, .35, EE), ss(.0, .25, EE)); cr = mixc(cr, (.60, .43, .47), mth('MULTIPLY', marg, ss(.35, .7, n2_, .12, .62))); cr = mixc(cr, mulc(cr, mixc((.40, .26, .30), (.40, .26, .30), 0.)), mth('MULTIPLY', seam, .75)); cr = mixc(cr, (.58, .42, .46), mth('MULTIPLY', ridge, mth('MULTIPLY', upper, .3)))
+wv = new('ShaderNodeTexWave'); wv.inputs['Scale'].default_value = .55; wv.inputs['Distortion'].default_value = 14.; wv.inputs['Detail'].default_value = 2.; mw = new('ShaderNodeMapping'); mw.inputs['Rotation'].default_value = (.7, .5, .3); lk(tc, mw.inputs[0]); lk(mw.outputs[0], wv.inputs[0]); scr = mth('MULTIPLY', mth('MULTIPLY', ss(.80, .97, wv.outputs['Fac']), ss(.42, .60, nz(1.1, 3., 23.))), ss(.63, .74, nz(4.5, 3., 31.))); cr = mixc(cr, (.70, .58, .55), mth('MULTIPLY', scr, .45))   # urchin and snail scrapes
+colr = mixc(bare, cr, M); cav = mth('MULTIPLY', mixf(mth('MULTIPLY_ADD', pit, -.62, 1.), mth('MULTIPLY_ADD', mth('MAXIMUM', seam, mth('MULTIPLY', low, .5)), -.45, 1.), M), mth('MULTIPLY_ADD', contact, -.4, 1.))
+rgh = mixf(mth('ADD', mth('MULTIPLY_ADD', n07, .10, .85), mth('MULTIPLY', ax[2], -.10)), mth('ADD', mth('MULTIPLY_ADD', n07, .22, .50), mth('MULTIPLY', high, -.06)), M); cmb = new('ShaderNodeCombineColor'); lk(cav, cmb.inputs[0]); lk(rgh, cmb.inputs[1]); lk(M, cmb.inputs[2])
 def src(which):
     for l in list(out.inputs[0].links): nt.links.remove(l)
     for l in list(em.inputs[0].links): nt.links.remove(l)
-    if which in ('col', 'mask', 'rough'): lk(cm.outputs[0] if which == 'col' else at[which].outputs[0 if which == 'mask' else 'Fac'], em.inputs[0]); lk(em.outputs[0], out.inputs[0])
+    if which in ('col', 'mask', 'rough'): lk({'col': colr, 'mask': at['mask'].outputs[0], 'rough': cmb.outputs[0]}[which], em.inputs[0]); lk(em.outputs[0], out.inputs[0])
     else: lk(pb.outputs[0], out.inputs[0])
 sc.world = bpy.data.worlds.new('w'); sc.world.light_settings.distance = 42*scale**.5
 stats = {}
-def charts(o, res):
+def charts(o, res, vis):
     """few, large planar charts: faces pick one of 26 directions, neighbours vote, slivers join a neighbour"""
     P, F = from_mesh(o); nf = len(F); fn = np.cross(P[F[:, 1]]-P[F[:, 0]], P[F[:, 2]]-P[F[:, 0]]); fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9); ed = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); k = ed[:, 0]*len(P)+ed[:, 1]; fi = np.tile(np.arange(nf), 3); od = np.argsort(k, kind='stable'); k = k[od]; fi = fi[od]; e = np.flatnonzero(k[1:] == k[:-1]); A, B = fi[e], fi[e+1]
     dirs = np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if x or y or z], float); dirs /= np.linalg.norm(dirs, axis=1, keepdims=True); sc0 = fn@dirs.T; ok = sc0 > .34; soft = fn.copy()
     for _ in range(4): t = soft.copy(); np.add.at(t, A, soft[B]); np.add.at(t, B, soft[A]); soft = t/np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
     base = np.where(ok, .5*sc0+.5*(soft@dirs.T), -9); lab = base.argmax(1)
     for it in range(40):
-        v = np.zeros((nf, 26)); np.add.at(v, (A, lab[B]), 1.); np.add.at(v, (B, lab[A]), 1.); new = (base+.34*v).argmax(1); upd = rng.random(nf) < .6; lab = np.where(upd, new, lab)
+        v = np.zeros((nf, 26)); np.add.at(v, (A, lab[B]), 1.); np.add.at(v, (B, lab[A]), 1.); new = (base+.55*v).argmax(1); upd = rng.random(nf) < .6; lab = np.where(upd, new, lab)
     def comp():
         s = lab[A] == lab[B]; L = np.arange(nf); u, w = A[s], B[s]
         while True:
@@ -98,21 +153,32 @@ def charts(o, res):
             if not d.any(): return L
             u, w, a, b = u[d], w[d], a[d], b[d]; np.minimum.at(L, np.maximum(a, b), np.minimum(a, b))
             while (L[L] != L).any(): L = L[L]
-    for it in range(12):
-        C = comp(); size = np.bincount(C, minlength=nf); small = size[C] < 14; v = np.zeros((nf, 26)); np.add.at(v, (A, lab[B]), size[C[B]]*1.); np.add.at(v, (B, lab[A]), size[C[A]]*1.); v[sc0 < .08] = 0; v[np.arange(nf), lab] = 0; m = small & (v.max(1) > 0) & (rng.random(nf) < .8); lab = np.where(m, v.argmax(1), lab)
+    for it in range(30):   # slivers join a larger neighbour; the limit grows so they gather instead of trading places
+        C = comp(); size = np.bincount(C, minlength=nf); lim = np.linspace(8, max(14, nf//1800), 30)[it]; sa, sb = size[C[A]], size[C[B]]; v = np.zeros((nf, 26)); np.add.at(v, (A, lab[B]), sb*(sb > sa)*1.); np.add.at(v, (B, lab[A]), sa*(sa > sb)*1.); v[sc0 < .08] = 0; v[np.arange(nf), lab] = 0; m = (size[C] < lim) & (v.max(1) > 0); lab = np.where(m, v.argmax(1), lab)
     C = comp(); D = dirs[lab]; a = np.cross(np.where(np.abs(D[:, 2:3]) < .9, [[0, 0, 1.]], [[0, 1., 0]]), D); a /= np.linalg.norm(a, axis=1, keepdims=True); b = np.cross(D, a); T = P[F]; U = np.stack([np.einsum('ijk,ik->ij', T, a), np.einsum('ijk,ik->ij', T, b)], -1)
     # give each chart its own space on a wide grid so the packer sees separate islands
     u, ci = np.unique(C, return_inverse=True); g = int(np.ceil(np.sqrt(len(u)))); span = 1.2*(P.max(0)-P.min(0)).max(); U = (U-U.reshape(-1, 2).min(0)); U += np.stack([ci % g, ci//g], 1)[:, None]*span; U /= g*span; me = o.data; lay = me.uv_layers.new(name='UVMap'); lay.data.foreach_set('uv', U.astype(np.float32).ravel()); me.update()
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.seams_from_islands(mark_seams=True); bpy.ops.uv.unwrap(method='ANGLE_BASED', fill_holes=True, margin=0); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(margin=3.5/res, margin_method='FRACTION', shape_method='CONCAVE', rotate=True, rotate_method='ANY'); bpy.ops.object.mode_set(mode='OBJECT'); log('charts', len(u))
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.seams_from_islands(mark_seams=True); bpy.ops.uv.unwrap(method='ANGLE_BASED', fill_holes=True, margin=0); bpy.ops.object.mode_set(mode='OBJECT')
+    # keep the unwrap only where it beats the plain projection; then give every chart the same texel density
+    W = np.empty(nf*6, np.float32); me.uv_layers[0].data.foreach_get('uv', W); W = W.reshape(nf, 3, 2).astype(float); ar3 = np.linalg.norm(np.cross(T[:, 1]-T[:, 0], T[:, 2]-T[:, 0]), axis=1)
+    def quality(U):
+        d1, d2 = U[:, 1]-U[:, 0], U[:, 2]-U[:, 0]; e1, e2 = T[:, 1]-T[:, 0], T[:, 2]-T[:, 0]; l = np.maximum(np.linalg.norm(e1, axis=1), 1e-9); x = e1/l[:, None]; a = (e2*x).sum(1); h = np.maximum(np.linalg.norm(e2-a[:, None]*x, axis=1), 1e-9); J = np.stack([d1/l[:, None], (d2-d1*(a/l)[:, None])/h[:, None]], -1); s = np.linalg.svd(J, compute_uv=False); auv = d1[:, 0]*d2[:, 1]-d1[:, 1]*d2[:, 0]
+        k = np.sqrt(np.bincount(ci, np.abs(auv), len(u))/np.maximum(np.bincount(ci, ar3, len(u)), 1e-12)); q = np.minimum(s[:, 1]/np.maximum(k[ci], 1e-12), np.maximum(k[ci], 1e-12)/np.maximum(s[:, 0], 1e-12)); flip = np.abs(np.bincount(ci, np.sign(auv)*ar3, len(u)))/np.maximum(np.bincount(ci, ar3, len(u)), 1e-12); return k, np.bincount(ci, ar3*np.clip(q, 0, 1), len(u))/np.maximum(np.bincount(ci, ar3, len(u)), 1e-12)*(flip > .98)
+    kw, qw = quality(W); kp, qp = quality(U); kp = np.maximum(kp, .3/(g*span)); qw = np.where(kw > 1e-9, qw, 0); use_w = qw > qp; cen = lambda U: np.stack([np.bincount(ci, U[..., i].mean(1), len(u))/np.bincount(ci, minlength=len(u)) for i in range(2)], 1); out = np.where(use_w[ci][:, None, None], (W-cen(W)[ci][:, None])/np.maximum(kw, 1e-12)[ci][:, None, None], (U-cen(U)[ci][:, None])/np.maximum(kp, 1e-12)[ci][:, None, None])
+    ext = np.zeros(len(u)); np.maximum.at(ext, ci, np.abs(out).max((1, 2))); c3 = np.stack([np.bincount(ci, T[..., i].mean(1), len(u))/np.bincount(ci, minlength=len(u)) for i in range(3)], 1); dia = np.zeros(len(u)); np.maximum.at(dia, ci, np.linalg.norm(T-c3[ci][:, None], axis=2).max(1)); lim = np.minimum(1, 1.5*dia/np.maximum(ext, 1e-9)); out *= lim[ci][:, None, None]   # no chart may be larger than the rock it covers
+    fv = vis[F].mean(1); dens = np.sqrt(np.bincount(ci, fv*ar3, len(u))/np.maximum(np.bincount(ci, ar3, len(u)), 1e-12)); out *= (.68+.42*dens)[ci][:, None, None]   # front and top get about twice the texels of the underside
+    out += np.stack([ci % g, ci//g], 1)[:, None]*span; out /= g*span; me.uv_layers[0].data.foreach_set('uv', out.astype(np.float32).ravel()); me.update(); log('projection kept for', int((~use_w).sum()), 'charts, mean quality', round(float(np.maximum(qw, qp)[ci].mean()), 3))
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(margin=2.2/res, margin_method='FRACTION', shape_method='CONCAVE', rotate=True, rotate_method='ANY'); bpy.ops.object.mode_set(mode='OBJECT'); log('charts', len(u))
 def make(tag, lP, lF, res, path):
+    lP, lF = tidy(lP, lF)
     o = to_mesh(tag, fin(lP), lF); bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
-    charts(o, res)
+    charts(o, res, visible(lP, lF, (.5-occ)*6*H/2, Z['occ_lo'], H, scale))
     me = o.data; uv = np.empty(len(me.loops)*2, np.float32); me.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2); U = uv.reshape(-1, 3, 2); d1 = U[:, 1]-U[:, 0]; d2 = U[:, 2]-U[:, 0]; use = np.abs(d1[:, 0]*d2[:, 1]-d1[:, 1]*d2[:, 0]).sum()/2; T3 = fin(lP)[lF]; e1_, e2_ = T3[:, 1]-T3[:, 0], T3[:, 2]-T3[:, 0]; l1 = np.linalg.norm(e1_, axis=1); xx = e1_/np.maximum(l1, 1e-6)[:, None]; e2x = (e2_*xx).sum(1); e2y = np.linalg.norm(e2_-e2x[:, None]*xx, axis=1); J = np.stack([d1/np.maximum(l1, 1e-6)[:, None], (d2-d1*(e2x/np.maximum(l1, 1e-6))[:, None])/np.maximum(e2y, 1e-6)[:, None]], -1); sv = np.linalg.svd(J, compute_uv=False); med = np.median(sv[:, 0]); log(tag, 'uv use', round(float(use), 3), 'texel mm', round(1/med/res, 3), 'smallest-axis scale p1/p5/p50', (np.percentile(sv[:, 1], [1, 5, 50])/med).round(2))
     m2, n2t = material(f'rock-{ID}'); me.materials.append(m2); tn = n2t.nodes.new('ShaderNodeTexImage'); n2t.nodes.active = tn; b = sc.render.bake; b.use_selected_to_active = True; b.cage_extrusion = 2.6*(1 if tag == 'close' else 2)*scale**.5; b.max_ray_distance = 0; b.margin = 10; b.margin_type = 'EXTEND'; hi.select_set(True); im = {}
-    for k, typ, spp, cs in (('col', 'EMIT', 4, 'sRGB'), ('mask', 'EMIT', 1, 'Non-Color'), ('rough', 'EMIT', 1, 'Non-Color'), ('nor', 'NORMAL', 4, 'Non-Color'), ('ao', 'AO', 48, 'Non-Color')):
+    for k, typ, spp, cs in (('col', 'EMIT', 8, 'sRGB'), ('mask', 'EMIT', 1, 'Non-Color'), ('rough', 'EMIT', 4, 'Non-Color'), ('nor', 'NORMAL', 8, 'Non-Color'), ('ao', 'AO', 36, 'Non-Color')):
         r = min(1024, res) if k == 'mask' else res; i = bpy.data.images.new(f'{tag}_{k}', r, r); i.colorspace_settings.name = cs; tn.image = i; src(k); sc.cycles.samples = spp; bpy.ops.object.bake(type=typ, normal_space='TANGENT'); im[k] = i; log('  baked', k)
-    ao = img_np(im['ao'])[..., 0]; ao = blur(ao[None], 1, 1)[0]; ro = img_np(im['rough'])[..., 0]; orm = np_img(f'{tag}_orm', np.stack([ao, ro, np.zeros_like(ao)], -1), 'Non-Color'); ms = img_np(im['mask'])
-    vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi); L = np.c_[sample_uv(ms, uv)[:, :3], sample_uv(blur(ao[None], 3, 1)[0], uv)]; cnt = np.bincount(vi, minlength=len(lP)); V = np.stack([np.bincount(vi, L[:, k], len(lP))/np.maximum(cnt, 1) for k in range(4)], 1)
+    ao = img_np(im['ao'])[..., 0]; rg = img_np(im['rough']); ao0 = blur2(ao, 3, 1); ao = blur2(ao, 1, 1)*rg[..., 0]; ro = rg[..., 1]; orm = np_img(f'{tag}_orm', np.stack([ao, ro, np.zeros_like(ao)], -1), 'Non-Color'); ms = img_np(im['mask']).copy(); k_ = rg.shape[0]//ms.shape[0]; ms[..., 0] = rg[..., 2].reshape(ms.shape[0], k_, ms.shape[1], k_).mean((1, 3))
+    vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi); L = np.c_[sample_uv(ms, uv)[:, :3], sample_uv(ao0, uv)]; cnt = np.bincount(vi, minlength=len(lP)); V = np.stack([np.bincount(vi, L[:, k], len(lP))/np.maximum(cnt, 1) for k in range(4)], 1)
     ca = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT'); ca.data.foreach_set('color', V.astype(np.float32).ravel()); me.color_attributes.active_color = ca; me.color_attributes.render_color_index = 0
     # export material
     p = n2t.nodes.new('ShaderNodeBsdfPrincipled'); ou = n2t.nodes.new('ShaderNodeOutputMaterial'); n2t.links.new(p.outputs[0], ou.inputs[0]); tn.image = im['col']; n2t.links.new(tn.outputs[0], p.inputs['Base Color']); p.inputs['Metallic'].default_value = 0
@@ -123,22 +189,9 @@ def make(tag, lP, lF, res, path):
     for i in (im['col'], im['nor'], orm): i.pack()
     me.transform(mathutils.Matrix.Scale(.001, 4)); hi.select_set(False); o.select_set(True); bpy.context.view_layer.objects.active = o; o.name = me.name = path.stem
     bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True, export_tangents=True, export_normals=True, export_texcoords=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_image_format='JPEG', export_jpeg_quality=88, export_yup=True, export_animations=False, export_apply=False)
-    stats[tag] = len(lF); log('wrote', path.name, round(path.stat().st_size/1e6, 1), 'MB'); return o
-cP, cF = Z['cP'], Z['cF']; a = make('close', cP, cF, RES, PUB/f'rock-{ID}.glb'); make('mid', Z['mP'], Z['mF'], 1024, PUB/f'rock-{ID}-mid.glb')
-# --- collision spheres and attachment points
-Q = fin(cP); QN = normals(Q, cF); stepg = max(4., 7*scale); G = np.stack(np.meshgrid(*[np.arange(l, u, stepg) for l, u in zip(Q.min(0), Q.max(0))], indexing='ij'), -1).reshape(-1, 3).astype(np.float32); ins = Vol(O2, Z['occ_lo']/2, 2*H).sample((G/fit-off).astype(np.float32)) > .5; G = G[ins]; sub = Q[rng.choice(len(Q), min(9000, len(Q)), replace=False)]
-dd = np.concatenate([np.sqrt(((g[:, None]-sub[None])**2).sum(-1)).min(1) for g in np.array_split(G, max(1, len(G)//400))]); left = np.ones(len(G), bool); sph = []
-while left.mean() > .04 and len(sph) < 60:
-    cand = rng.choice(len(G), min(1500, len(G)), replace=False, p=(dd+.1)/(dd+.1).sum()); gain = [(left & (((G-G[j])**2).sum(1) < (dd[j]+stepg*.5)**2)).sum() for j in cand]; j = cand[int(np.argmax(gain))]
-    if max(gain) == 0: break
-    left &= ((G-G[j])**2).sum(1) >= (dd[j]+stepg*.5)**2; sph.append([*G[j], float(dd[j]+stepg*.35)])
-rad = 9*scale**.5; A = np.linalg.norm(np.cross(Q[cF[:, 1]]-Q[cF[:, 0]], Q[cF[:, 2]]-Q[cF[:, 0]]), axis=1); vA = sum(np.bincount(cF[:, k], A, len(Q)) for k in range(3)); cand = np.flatnonzero(QN[:, 2] > .55); cand = rng.choice(cand, min(2500, len(cand)), replace=False); S = []
-for j in cand:
-    d = Q-Q[j]; r2 = (d**2).sum(1); s = r2 < rad**2; nn = (QN[s]*vA[s, None]).sum(0); nn /= np.linalg.norm(nn); flat = np.abs(d[s]@nn).mean()/rad; hd = d@nn; lat = np.sqrt(np.maximum(r2-hd**2, 0)); block = ((hd > 6*scale**.5) & (lat < (14+hd*.7)*scale**.5) & (hd < 80)).sum(); S.append((nn[2]*1.2-flat*3-min(block, 60)/15-(QN[s]@nn < .1).mean()+.25*Q[j, 2]/Q[:, 2].max(), nn))
-sco = np.array([x[0] for x in S]); led = []; gap = 26*scale; want = {1: 12, 2: 11, 3: 10, 4: 8, 5: 6}[ID]
-while len(led) < want:
-    ok = np.array([all(np.linalg.norm(Q[j]-Q[l[0]]) > gap*1.6 for l in led) for j in cand]) & (sco > -9)
-    if not ok.any(): gap *= .8; continue
-    k = int(np.argmax(np.where(ok, sco, -99))); led.append((cand[k], S[k][1], sco[k]))
-yup = lambda v: [round(float(v[0]), 4), round(float(v[2]), 4), round(float(-v[1]), 4)]
-json.dump(dict(id=f'rock-{ID}', size=yup((Q.max(0)-Q.min(0))/1000*np.array([1, -1, 1])), triangles=stats['close'], trianglesMid=stats['mid'], spheres=[[*yup(np.array(s[:3])/1000), round(s[3]/1000, 4)] for s in sph], ledges=[[*yup(Q[j]/1000), *yup(nn)] for j, nn, _ in led]), open(CACHE/f'rock-{ID}.json', 'w')); log('spheres', len(sph), 'ledges', len(led), 'scores', [round(float(l[2]), 2) for l in led])
+    fix_glb(path); stats[tag] = len(lF); log('wrote', path.name, round(path.stat().st_size/1e6, 1), 'MB'); return o
+cP, cF = Z['cP'], Z['cF']
+if 'mid' not in sys.argv: make('close', cP, cF, RES, PUB/f'rock-{ID}.glb')
+if 'close' in sys.argv: log('done'); sys.exit(0)
+# mid level: small pores closed in the volume first, so the few triangles go to the form and the maps carry the pits
+b = blur(occ, max(1, round(1.7*scale**.5/H)), 2); mP, mF = largest(*polys(Vol((.40-b).astype(np.float32), Z['occ_lo'].astype(int), H), .40)); mP = mP+h*.5; t = to_mesh('t', mP, mF); d = t.modifiers.new('d', 'DECIMATE'); d.ratio = 14500/len(mF); x = bpy.data.objects.new('x', bpy.data.meshes.new_from_object(t.evaluated_get(bpy.context.evaluated_depsgraph_get()))); mP, mF = from_mesh(x); bpy.data.objects.remove(t); bpy.data.objects.remove(x); make('mid', mP, mF, 1024, PUB/f'rock-{ID}-mid.glb')

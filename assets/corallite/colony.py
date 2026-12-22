@@ -18,10 +18,14 @@ src = src.replace("__file__", repr(str(H/'branch.py'))); sys.argv = sys.argv[:sy
 g = dict(__name__='branch', DENS=1.6); t0 = time.time(); exec(compile(src, 'branch.py', 'exec'), g)
 np, RULE, ROOT, SK, names, rg = (g[k] for k in ('np', 'RULE', 'ROOT', 'SK', 'names', 'rg')); kinds = names+['axial-a', 'axial-b']; share = sum(RULE['placement']['polypShare'])
 toG = lambda v: np.array([v[0], v[2], -v[1]]); rows, pol = [], []
+# No cups on dead rock (COLOR_0.r = 0), and half of them along its feathered edge.
+gp, _, _, gc, _ = g['piece'](ROOT/f'public/assets/{name}/{name}.glb'); gk = g['kdtree'].KDTree(len(gp)); [gk.insert(q, i) for i, q in enumerate(gp)]; gk.balance()
+flesh = lambda p: np.mean([gc[i, 0] for _, i, _ in gk.find_n(toG(p), 4)]); dead = 0
 for nm, p, X, y, Z, s, t, c, sd in g['inst']:
+    if flesh(p) < .015+.03*sd: dead += 1; continue
     y = y/np.linalg.norm(y); sq = np.linalg.norm(X); rows.append([*toG(p)*1e-3, s, *toG(y), kinds.index(nm), *toG(Z), t, *c, sd, sq])
     if rg.random() < share or nm[0] == 'a':
         cal = RULE['pieces'][nm]['calice']; ya = np.array(cal['axis']); fl = np.array(cal['floor'])+ya*.03; w = 1-g['smoothstep'](0, .5, fl[1]-SK); M = np.stack([X, y, Z], 1); q = p+M@((fl+[0, w*c[5]-SK, 0])*s); n = M@ya; pol.append([*toG(q)*1e-3, cal['radius']*s*1e-3, *toG(n/np.linalg.norm(n)), rg.random()])
 R, P = np.array(rows, '<f4'), np.array(pol, '<f4'); assert np.isfinite(R).all() and np.isfinite(P).all()
 out = ROOT/f'public/assets/{name}'; (out/'cups.bin').write_bytes(R.tobytes()+P.tobytes()); (out/'cups.json').write_text(json.dumps(dict(layout=dict(cups=dict(offset=0, shape=list(R.shape)), polyps=dict(offset=R.nbytes, shape=list(P.shape))), skinY=RULE['skinY'], conform={k: RULE['conform'][k] for k in ('radialRadius', 'axialRadius')})))
-print('CUPS', len(R), 'axial', int((R[:, 7] > 3.5).sum()), 'polyps', len(P), 'size', np.percentile(R[:, 3], [5, 50, 95]).round(2), 'seconds', round(time.time()-t0))
+print('CUPS', len(R), 'left off dead rock', dead, 'axial', int((R[:, 7] > 3.5).sum()), 'polyps', len(P), 'size', np.percentile(R[:, 3], [5, 50, 95]).round(2), 'seconds', round(time.time()-t0))

@@ -1,5 +1,5 @@
-"""Stage 2. Builds one rock as a signed distance volume out of scan bricks, then its close, mid and bake-source meshes (cache/rock-N.npz).
-  Blender -b --factory-startup --python-exit-code 1 -P assets/rock/shape.py -- <1..5> [preview.png]"""
+"""Stage 2. Builds one rock as a signed distance volume out of scan bricks, carved (cache/raw-N.npz).
+  Blender -b --factory-startup --python-exit-code 1 -P assets/rock/shape.py -- <1..5>"""
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from lib import *
 CACHE = pathlib.Path(__file__).parent/'cache'; ID = int(sys.argv[sys.argv.index('--')+1]); rng = np.random.default_rng(100+ID)
@@ -73,14 +73,14 @@ def tube(pts, rad, warp_a=.35, seed=0, k=1.5, carve=True, idx=250):
     else: own[s] = np.where(d < e, idx, own[s]); D[s] = smin(e, d, k)
 def curve(p, r, n=8):
     p = np.array(p, float); t = np.linspace(0, len(p)-1, n); i = np.arange(len(p)); a = np.stack([np.interp(t, i, p[:, k]) for k in range(3)], 1); return a, np.interp(t, i, r)
-for q, (p, r) in enumerate(R['holes']): tube(*curve(p, r), warp_a=.55, seed=700+q, k=4)
+for q, (p, r) in enumerate(R['holes']): tube(*curve(p, r), warp_a=.55, seed=700+q, k=7)
 def surface(step=3):
     v = Vol(down(np.clip(D, -4, 4), step), lo/step, h*step); v = Vol(v.a, np.round(lo/step), h*step); P, F = polys(v, 4); return P, normals(P, F)
 SP, SN = surface(); area = len(SP)*(3*h)**2; log('area m2', round(area/1e6, 3))
 def burrow(j, r, L):
     p = SP[j]+SN[j]*r; d = -SN[j]+rng.normal(0, .35, 3); pts = [p]; rs = [r*1.25]
     for q in range(4): d = d/np.linalg.norm(d)+rng.normal(0, .3, 3); pts.append(pts[-1]+d*L/4); rs.append(r*rng.uniform(.75, 1.15))
-    tube(pts, rs, .35, int(rng.integers(1e6)), k=min(1.6, r*.5))
+    tube(pts, rs, .35, int(rng.integers(1e6)), k=float(np.clip(r*.6, .5, 4)))
 for _ in range(int(area/2600)): r = rng.uniform(3.2, 9)*scale; burrow(int(rng.integers(len(SP))), r, r*rng.uniform(2.5, 6))      # caves and burrows
 for _ in range(int(area/6500)):                                                                                            # clusters of bored holes
     j = int(rng.integers(len(SP))); near = np.flatnonzero(np.linalg.norm(SP-SP[j], axis=1) < 17*scale**.5)
@@ -93,34 +93,4 @@ g = np.maximum(g, -9); w = np.minimum(1, np.minimum(np.arange(n), np.arange(n)[:
 zone = blur((own == 0).astype(np.float32)+(own >= 250), 3, 1); sel = np.flatnonzero((np.abs(D) < 7).ravel() & (zone.ravel() > .02)); I = np.stack(np.unravel_index(sel, shp), 1); X = ((I+lo)*h).astype(np.float32)
 sm = Vol(blur(down(np.clip(D, -6, 6), 2), 4, 2), np.round(lo/2), h*2); eps = 2*h; N = np.stack([sm.sample(X+np.eye(3, dtype=np.float32)[i]*eps)-sm.sample(X-np.eye(3, dtype=np.float32)[i]*eps) for i in range(3)], 1); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6); w = np.abs(N)**4; w /= w.sum(1, keepdims=True)
 rel = sum(w[:, i]*sample_uv(T, X[:, [(i+1) % 3, (i+2) % 3]]/(ext*1.25)+.31*i) for i in range(3)); D.ravel()[sel] -= rel*.95*zone.ravel()[sel]*scale**.5; log('relief on', len(sel))
-sel = np.flatnonzero((np.abs(D) < 2.4).ravel()); I = np.stack(np.unravel_index(sel, shp), 1); X = ((I+lo)*h).astype(np.float32)   # the same relief again, small, everywhere: old reef is porous at every scale
-N = np.stack([sm.sample(X+np.eye(3, dtype=np.float32)[i]*eps)-sm.sample(X-np.eye(3, dtype=np.float32)[i]*eps) for i in range(3)], 1); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6); w = np.abs(N)**4; w /= w.sum(1, keepdims=True); amt = .35+.9*sstep(.35, .65, fbm(X, 22*scale, 2, 77))
-rel = sum(w[:, i]*sample_uv(T, X[:, [(i+1) % 3, (i+2) % 3]]/(ext*.36)+.17*i) for i in range(3)); D.ravel()[sel] -= np.clip(rel, -3.5, 2)*.24*amt; log('fine relief on', len(sel))
-# --- snap off paper-thin fins and spikes: anything mostly surrounded by water within ~2.4 mm goes
-occ = blur(np.clip(.5-D/(2*h), 0, 1), max(2, round(2.4*scale**.5/h)), 2); D = np.maximum(D, np.clip((.30-occ)*9, -4, 1.5)); del occ; log('fins removed')
-# --- worm tubes: calcareous tubes that crawl over the surface and lift at the mouth
-SP, SN = surface(); fine = Vol(D, lo, h)
-def grad(p, e=1.2): q = np.repeat(p[None], 6, 0); q[[0, 1, 2], [0, 1, 2]] += e; q[[3, 4, 5], [0, 1, 2]] -= e; v = fine.sample(q.astype(np.float32)); g = v[:3]-v[3:]; return g/max(np.linalg.norm(g), 1e-6)
-for _ in range(int(area/7000)):
-    j = int(rng.integers(len(SP))); r = rng.uniform(.8, 1.7)*max(scale, .6); p = SP[j].astype(float); n = SN[j]; d = np.cross(n, rng.normal(0, 1, 3)); turn = rng.normal(0, .12); pts = []
-    for q in range(int(rng.integers(14, 42))):
-        g = grad(p); v = float(fine.sample(p[None].astype(np.float32))[0]); p = p-g*np.clip(v-r*.35, -1.5, 1.5); turn = .85*turn+rng.normal(0, .12); d = d-g*(d@g); d /= max(np.linalg.norm(d), 1e-6); d = d*math.cos(turn)+np.cross(g, d)*math.sin(turn); pts.append(p.copy()); p = p+d*1.3
-    for q in range(4): p = p+(d+g*.5*q)*.9; pts.append(p.copy())
-    pts = np.array(pts); rs = r*np.linspace(.6, 1, len(pts))*(1+.08*np.sin(np.arange(len(pts))*2.1)); tube(pts, rs, 0, k=.7, carve=False, idx=251); tube(pts[-4:]+(pts[-1]-pts[-2])*.6, np.full(4, r*.62), 0, k=.2, idx=252)
-log('worm tubes')
-# --- meshes
-D = np.clip(D, -3*h, 3*h); D[[0, -1]] = 3*h; D[:, [0, -1]] = 3*h; D[..., [0, -1]] = 3*h; D = blur(D, 1, 1)*.2+D*.8
-P, F = largest(*polys(Vol(D, lo, h), 3*h)); P0, P1 = P.min(0), P.max(0); log('bake source tris', len(F), 'size', (P1-P0).round(1))
-fit = dim/(P1-P0); fit = np.clip(fit, .7, 1.3); off = np.array([-(P0[0]+P1[0])/2, -(P0[1]+P1[1])/2, -P0[2]]); log('fit', fit.round(3))
-step = 2; q = polys(Vol(down(D, step), np.round(lo/step), h*step), 3*h); CP, CF = largest(*q); CP = CP+(np.mod(lo, step) == 1)*0+h*.5*(step-1); log('coarse tris', len(CF))
-wipe(); o = to_mesh('low', CP, CF); target = {1: 70000, 2: 70000, 3: 70000, 4: 68000, 5: 60000}[ID]; res = {}
-for tag, t in (('close', target), ('mid', 13500)):
-    o.modifiers.clear(); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = t/(len(CF)); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); me = bpy.data.meshes.new_from_object(e); x = bpy.data.objects.new(tag, me); res[tag] = from_mesh(x); log(tag, len(res[tag][1]))
-nr = len(inst); np.savez(CACHE/f'rock-{ID}.npz', P=P, F=F.astype(np.int32), own=own.ravel()[np.ravel_multi_index(np.clip(np.round(P/h).astype(int)-lo, 0, shp-1).T, shp)], cP=res['close'][0], cF=res['close'][1], mP=res['mid'][0], mF=res['mid'][1], occ=(np.clip(.5-down(D, 2)/(6*h), 0, 1)*255).astype(np.uint8), occ_lo=np.round(lo/2), h=h, fit=fit, off=off,
-    names=np.array([i[0] for i in inst]), M=np.array([i[1] for i in inst]), t=np.array([i[2] for i in inst]), scale=scale); log('saved')
-if len(sys.argv) > sys.argv.index('--')+2:
-    out = sys.argv[-1]; wipe(); cycles(32, 700); world(.3); tmp = []; c = mat_clay(); r = float(np.linalg.norm(dim))/2
-    a = to_mesh('hi', (P+off)*fit, F); a.data.materials.append(c); b = to_mesh('lo', (res['close'][0]+off)*fit, res['close'][1]); b.data.materials.append(c); b.hide_render = True
-    for q, (d, z, ob) in enumerate([((.25, -1, .3), 3.9, a), ((-1, -.5, .35), 3.9, a), ((.4, 1, .4), 3.9, a), ((.1, -.5, 1), 3.9, a), ((.35, -1, .4), 1.5, a), ((.25, -1, .3), 3.9, b)]):
-        a.hide_render = ob is not a; b.hide_render = ob is not b; t = str(CACHE/f'prev_{ID}_{q}.png'); shot(t, (0, 0, dim[2]/2), d, r*z); tmp.append(t)
-    montage(tmp, 3, out); log('done')
+np.savez(CACHE/f'raw-{ID}.npz', D=np.clip(D, -20, 20).astype(np.float16), own=own, lo=lo, h=h, dim=dim, scale=scale, area=area, names=np.array([i[0] for i in inst]), M=np.array([i[1] for i in inst]), t=np.array([i[2] for i in inst])); log('raw saved')

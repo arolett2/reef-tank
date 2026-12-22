@@ -53,6 +53,11 @@ def vertex_normals(V, F):
     p = V[F]; fn = unit(face_normals(V, F)); out = np.zeros_like(V)
     for k in range(3):
         a = unit(p[:, (k+1) % 3]-p[:, k]); b = unit(p[:, (k+2) % 3]-p[:, k]); w = np.arccos(np.clip((a*b).sum(1), -1, 1)); out += scatter(len(V), F[:, k], fn*w[:, None])
+    bad = np.linalg.norm(out, axis=1) < 1e-6        # folded slivers cancel out: borrow the largest face's direction
+    if bad.any():
+        A = np.linalg.norm(face_normals(V, F), axis=1); o = np.argsort(A)
+        for k in range(3): m = bad[F[o, k]]; out[F[o[m], k]] = fn[o[m]]
+        out[np.linalg.norm(out, axis=1) < 1e-6] = (0, 1, 0)
     return unit(out)
 class Lap:
     """Repeated umbrella smoothing of any per-vertex signal, edge weights 1/length."""
