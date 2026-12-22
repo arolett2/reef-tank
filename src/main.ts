@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { LeanIn } from './controls';
 import { night } from './coral/polyps';
+import { loadSoft } from './coral/soft';
 import { loadStony } from './coral/stony';
 import { loadTorch } from './coral/torch';
 import { flow } from './life-flow';
@@ -41,7 +42,8 @@ async function start() {
 
   const torch = await loadTorch(lights, clay); torch.mesh.position.set(0.06, 0.105, -0.22); scene.add(torch.mesh);
 const hero = await loadStony('hyacinthus', lights), colony = await hero.place(new THREE.Vector3(-0.13, 0.19, -0.30), new THREE.Euler(0.1, 0.4, 0)); scene.add(colony.object);
-  const corals = [colony];
+  const zoa = (await loadSoft('zoanthid', lights)).place(new THREE.Vector3(0.36, 0.215, -0.26), new THREE.Euler(0.35, 0, 0)); scene.add(zoa.object);
+  const corals: { update(c: THREE.Camera): void }[] = [colony, zoa];
 
   const hardware = await buildHardware(scene);
   const timer = new THREE.Timer(), fixed = params.has('t') ? Number(params.get('t')) : null;

@@ -1,0 +1,54 @@
+import * as THREE from 'three/webgpu';
+import { Fn as FnT, attribute, float, mix, modelWorldMatrix, normalMap, positionGeometry, positionPrevious, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { flow, waterVelocity } from '../life-flow';
+import { living, pigment } from '../render/living-material';
+import type { ReefLights } from '../render/water';
+import { loadBlob } from '../util/blob';
+import { loadPieces } from '../util/glb';
+import { night } from './polyps';
+const Fn = FnT as any;
+
+export type SoftKind = 'zoanthid' | 'mushroom';
+/** Fleshy corals with no skeleton. color_1: r = per-polyp random, g = centre 0 to rim and lashes 1, b = how freely it moves, a = 1 on the side facing the light (disc and lashes), 0 on columns. */
+export async function loadSoft(name: SoftKind, lights: ReefLights) {
+  const base = `/assets/${name}/${name}`, [[close], [mid], blob] = await Promise.all([loadPieces(`${base}.glb`), loadPieces(`${base}-mid.glb`), loadBlob<any>(base)]);
+  const tPrev = uniform(0);
+  const make = (p: typeof close) => {
+    const mask = varying(attribute('mask', 'vec4')) as any, own = varying(attribute('color_1', 'vec4')) as any, mm = mask.r.mul(10), who = own.r, r = own.g, d = p.map ? (texture(p.map).r as any).sub(0.5) : float(0);
+    let color: any, glow: any, tissue: any;
+    if (name === 'zoanthid') {
+      const lash = smoothstep(0.70, 0.78, r), ring = smoothstep(0.52, 0.60, r).mul(lash.oneMinus()), mouth = smoothstep(0.16, 0.08, r), stalk = smoothstep(0.65, 0.35, own.a);
+      const disc = mix(vec3(0.62, 0.13, 0.05), vec3(0.58, 0.10, 0.15), smoothstep(0.3, 0.8, who)), skirt = mix(vec3(0.05, 0.34, 0.07), vec3(0.09, 0.30, 0.10), who);
+      color = mix(mix(mix(disc, vec3(0.035, 0.012, 0.030), ring), skirt, lash), vec3(0.42, 0.40, 0.10), mouth); color = mix(color, vec3(0.13, 0.10, 0.09), stalk);
+      glow = pigment(lights, 'green').mul(lash.mul(1.1).add(mouth.mul(0.6))).add(pigment(lights, 'orange').mul(lash.oneMinus().mul(ring.oneMinus()).mul(0.9))).mul(stalk.oneMinus()); tissue = color.mul(1.6).min(0.9);
+    } else {
+      const vein = mask.b, rim = smoothstep(0.78, 1, r);
+      color = mix(mix(vec3(0.03, 0.12, 0.15), vec3(0.05, 0.10, 0.24), who), vec3(0.16, 0.32, 0.30), vein.mul(0.7)); color = mix(color, vec3(0.16, 0.10, 0.30), rim.mul(0.5));
+      glow = pigment(lights, 'cyan').mul(vein.mul(0.5).add(0.16)).add(pigment(lights, 'green').mul(rim.mul(0.3))); tissue = color.mul(1.8);
+    }
+    const blotch = d.mul(0.9).add(1), m: any = living({ color: color.mul(blotch), glow: glow.mul(blotch), tissue, thicknessMM: mm.mul(0.6).add(0.3), ao: mask.a, scatter: float(0.24).mul(mask.a), seep: vec3(0.16, 0.12, 0.09), roughness: float(0.36), wrap: 0.5, normal: p.normalMap ? normalMap(texture(p.normalMap), vec2(1, 1)) : undefined });
+    // Slow, heavy flesh: rims lift and settle, lashes tremble. At night discs draw in.
+    m.positionNode = Fn(() => {
+      const soft = attribute('color_1', 'vec4') as any, w = soft.b.pow(1.6), P = (modelWorldMatrix as any).mul(vec4(positionGeometry, 1)).xyz;
+      const at = (t: any) => {
+        const v = (waterVelocity as any)(P, t.sub(soft.r.mul(0.7))), breathe = sin(t.mul(0.35).add(soft.r.mul(40))).mul(0.0004), tremble = sin(t.mul(7).add(P.x.mul(900)).add(P.z.mul(700))).mul(0.00012);
+        return positionGeometry.add(vec3(v.x, v.x.abs().mul(-0.3).add(v.y), v.z).mul(w).mul(name === 'zoanthid' ? 0.022 : 0.045)).add(vec3(tremble, breathe, tremble.negate()).mul(w)).sub(vec3(0, 0.0012, 0).mul(w).mul(night));
+      };
+      positionPrevious.assign(at(tPrev)); return at(flow.time);
+    })();
+    return m;
+  };
+  const mats = [make(close), make(mid)];
+  let time = 0; const tick = () => { if (flow.time.value !== time) { tPrev.value = time; time = flow.time.value; } };
+  const place = (at: THREE.Vector3, turn = new THREE.Euler(), scale = 1) => {
+    const o = new THREE.Group(); o.position.copy(at); o.rotation.copy(turn); o.scale.setScalar(scale);
+    const near = new THREE.Mesh(close.geometry, mats[0]), far = new THREE.Mesh(mid.geometry, mats[1]);
+    for (const m of [near, far]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; o.add(m); } near.layers.set(1); o.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(far), c = box.getCenter(new THREE.Vector3()), R = box.getSize(new THREE.Vector3()).length() / 2;
+    return {
+      object: o, centre: c, radius: R, solids: ((blob.meta as any).spheres as number[][]).map(([x, y, z, r]) => { const v = o.localToWorld(new THREE.Vector3(x, y, z)); return [v.x, v.y, v.z, r * scale] as [number, number, number, number]; }),
+      update: (cam: THREE.Camera) => { tick(); const near_ = cam.position.distanceTo(c) < R + 0.75; near.visible = near_; far.layers.set(near_ ? 2 : 0); },
+    };
+  };
+  return { place };
+}
