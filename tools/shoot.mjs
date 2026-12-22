@@ -25,11 +25,11 @@ try {
       // Chromium measures its frame hand-off (~96 ms at 1440p for a 0.4 ms scene), not the rendering.
       const r = await page.evaluate(async (s) => {
         const { THREE, renderer, renderFrame, pause } = window.__reef, q = renderer.backend.device.queue, dt = [];
-        const rt = new THREE.RenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
+        const rt = new THREE.RenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType });
         pause(true); renderer.setRenderTarget(rt);
-        const warm = performance.now() + 1000; while (performance.now() < warm) { renderFrame(); await q.onSubmittedWorkDone(); }
+        const warm = performance.now() + 1000; while (performance.now() < warm) { renderFrame(true); await q.onSubmittedWorkDone(); }
         const end = performance.now() + s * 1000; let last = performance.now();
-        while (performance.now() < end) { renderFrame(); await q.onSubmittedWorkDone(); const n = performance.now(); dt.push(n - last); last = n; }
+        while (performance.now() < end) { renderFrame(true); await q.onSubmittedWorkDone(); const n = performance.now(); dt.push(n - last); last = n; }
         renderer.setRenderTarget(null); rt.dispose(); pause(false);
         dt.sort((a, b) => a - b); const at = (p) => +dt[Math.min(dt.length - 1, Math.ceil(p * dt.length) - 1)].toFixed(2);
         return { frames: dt.length, meanFps: +(1000 * dt.length / dt.reduce((a, b) => a + b, 0)).toFixed(1), p50: at(.5), p95: at(.95), max: at(1) };

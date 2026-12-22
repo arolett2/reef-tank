@@ -12,3 +12,4 @@ Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the ow
 | 6 | 12-21 | Lead | Torch tentacle tips barely wider than the shaft, against the 5-6 mm estimate in CORAL.md | Reference photos |
 | 7 | 12-21 | Lead | Tentacles move by a small GPU simulation, not a sine sway | Real lag, constant length, and fish can push them |
 | 8 | 12-21 | Lead | Limits while the owner is away: nothing published, pushed or bought, and no downloads beyond decision 2 | Not covered by "best decisions" |
+| 9 | 12-21 | Lead | Reference copies are crops of ordinary browser views, 700-840 px wide | Flickr refuses scripted downloads (403); not worked around |

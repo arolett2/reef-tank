@@ -1,14 +1,16 @@
 import * as THREE from 'three/webgpu';
-import { Fn as FnTyped, If, Loop as LoopTyped, attribute, attributeArray, clamp, cos, cross, float, instanceIndex, int, length as lengthOf, max, min, normalize, positionLocal, select, sin, storage, transformNormalToView, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
+import { Fn as FnTyped, If, Loop as LoopTyped, attribute, attributeArray, clamp, cos, cross, float, instanceIndex, int, length as lengthOf, max, min, mix, normalize, positionLocal, positionPrevious, select, smoothstep, sin, storage, transformNormalToView, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
 import { waterVelocity } from '../life-flow';
 import { loadBlob } from '../util/blob';
+import { living, pigment } from '../render/living-material';
+import type { ReefLights } from '../render/water';
 import { KNOB, tentacleGeometry } from './tentacle';
 
 // three's TSL types do not cover nested loops or typed Fn arguments; the shader compiler checks these instead.
 const Fn = FnTyped as any, Loop = LoopTyped as any;
 const STEP = 1 / 60;
 
-export async function loadTorch() {
+export async function loadTorch(lights: ReefLights, clay = false) {
   const { meta, array } = await loadBlob<{ tentacles: number; points: number; layout: any }>('/assets/torch/torch');
   const { tentacles: N, points: K } = meta;
   const g = tentacleGeometry();
@@ -19,7 +21,7 @@ export async function loadTorch() {
   const restData = array('chains');
   const rest = storage(new THREE.StorageBufferAttribute(restData, 4), 'vec4', N * K).toReadOnly();
   const now = attributeArray(new Float32Array(restData), 'vec4') as any, before = attributeArray(new Float32Array(restData), 'vec4') as any;
-  const stepTime = uniform(0), origin = uniform(new THREE.Vector3());
+  const stepTime = uniform(0), blend = uniform(1), frameSteps = uniform(0), origin = uniform(new THREE.Vector3());
   /** Spheres that push tentacles aside (fish). xyz in coral space, w radius; radius 0 is unused. */
   const bodies = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)), bodyNode = uniformArray(bodies, 'vec4') as any;
 
@@ -43,16 +45,26 @@ export async function loadTorch() {
     });
   })().compute(N);
 
-  const chain = storage(now.value, 'vec4', N * K).toReadOnly();
+  const chain = storage(now.value, 'vec4', N * K).toReadOnly(), older = storage(before.value, 'vec4', N * K).toReadOnly();
   const vAlong = varying(vec3(0), 'vAlong'), vNormal = varying(vec3(0, 1, 0), 'vTentacleNormal');
-  const m = new THREE.MeshPhysicalNodeMaterial({ color: 0xb9b4ad, roughness: 0.6 });
+  // Pale lavender-cream fingers with green tips (owner's pick, reference V1). Colour turns over about 3 mm, never at a line.
+  const along = vAlong.x, knob = vAlong.y, own = vAlong.z;
+  const tip = smoothstep(0.42, 0.86, knob), base = smoothstep(0.55, 0.0, along), vary = own.sub(0.5);
+  const skin = mix(vec3(0.44, 0.36, 0.33), vec3(0.27, 0.17, 0.10), base.mul(0.9)).mul(vary.mul(0.22).add(1)), tipSkin = vec3(0.16, 0.52, 0.30);
+  const mm = mix(float(3.0), float(3.6), tip);
+  const m: any = clay ? new THREE.MeshPhysicalNodeMaterial({ color: 0xb9b4ad, roughness: 0.6 }) : living({
+    color: mix(skin, tipSkin, tip), tissue: mix(mix(vec3(0.62, 0.48, 0.42), vec3(0.50, 0.30, 0.16), base), vec3(0.18, 0.70, 0.36), tip), scatter: mix(float(0.14), float(0.40), smoothstep(0.0, 0.7, along)), softShadowMM: float(9), wrap: 0.6, thicknessMM: mm, roughness: float(0.42),
+    glow: pigment(lights, 'green').mul(tip.mul(1.5).add(along.mul(0.05))).add(pigment(lights, 'cyan').mul(along.mul(0.10))),
+    ao: mix(float(0.35), float(1), smoothstep(0.0, 0.6, along)),
+  });
   m.positionNode = Fn(() => {
     const shape = attribute('shape', 'vec4') as any, plane = attribute('bendPlane', 'vec4') as any, prof = attribute('profile', 'vec4') as any;
-    const size = shape.x.div(KNOB.belly * 1e-3), len = plane.w, knob = size.mul(KNOB.length);
+    const size = shape.x.div(KNOB.belly * 1e-3).mul(1.22), len = plane.w, knob = size.mul(KNOB.length);
     const isKnob = prof.y.greaterThanEqual(0);
     const z = select(isKnob, len.sub(prof.y.mul(size)), prof.x.mul(len.sub(knob))), s = clamp(z.div(len), 0, 1).toVar();
     const f = s.mul(K - 1).toVar(), cell = min(f.floor(), K - 2).toVar(), t = f.sub(cell).toVar(), t2 = t.mul(t);
-    const at = (o: number): any => chain.element(int(instanceIndex).mul(K).add(int(clamp(cell.add(o), 0, K - 1)))).xyz;
+    const id = (o: number) => int(instanceIndex).mul(K).add(int(clamp(cell.add(o), 0, K - 1)));
+    const at = (o: number): any => mix(older.element(id(o)).xyz, chain.element(id(o)).xyz, blend);
     const a = at(-1).toVar(), b = at(0).toVar(), c = at(1).toVar(), d = at(2).toVar();
     const c1 = c.sub(a).mul(0.5), c2 = a.sub(b.mul(2.5)).add(c.mul(2)).sub(d.mul(0.5)), c3 = d.sub(a).mul(0.5).add(b.sub(c).mul(1.5));
     const centre = b.add(c1.mul(t)).add(c2.mul(t2)).add(c3.mul(t2).mul(t));
@@ -61,19 +73,23 @@ export async function loadTorch() {
     const radial = N1.mul(positionLocal.x).add(B.mul(positionLocal.y)).toVar();
     vNormal.assign(normalize(radial.mul(cos(prof.w)).add(T.mul(sin(prof.w)))));
     vAlong.assign(vec3(s, select(isKnob, prof.y.div(KNOB.length).oneMinus(), 0), shape.z));
-    return centre.add(radial.mul(prof.z.mul(size)));
+    const p = centre.add(radial.mul(prof.z.mul(size))).toVar(), move = (o: number): any => chain.element(id(o)).xyz.sub(older.element(id(o)).xyz);
+    positionPrevious.assign(p.sub(mix(move(0), move(1), t).mul(frameSteps)));
+    return p;
   })();
   m.normalNode = transformNormalToView(normalize(vNormal));
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
 
-  let clock = 0;
+  let clock = 0, last = 0;
   /** Advance to time t in fixed steps, so sway is the same at any frame rate. */
   const update = (renderer: THREE.WebGPURenderer, t: number) => {
     origin.value.copy(mesh.position);
     if (t - clock > 0.25) clock = t - 4 * STEP; // after a pause, do not replay the gap
+    frameSteps.value = Math.min(Math.max(t - last, 0) / STEP, 2); last = t;
     while (clock + STEP <= t) { clock += STEP; stepTime.value = clock; renderer.compute(step); }
+    blend.value = Math.min((t - clock) / STEP, 1); // draw between steps, so motion is smooth above 60 Hz
   };
-  const warm = (renderer: THREE.WebGPURenderer, t: number, steps = 240) => { origin.value.copy(mesh.position); for (let i = steps; i--; ) { stepTime.value = t - i * STEP; renderer.compute(step); } clock = t; };
+  const warm = (renderer: THREE.WebGPURenderer, t: number, steps = 240) => { origin.value.copy(mesh.position); for (let i = steps; i--; ) { stepTime.value = t - i * STEP; renderer.compute(step); } clock = last = t; };
   return { mesh, material: m, along: vAlong, bodies, update, warm, count: N, triangles: (N * g.index!.count) / 3 };
 }
