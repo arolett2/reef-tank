@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Fn as FnT, attribute, cameraPosition, cross, float, instancedBufferAttribute, int, mix, modelWorldMatrix, normalGeometry, normalLocal, normalMap, normalize, positionGeometry, positionPrevious, smoothstep, storage, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { VIEWER_ONLY } from '../scene/shell';
 import { loadBlob } from '../util/blob';
+import { density } from '../render/density';
 import { loadPieces } from '../util/glb';
 const Fn = FnT as any, ROW = 20;
 const KINDS = ['radial-a', 'radial-b', 'radial-c', 'radial-d', 'axial-a', 'axial-b'];
@@ -41,7 +42,7 @@ export function cupField(data: Cups, parent: THREE.Object3D, makeMaterial: (mask
     inv.copy(parent.matrixWorld).invert(); eye.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv); cam.getWorldDirection(dir).transformDirection(inv);
     key.set(eye.x + dir.x * 0.2, eye.y + dir.y * 0.2, eye.z + dir.z * 0.2, cam.fov * 0.002); if (diff.copy(last).sub(key).length() < 0.003) return; last.copy(key);
     const reach = o.near / sc.setFromMatrixScale(parent.matrixWorld).x, half = Math.cos(Math.min(Math.atan(Math.tan((cam.fov * Math.PI) / 360) * Math.hypot(1, cam.aspect)) + 0.06, 1.4)); for (const k of kinds) k.c = 0;
-    const big = (0.0014 * innerHeight * devicePixelRatio) / (2 * Math.tan((cam.fov * Math.PI) / 360) * 20); // full detail only where a cup is over 20 pixels
+    const big = (0.0014 * innerHeight * density()) / (2 * Math.tan((cam.fov * Math.PI) / 360) * 20); // full detail only where a cup is over 20 pixels
     for (let i = 0; i < n; i++) {
       const q = i * ROW, dx = eye.x - rows[q], dy = eye.y - rows[q + 1], dz = eye.z - rows[q + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (d > reach || dx * rows[q + 4] + dy * rows[q + 5] + dz * rows[q + 6] < -0.45 * d || -(dx * dir.x + dy * dir.y + dz * dir.z) < half * d - 0.004) continue;

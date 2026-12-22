@@ -37,7 +37,7 @@
 <li><strong>Copy the physics, then cheat where nobody can tell.</strong> Light really bends at the glass and really gathers under ripples. But a mirror is just a second picture of the tank pasted onto a flat sheet.</li>
 <li><strong>Spend effort only where someone is looking.</strong> A coral across the tank has 32,000 triangles. Lean in and it swaps to 150,000, plus thousands of cups and polyps.</li>
 </ul>
-<div class="note"><p><strong>Where it stands.</strong> Everything in the plan is built except sound, which was optional. Reviewers who had never seen the project compared it with real photographs three times. Each round looked better than the last, and each time they said it does not yet pass for a photo. Speed is not confirmed for the finished scene either. Both are covered honestly further down.</p></div>
+<div class="note"><p><strong>Where it stands.</strong> Everything in the plan is built except sound, which was optional. Reviewers who had never seen the project compared it with real photographs three times. Each round looked better than the last, and each time they said it does not yet pass for a photo. It does meet its speed target. The 20-minute endurance run is still to do. All of this is covered further down.</p></div>
 </div></div></section>
 
 <section id="basics"><div class="w">
@@ -126,7 +126,7 @@
 <section id="boot"><div class="w">
 <div class="h"><h2>From blank page to full tank</h2><p>What <code>start()</code> does before you see anything.</p></div>
 <div class="b">
-<figure class="code"><figcaption><b>Start-up, in the order it runs</b><span>src/main.ts, lines 24 to 60</span></figcaption><div><pre tabindex="0"><code><b>const</b> renderer = <b>new</b> THREE.WebGPURenderer({
+<figure class="code"><figcaption><b>Start-up, in the order it runs</b><span>src/main.ts, lines 25 to 61</span></figcaption><div><pre tabindex="0"><code><b>const</b> renderer = <b>new</b> THREE.WebGPURenderer({
   antialias: false, powerPreference: <q>'high-performance'</q> }); <s>1</s>
 <b>await</b> renderer.init();
 …
@@ -146,7 +146,7 @@ buildShell(scene, lights, { mirrors: !off.has(<q>'mirrors'</q>) }); <s>3</s>
 <div class="h"><h2>The life of one frame</h2><p>What happens between two pictures.</p></div>
 <div class="b">
 <p>Learn this order and the rest of the code has somewhere to hang. The processor (CPU) decides what has changed, then the GPU draws it.</p>
-<figure class="code"><figcaption><b>The heartbeat: renderFrame()</b><span>src/main.ts, lines 80 to 82</span></figcaption><div><pre tabindex="0"><code><b>if</b> (!held) { lean.update(Math.min(timer.getDelta(), <u>0.1</u>), t); focusLens(); } <s>1</s>
+<figure class="code"><figcaption><b>The heartbeat: renderFrame()</b><span>src/main.ts, lines 81 to 83</span></figcaption><div><pre tabindex="0"><code><b>if</b> (!held) { lean.update(Math.min(timer.getDelta(), <u>0.1</u>), t); focusLens(); } <s>1</s>
 …
 flow.time.value = t; <s>2</s>
 <b>if</b> (fish) {
@@ -254,7 +254,7 @@ red: { em: [<u>2.12</u>, <u>0.22</u>, <u>0.05</u>], ex: [<u>0.1</u>, <u>0.12</u>
 <figure class="win" id="d-cup"><h4>One cup, any branch</h4><canvas data-h="300" role="img" aria-label="Side view of a coral cup standing on a sloped skin"></canvas><div class="ctl"><label for="cu-a"><span>Slope <output id="cu-a-o" data-u="">0.45</output></span><input type="range" id="cu-a" min="-0.5" max="0.5" step="0.01" value="0.45"></label><label for="cu-c"><span>Curve <output id="cu-c-o" data-u="">-0.1</output></span><input type="range" id="cu-c" min="-0.6" max="0.3" step="0.01" value="-0.1"></label><label for="cu-s"><span>Size <output id="cu-s-o" data-u="">1</output></span><input type="range" id="cu-s" min="0.3" max="1.6" step="0.01" value="1"></label><label class="chk" for="cu-on"><input type="checkbox" id="cu-on" checked>Bend the foot to fit</label></div><figcaption>Same formula as <code>cups.ts</code>; the outline is simplified and stretched upward, since most real cups are only about 0.6 mm tall. Only the lowest half millimetre bends (orange). Untick the box: one side of the foot now hangs in the air and the other sinks into the skin.</figcaption></figure>
 <h3>Layer 3: polyps, only when they matter</h3>
 <p>Each cup can hold a polyp: twelve tiny tentacles that sway, and open wider at night. Drawing one that covers three pixels gives you only flicker, so the code asks how big it would be on screen.</p>
-<figure class="code"><figcaption><b>Is this polyp worth drawing?</b><span>src/coral/polyps.ts, lines 69 to 74</span></figcaption><div><pre tabindex="0"><code><b>const</b> seen = (<u>0.0012</u> * innerHeight * devicePixelRatio)
+<figure class="code"><figcaption><b>Is this polyp worth drawing?</b><span>src/coral/polyps.ts, lines 70 to 75</span></figcaption><div><pre tabindex="0"><code><b>const</b> seen = (<u>0.0012</u> * innerHeight * density())
   / (<u>2</u> * Math.tan((cam.fov * Math.PI) / <u>360</u>) * <u>9</u>); <s>1</s>
 …
 <b>if</b> (d2 &gt; reach * reach
@@ -357,9 +357,11 @@ image = vec4(shown.rg, max(shown.b.sub(yellow.mul(<u>0.52</u>)), <u>0</u>), <u>1
 <div class="h"><h2>Staying fast</h2><p>Where the time goes, and what we do not know yet.</p></div>
 <div class="b">
 <p>The target is 95 of every 100 frames under 20 ms at 2560 × 1440, while the camera moves from the whole tank into a close-up.</p>
-<div class="bars" role="img" aria-label="Frame times: half of frames within 14.0 ms, 95 percent within 15.0, 99 percent within 16.1; limit 20">
-<div>Half of all frames within<i style="width:58%">14.0 ms</i></div><div>95 in 100 within<i style="width:62.5%">15.0 ms</i></div><div>99 in 100 within<i style="width:67%">16.1 ms</i></div><div class="lim">Limit for 95 in 100<i style="width:83.3%">20 ms</i></div></div>
-<p><strong>Treat those numbers as out of date.</strong> They were taken late on 21 December, and the scene has grown since. The computer's graphics chip has been busy with other work, so a new reading would mean nothing until that ends. The speed target is not confirmed.</p>
+<div class="bars" role="img" aria-label="Frame times: half of frames within 15.8 ms, 95 percent within 17.4, 99 percent within 19.4; limit 20">
+<div>Half of all frames within<i style="width:65.8%">15.8 ms</i></div><div>95 in 100 within<i style="width:72.5%">17.4 ms</i></div><div>99 in 100 within<i style="width:80.8%">19.4 ms</i></div><div class="lim">Limit for 95 in 100<i style="width:83.3%">20 ms</i></div></div>
+<p>Measured on 22 December on the finished scene, with nothing else using the graphics chip. In a real window, 958 frames in a row all arrived on time. The margin is thin: close-ups use nearly the whole budget.</p>
+<p><strong>A target can hide a problem.</strong> A 4K screen has 2.25 times as many pixels as the target size, and there close-ups fell to 30 frames a second. So <code>src/render/density.ts</code> now limits the tank to 2560 × 1440 worth of pixels, and the browser stretches the picture to fit. It is slightly softer up close. Add <code>?sharp</code> to the address to draw every pixel and compare.</p>
+<p><strong>Not done yet:</strong> the 20-minute run that looks for slow leaks.</p>
 <h3>How the work is kept down</h3>
 <figure class="win" id="d-lod"><h4>What gets drawn as you lean in</h4><canvas data-h="230" role="img" aria-label="Bars showing the distances at which each level of coral detail is drawn"></canvas><div class="out" id="lod-out"></div><div class="ctl"><label for="lo-d"><span>Distance to the coral <output id="lo-d-o" data-u=" m">0.3 m</output></span><input type="range" id="lo-d" min="0.05" max="1.2" step="0.01" value="0.3"></label><label for="lo-f"><span>Lens angle <output id="lo-f-o" data-u="°">30°</output></span><input type="range" id="lo-f" min="10" max="40" step="1" value="30"></label><label for="lo-h"><span>Screen height <output id="lo-h-o" data-u=" px">1440 px</output></span><input type="range" id="lo-h" min="720" max="2160" step="60" value="1440"></label></div><figcaption>The app's own cut-offs for the table Acropora. Narrow the lens and the polyp and detailed-cup bars stretch, because their rule is size on screen. The simple cups and the two colony models use a fixed distance, so they stay put.</figcaption></figure>
 <ul>

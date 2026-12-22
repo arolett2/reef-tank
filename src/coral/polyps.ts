@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Fn as FnT, attribute, cameraPosition, cos, cross, float, hash, instanceIndex, instancedBufferAttribute, mix, modelWorldMatrix, normalize, positionPrevious, sin, smoothstep, transformNormalToView, uniform, varying, vec3, vec4 } from 'three/tsl';
 import { flow } from '../life-flow';
 import { living } from '../render/living-material';
+import { density } from '../render/density';
 import { VIEWER_ONLY } from '../scene/shell';
 const Fn = FnT as any;
 
@@ -66,7 +67,7 @@ export function polypField(source: Float32Array, parent: THREE.Object3D, look: P
     key.set(eye.x + dir.x * 0.2, eye.y + dir.y * 0.2, eye.z + dir.z * 0.2, cam.fov * 0.002); if (last.sub(key).length() < 0.003) { last.add(key); return; } last.copy(key);
     // Cone around the view, widened because water magnifies what is near its edge; the glass bends rays inwards, never out.
     const half = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * Math.hypot(1, cam.aspect)) + 0.06, cosHalf = Math.cos(Math.min(half, 1.4));
-    const seen = (0.0012 * innerHeight * devicePixelRatio) / (2 * Math.tan((cam.fov * Math.PI) / 360) * 9); // under 9 pixels a polyp is only shimmer
+    const seen = (0.0012 * innerHeight * density()) / (2 * Math.tan((cam.fov * Math.PI) / 360) * 9); // under 9 pixels a polyp is only shimmer
     const reach = Math.min(near + 0.01, seen) / scale.setFromMatrixScale(parent.matrixWorld).x; limit.value = Math.min(near, seen); const a = A.array as Float32Array, b = B.array as Float32Array; let c = 0;
     for (let i = 0; i < n && c < cap; i++) {
       const k = i * 8, dx = eye.x - rows[k], dy = eye.y - rows[k + 1], dz = eye.z - rows[k + 2], d2 = dx * dx + dy * dy + dz * dz;
