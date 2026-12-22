@@ -1,0 +1,8 @@
+node_modules/
+node_modules
+dist/
+artifacts/
+reference/private/
+assets/src-cache/
+*.blend1
+.DS_Store

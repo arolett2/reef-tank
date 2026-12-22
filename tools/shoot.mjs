@@ -1,0 +1,42 @@
+// Stills and frame times from the running app, in real Chromium on Metal WebGPU.
+//   node tools/shoot.mjs [--views wide,corner] [--size 2560x1440] [--out artifacts/shots] [--bench 8] [--q "a=b"] [--port 5340]
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { chromium } from '@playwright/test';
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
+const [width, height] = opt('size', '1600x900').split('x').map(Number);
+const out = opt('out', 'artifacts/shots'); mkdirSync(out, { recursive: true });
+const bench = Number(opt('bench', '0'));
+const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', ...(bench ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] });
+const logs = [];
+let failed = false;
+try {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && logs.push(`[${m.type()}] ${m.text()}`));
+  page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
+  await page.goto(`http://127.0.0.1:${opt('port', '5340')}/?${opt('q', '')}`);
+  await page.waitForFunction(() => window.__reef?.frames > 5, null, { timeout: 45000 });
+  for (const v of opt('views', 'wide').split(',')) {
+    await page.evaluate((n) => window.__reef.setView(n), v);
+    await page.waitForTimeout(Number(opt('settle', '0.6')) * 1000);
+    await page.screenshot({ path: `${out}/${v}.png` });
+    if (bench) {
+      // Times finished GPU frames in an off-screen target of the same size. Timing the canvas itself in headless
+      // Chromium measures its frame hand-off (~96 ms at 1440p for a 0.4 ms scene), not the rendering.
+      const r = await page.evaluate(async (s) => {
+        const { THREE, renderer, renderFrame, pause } = window.__reef, q = renderer.backend.device.queue, dt = [];
+        const rt = new THREE.RenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
+        pause(true); renderer.setRenderTarget(rt);
+        const warm = performance.now() + 1000; while (performance.now() < warm) { renderFrame(); await q.onSubmittedWorkDone(); }
+        const end = performance.now() + s * 1000; let last = performance.now();
+        while (performance.now() < end) { renderFrame(); await q.onSubmittedWorkDone(); const n = performance.now(); dt.push(n - last); last = n; }
+        renderer.setRenderTarget(null); rt.dispose(); pause(false);
+        dt.sort((a, b) => a - b); const at = (p) => +dt[Math.min(dt.length - 1, Math.ceil(p * dt.length) - 1)].toFixed(2);
+        return { frames: dt.length, meanFps: +(1000 * dt.length / dt.reduce((a, b) => a + b, 0)).toFixed(1), p50: at(.5), p95: at(.95), max: at(1) };
+      }, bench);
+      console.log(v, `${width}x${height}`, JSON.stringify(r)); writeFileSync(`${out}/${v}.bench.json`, JSON.stringify({ view: v, width, height, ...r }));
+    }
+  }
+} catch (e) { failed = true; console.error(String(e)); }
+finally { if (logs.length) console.log(`--- ${logs.length} console messages\n${[...new Set(logs)].slice(0, 20).join('\n')}`); await browser.close(); }
+process.exit(failed || logs.some((l) => l.startsWith('[pageerror]') || l.startsWith('[error]')) ? 1 : 0);
