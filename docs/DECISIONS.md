@@ -30,3 +30,8 @@ Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the ow
 | 24 | 12-22 | Lead | Torch tentacles drawn 20% thinner, flesh darker towards the root | Reference photos show fingers about ten times longer than wide |
 | 25 | 12-22 | Lead | Opening view moved closer, so the tank fills 90% of the width | It is what the tank photo does; the dark room was wasted space |
 | 26 | 12-22 | Lead | Frame-rate and long-run tests wait while Other work has the GPU | It uses 100% of the GPU, so readings would mean nothing; the run is not ours to stop |
+| 27 | 12-22 | Lead | Ripple light on the upright back pane cut by 88%; shadows there softened | Cold review: long diagonal streaks no tank photo shows |
+| 28 | 12-22 | Lead | Every coral cup takes its tip colour and shade from the skin under it (`colony.py -- <name> --tint`) | Green chips on lilac tips |
+| 29 | 12-22 | Lead | Own second pass for lens blur (`lens-blur.ts`): average, not brightest sample | The stock one turned blurred rock into round cells |
+| 30 | 12-22 | Lead | Blue is taken out of strong yellows after the AgX curve | AgX turned the yellow tang cream |
+| 31 | 12-22 | Lead | Fish wedged for 2.5 s back out; the tang gives up on a grazing spot it cannot reach | It hung behind the purple coral for good. Tested on the real reef's shape, `tests/reef-solids.json`; refresh with `tools/fish-track.mjs 10 --save` after moving rock |
