@@ -1,0 +1,79 @@
+import * as THREE from 'three/webgpu';
+import { attribute, float, mix, normalMap, positionWorld, smoothstep, texture, varying, vec2, vec3 } from 'three/tsl';
+import { living, pigment } from '../render/living-material';
+import type { ReefLights } from '../render/water';
+import { TANK } from '../tank';
+import { exists, loadPieces, type Piece } from '../util/glb';
+
+export type Ball = [number, number, number, number];
+/** Where each rock stands: x, z, turn, and what it rests on. Order matters: later rocks may lie on earlier ones. */
+export const ROCKS: { id: number; x: number; z: number; turn: number; sink: number }[] = [
+  { id: 1, x: -0.30, z: -0.31, turn: 0.15, sink: 0.018 },
+  { id: 3, x: 0.33, z: -0.32, turn: -0.35, sink: 0.018 },
+  { id: 2, x: -0.24, z: -0.33, turn: 0.5, sink: 0.012 },
+  { id: 4, x: 0.05, z: -0.24, turn: 0.3, sink: 0.014 },
+  { id: 5, x: 0.14, z: -0.10, turn: 1.1, sink: 0.012 },
+];
+/** Corals by place on the reef. Light lovers high, torch low with 15 cm of clear water round it. `lean` = how far the colony tilts with the rock. */
+export const CORALS: { kind: string; label: string; x: number; z: number; turn: number; scale: number; sink: number; lean: number; close: number }[] = [
+  { kind: 'hyacinthus', label: 'Table Acropora', x: -0.24, z: -0.29, turn: 0.4, scale: 1, sink: 0.006, lean: 0.35, close: 0.16 },
+  { kind: 'secale', label: 'Purple Acropora', x: 0.36, z: -0.33, turn: 1.0, scale: 0.8, sink: 0.006, lean: 0.35, close: 0.16 },
+  { kind: 'seriatopora', label: "Bird's nest coral", x: -0.45, z: -0.27, turn: 2.0, scale: 0.75, sink: 0.006, lean: 0.4, close: 0.16 },
+  { kind: 'goniastrea', label: 'Brain coral', x: 0.27, z: -0.21, turn: 0.2, scale: 0.8, sink: 0.008, lean: 0.8, close: 0.15 },
+  { kind: 'pavona', label: 'Cactus coral', x: 0.46, z: -0.26, turn: 0.8, scale: 0.55, sink: 0.008, lean: 0.5, close: 0.16 },
+  { kind: 'mussa', label: 'Meat coral', x: -0.14, z: -0.13, turn: 0, scale: 0.6, sink: 0.010, lean: 0.4, close: 0.16 },
+  { kind: 'zoanthid', label: 'Zoanthids', x: -0.36, z: -0.19, turn: 0, scale: 0.8, sink: 0.003, lean: 1, close: 0.13 },
+  { kind: 'mushroom', label: 'Mushroom corals', x: 0.36, z: -0.16, turn: 0, scale: 0.8, sink: 0.003, lean: 1, close: 0.13 },
+];
+export const TORCH = { x: 0.05, z: -0.23 };
+
+/** Builds rock and sand. `ground(x, z)` finds the surface by ray, so everything rests on what is really there. */
+export async function buildReef(scene: THREE.Scene, lights: ReefLights) {
+  const root = new THREE.Group(); scene.add(root); const hit: THREE.Mesh[] = [], solids: Ball[] = [], ray = new THREE.Raycaster(), missing: string[] = [];
+  const srgb = (t: THREE.Texture) => (texture(t).rgb as any).pow(2.2);
+  ray.layers.enableAll();
+  /** Mean height and slope over a small patch: one ray would fall into a pore. */
+  const ground = (x: number, z: number, spread = 0.012) => {
+    const P: THREE.Vector3[] = [], N = new THREE.Vector3();
+    for (let i = 0; i < 9; i++) {
+      const r = i ? spread : 0, a = i * Math.PI / 4; ray.set(new THREE.Vector3(x + Math.cos(a) * r, TANK.water, z + Math.sin(a) * r), new THREE.Vector3(0, -1, 0));
+      const h = ray.intersectObjects(hit, false)[0]; if (h) { P.push(h.point); N.add(h.face!.normal.clone().transformDirection(h.object.matrixWorld)); }
+    }
+    if (!P.length) return { y: TANK.sand, normal: new THREE.Vector3(0, 1, 0) };
+    const y = P.map((p) => p.y).sort((a, b) => a - b); return { y: y[y.length >> 1], normal: N.normalize() };
+  };
+
+  // --- sand
+  const sandMat = (p: Piece | null) => {
+    const uv = positionWorld.xz.div(0.30), m = p?.map ? srgb(p.map) : vec3(0.60, 0.55, 0.47);
+    return living({ color: m, thicknessMM: float(2), softShadowMM: float(0.4), scatter: float(0.05), wrap: 0.15, roughness: float(0.92), normal: p?.normalMap ? normalMap(texture(p.normalMap, p.geometry.hasAttribute('uv') ? undefined : uv), vec2(1, 1)) : undefined });
+  };
+  const sand = (await exists('/assets/sand/sand.glb')) ? (await loadPieces('/assets/sand/sand.glb'))[0] : (missing.push('sand'), null);
+  const bed = new THREE.Mesh(sand?.geometry ?? new THREE.BoxGeometry(TANK.width, TANK.sand, TANK.depth).translate(0, TANK.sand / 2, -TANK.depth / 2), sandMat(sand) as any);
+  bed.receiveShadow = true; bed.frustumCulled = false; root.add(bed); bed.updateMatrixWorld(true); hit.push(bed);
+
+  // --- rock
+  const rockMat = (p: Piece) => {
+    const k = varying(attribute('mask', 'vec4')) as any, base = p.map ? srgb(p.map) : vec3(0.3, 0.26, 0.2), algae = smoothstep(0.35, 0.7, k.r);
+    const dust = smoothstep(0.75, 1, k.g).mul(0.18), color = mix(base, vec3(0.42, 0.38, 0.31), dust);
+    return living({ color, glow: pigment(lights, 'orange').mul(algae).mul(0.06), tissue: base.mul(algae).mul(0.5), thicknessMM: float(6), softShadowMM: float(0.6), scatter: float(0.03), wrap: 0.1, ao: k.a, roughness: mix(float(0.88), float(0.62), algae), normal: p.normalMap ? normalMap(texture(p.normalMap), vec2(1, 1)) : undefined });
+  };
+  const meta: any = (await exists('/assets/rock/rock.json')) ? await (await fetch('/assets/rock/rock.json')).json() : null;
+  const swaps: { near: THREE.Mesh; far: THREE.Mesh; c: THREE.Vector3; r: number }[] = [];
+  const have = await Promise.all(ROCKS.map(async (r) => (await exists(`/assets/rock/rock-${r.id}.glb`)) ? Promise.all([loadPieces(`/assets/rock/rock-${r.id}.glb`), loadPieces(`/assets/rock/rock-${r.id}-mid.glb`)]) : null));
+  ROCKS.forEach((r, i) => {
+    const got = have[i]; if (!got) { missing.push(`rock-${r.id}`); return; }
+    const [[close], [mid]] = got, o = new THREE.Group(), near = new THREE.Mesh(close.geometry, rockMat(close) as any), far = new THREE.Mesh(mid.geometry, rockMat(mid) as any);
+    const g = ground(r.x, r.z, 0.05); o.position.set(r.x, g.y - r.sink, r.z); o.rotation.y = r.turn; o.add(near, far); root.add(o); o.updateMatrixWorld(true);
+    for (const m of [near, far]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } near.layers.set(1);
+    hit.push(far); const box = new THREE.Box3().setFromObject(far); swaps.push({ near, far, c: box.getCenter(new THREE.Vector3()), r: box.getSize(new THREE.Vector3()).length() / 2 });
+    const balls: number[][] = meta?.[`rock-${r.id}`]?.spheres ?? meta?.rocks?.find?.((q: any) => q.id === r.id || q.name === `rock-${r.id}`)?.spheres ?? [];
+    for (const [x, y, z, R] of balls) { const v = o.localToWorld(new THREE.Vector3(x, y, z)); solids.push([v.x, v.y, v.z, R]); }
+  });
+  /** Pose for a colony: seated on the ground, leaning partly with it. */
+  const seat = (x: number, z: number, turn: number, lean: number, sink: number) => {
+    const g = ground(x, z), up = new THREE.Vector3(0, 1, 0), n = up.clone().lerp(g.normal, lean).normalize(), q = new THREE.Quaternion().setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, turn));
+    return { at: new THREE.Vector3(x, g.y, z).addScaledVector(n, -sink), turn: new THREE.Euler().setFromQuaternion(q) };
+  };
+  return { root, solids, ground, seat, missing, update(cam: THREE.Camera) { for (const s of swaps) { const n = cam.position.distanceTo(s.c) < s.r + 0.7; s.near.visible = n; s.far.layers.set(n ? 2 : 0); } } };
+}

@@ -1,18 +1,19 @@
 import * as THREE from 'three/webgpu';
-import { LeanIn } from './controls';
+import { LeanIn, type Spot } from './controls';
 import { night } from './coral/polyps';
 import { loadSoft } from './coral/soft';
 import { loadStony } from './coral/stony';
 import { loadTorch } from './coral/torch';
 import { flow } from './life-flow';
-import { InTank } from './render/glass';
 import { buildPipeline } from './render/pipeline';
+import { CORALS, TORCH, buildReef, type Ball } from './scene/aquascape';
 import { buildHardware } from './scene/hardware';
 import { VIEWER_ONLY, buildShell, waterVeil } from './scene/shell';
 import { MIXES } from './render/reef-light';
 import { ReefLights } from './render/water';
 import { buildUI } from './ui';
-import { TANK, VIEWS, type ViewName } from './tank';
+import { exists } from './util/glb';
+import { VIEWS, type ViewName } from './tank';
 
 const msg = document.getElementById('msg')!;
 
@@ -33,21 +34,18 @@ async function start() {
   if (!off.has('veil')) (scene as any).fogNode = waterVeil(lights);
   buildShell(scene, lights, { mirrors: !off.has('mirrors') });
 
-  // Grey-box stand-ins until the real assets land. None of these is a starting point for a finished asset.
-  const Grey = InTank(THREE.MeshStandardNodeMaterial), grey = new Grey({ color: 0x9a938a, roughness: 0.9 } as any);
-  const add = (g: THREE.BufferGeometry, x: number, y: number, z: number, m: THREE.Material = grey) => {
-    const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o); return o;
-  };
-  add(new THREE.BoxGeometry(TANK.width, TANK.sand, TANK.depth, 48, 1, 32), 0, TANK.sand / 2, -TANK.depth / 2, new Grey({ color: 0xcfc7b8, roughness: 1 } as any));
-  for (const [x, y, z, r] of [[-0.3, 0.12, -0.28, 0.12], [-0.12, 0.1, -0.33, 0.1], [0.36, 0.11, -0.3, 0.11]]) add(new THREE.IcosahedronGeometry(r, 5), x, y, z);
-
-  const torch = await loadTorch(lights, clay); torch.mesh.position.set(0.06, 0.105, -0.22); scene.add(torch.mesh);
-const hero = await loadStony('hyacinthus', lights), colony = await hero.place(new THREE.Vector3(-0.13, 0.19, -0.30), new THREE.Euler(0.1, 0.4, 0)); scene.add(colony.object);
-  const zoa = (await loadSoft('zoanthid', lights)).place(new THREE.Vector3(0.36, 0.215, -0.26), new THREE.Euler(0.35, 0, 0)); scene.add(zoa.object);
-  const corals: { update(c: THREE.Camera): void }[] = [colony, zoa];
-
+  const reef = await buildReef(scene, lights); if (reef.missing.length) console.warn('reef parts not built yet:', reef.missing.join(', '));
+  const torch = await loadTorch(lights, clay), torchSeat = reef.seat(TORCH.x, TORCH.z, 0, 0, 0.012); torch.mesh.position.copy(torchSeat.at); scene.add(torch.mesh);
+  const corals: { update(c: THREE.Camera): void }[] = [reef], spots: Spot[] = [], solids: Ball[] = [...reef.solids];
+  const planned = params.has('lineup') ? [] : await Promise.all(CORALS.map(async (c) => {
+    if (!(await exists(`/assets/${c.kind}/${c.kind}.glb`))) { console.warn('coral not built yet:', c.kind); return null; }
+    return { c, make: c.kind === 'zoanthid' || c.kind === 'mushroom' ? await loadSoft(c.kind, lights) : await loadStony(c.kind, lights) };
+  }));
+  for (const p of planned) if (p) { // seated in order on the finished rock
+    const { c } = p, s = reef.seat(c.x, c.z, c.turn, c.lean, c.sink * c.scale), k = await p.make.place(s.at, s.turn, c.scale);
+    scene.add(k.object); corals.push(k); solids.push(...k.solids); spots.push({ name: c.label, at: k.centre, radius: k.radius, close: c.close });
+  }
   if (params.has('lineup')) { // every coral side by side in open water, for judging
-    colony.object.position.y = zoa.object.position.y = 5;
     let i = 0; for (const name of ['secale', 'seriatopora', 'pavona', 'goniastrea', 'mussa']) { const c = await (await loadStony(name, lights)).place(new THREE.Vector3(-0.44 + 0.22 * i++, 0.25, -0.12)); scene.add(c.object); corals.push(c); }
   }
   const hardware = await buildHardware(scene);
@@ -56,12 +54,13 @@ const hero = await loadStony('hyacinthus', lights), colony = await hero.place(ne
   const post = buildPipeline(renderer, scene, camera, off, lights.eye);
 
   const lean = new LeanIn(camera, renderer.domElement); let held = params.has('t') || params.has('view');
-  lean.spots.push({ name: 'Table Acropora', at: colony.centre, radius: colony.radius, close: 0.16 });
-  lean.spots.push({ name: 'Torch coral', at: new THREE.Vector3(0.06, 0.19, -0.22), radius: 0.12, close: 0.2 });
+  const crown = torch.mesh.position.clone().add(new THREE.Vector3(0, 0.085, 0));
+  lean.spots.push({ name: 'Torch coral', at: crown, radius: 0.12, close: 0.2 }, ...spots);
   const focusLens = () => {
     const near = THREE.MathUtils.smoothstep(1.1 - lean.eye.z, 0, 1), d = lean.focus_;
     post.focus.distance.value = d; post.focus.range.value = d * 0.55; post.focus.blur.value = near ** 2 * 7 * (innerHeight * devicePixelRatio) / 1440;
   };
+  const setSpot = (i: number, dist = 0.42, fov = 26) => { const s = lean.spots[i]; held = true; lean.jump([s.at.x * 0.96, s.at.y + 0.05, s.at.z + dist], s.at.toArray(), fov); focusLens(); };
   const setView = (name: ViewName) => { const v = VIEWS[name]; held = true; lean.jump(v.eye, v.target, v.fov); focusLens(); };
   renderer.domElement.addEventListener('pointerdown', () => { held = false; }); renderer.domElement.addEventListener('wheel', () => { held = false; }); addEventListener('keydown', () => { held = false; });
   const resize = () => { renderer.setPixelRatio(devicePixelRatio); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
@@ -85,6 +84,6 @@ const hero = await loadStony('hyacinthus', lights), colony = await hero.place(ne
   if (!params.has('t') && !params.has('view')) buildUI({ lean, start: mode, spots: () => lean.spots, feed: () => {}, setHour: (h) => { lights.fadeTo(h); nightTarget = h === 'moon' ? 1 : 0; } });
   const pause = (on: boolean) => renderer.setAnimationLoop(on ? null : () => renderFrame());
   pause(false);
-  (window as any).__reef = { THREE, lean, corals, torch, flow, lights, post, renderer, scene, camera, setView, renderFrame, pause, get frames() { return frames; } };
+  (window as any).__reef = { THREE, reef, solids, lean, corals, torch, flow, lights, post, renderer, scene, camera, setView, setSpot, renderFrame, pause, get frames() { return frames; } };
 }
 start().catch((e) => { console.error(e); msg.textContent = e.message; });
