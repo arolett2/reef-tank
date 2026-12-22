@@ -1,19 +1,22 @@
 """Mushroom corals (Discosoma / Rhodactis), built from nothing. Lengths in mm until export, y up.
   Blender -b --factory-startup --python-exit-code 1 -P assets/mushroom/build.py [-- --reuse]
-1 sheet simulation: each disc is an elastic sheet that has grown too much skin near the rim, so it has to buckle, fold, and lie over its neighbours
+1 sheet simulation: each disc is an elastic sheet that has grown a little too much skin near the rim, so it lifts into broad waves and lies over its neighbours
 2 bumps and veins as a height map per disc, displaced on a fine mesh   3 reduce, bake the rest into a normal map, export"""
 import sys, pathlib, time; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'zoanthid'))
 from softlib import *
 t0 = time.time(); clear(); OUT = ROOT/'public/assets/mushroom'; HERE = ROOT/'assets/mushroom'; TW = 2*np.pi; rng = np.random.default_rng(77); say = lambda *a: print('MUSH', round(time.time()-t0, 1), *a, flush=True)
 #        x    z   dia  stalk  tilt x,z      grown skin
-DISC = [(-3, -3, 60, 21, (-.04, .16), .36), (-35, 4, 47, 12.5, (-.20, .10), .26), (31, 9, 52, 13.5, (.17, .15), .38), (-16, 30, 45, 8.5, (-.07, .26), .24), (14, 38, 35, 5.5, (.06, .34), .18), (-27, -31, 42, 15, (-.18, -.16), .28), (15, -33, 49, 16, (.10, -.18), .32), (48, -17, 32, 7.5, (.30, -.06), .18), (-46, 31, 27, 5, (-.30, .30), .14)]
+DISC = [(-3, -3, 60, 21, (-.04, .16), .20), (-35, 4, 47, 12.5, (-.20, .10), .12), (31, 9, 52, 13.5, (.17, .15), .24), (-16, 30, 45, 8.5, (-.07, .26), .10), (14, 38, 35, 5.5, (.06, .34), .08), (-27, -31, 42, 15, (-.18, -.16), .20), (15, -33, 49, 16, (.10, -.18), .12), (48, -17, 32, 7.5, (.30, -.06), .07), (-46, 31, 27, 5, (-.30, .30), .05)]
 ND = len(DISC); C0 = np.array([[d[0], 0, d[1]] for d in DISC], 'f8'); RAD = np.array([d[2]/2 for d in DISC]); STEM = np.array([d[3] for d in DISC], 'f8'); AX = unit(np.array([[d[4][0], 1, d[4][1]] for d in DISC])); GROW = np.array([d[5] for d in DISC]); SEED = (np.arange(ND)*.61803398+.21) % 1
 def rock(x, z): P = np.stack([x, z], -1); return 2.4*noise(P, 60, 3)+1.0*noise(P, 26, 4)-.0011*(x*x+z*z)+1.5
 FOOT = C0-AX*[1, 0, 1]*(STEM*.7)[:, None]; FOOT[:, 1] = rock(FOOT[:, 0], FOOT[:, 2]); CEN = C0.copy(); CEN[:, 1] = rock(C0[:, 0], C0[:, 2])+STEM
 E1 = unit(np.cross(AX, [0.3, 0, 1.])); E2 = np.cross(AX, E1); NR, NT = 17, 84; RHO = np.linspace(.06, 1, NR); TH = np.arange(NT)*TW/NT
 # ---------------------------------------------------------------- 1 sheet
+def broad(X, k0=8.):
+    """take short waves out of the sheet: no fold tighter than the flesh is thick"""
+    f = np.fft.rfft(X, axis=2); k = np.arange(f.shape[2]); X = np.fft.irfft(f*np.exp(-(k/k0)**6)[None, None, :, None], n=NT, axis=2); Y = X.copy(); Y[:, 1:-1] = X[:, 1:-1]*.74+.13*(X[:, 2:]+X[:, :-2]); return Y
 def simulate(steps=900):
-    R = RAD[:, None, None]; out = np.stack([1+.05*rnoise(TH, 2, 5, 20+d)+.02*rnoise(TH, 6, 10, 40+d) for d in range(ND)])[:, None]; rh = RHO[None, :, None]*np.where(RHO[None, :, None] > .3, lerp(1, out, smoothstep(.3, 1, RHO)[None, :, None]), 1); lift = np.stack([rnoise(TH, 3, 6, 60+d) for d in range(ND)])[:, None]*RHO[None, :, None]**2*1.3; cu = .06*RHO[None, :, None]**2*R*.0
+    R = RAD[:, None, None]; out = np.stack([1+.045*rnoise(TH, 2, 4, 20+d)+.012*rnoise(TH, 5, 8, 40+d) for d in range(ND)])[:, None]; rh = RHO[None, :, None]*np.where(RHO[None, :, None] > .3, lerp(1, out, smoothstep(.3, 1, RHO)[None, :, None]), 1); lift = np.stack([rnoise(TH, 3, 7, 60+d) for d in range(ND)])[:, None]*RHO[None, :, None]**2*2.2; cu = .06*RHO[None, :, None]**2*R*.0
     X = CEN[:, None, None]+(R*rh*np.cos(TH))[..., None]*E1[:, None, None]+(R*rh*np.sin(TH))[..., None]*E2[:, None, None]+(lift+cu)[..., None]*AX[:, None, None]; X0 = X.copy(); V = np.zeros_like(X); g = np.stack([np.clip(1+.55*rnoise(TH, 1, 4, 80+d), .15, 2.1) for d in range(ND)])[:, None]*GROW[:, None, None]*smoothstep(.38, 1, RHO)[None, :, None]**1.35; fine = 1+g
     L = lambda A, B: np.linalg.norm(A-B, axis=-1); roll = lambda A, k: np.roll(A, -k, 2); rc = L(X, roll(X, 1))*fine; rr = L(X[:, 1:], X[:, :-1])*1.03; rc2 = L(X, roll(X, 2))*(1+.92*(fine-1)); rr2 = L(X[:, 2:], X[:, :-2])*1.03; gm = (fine[:, 1:]+fine[:, :-1])/2; dc = (rc[:, 1:]+rc[:, :-1])/2; dg = np.sqrt(rr**2+dc**2); w = np.ones((1, NR, 1, 1)); w[:, RHO < .30] = 0
     def fix(i, j, rest, k, wa, wb):
@@ -30,6 +33,7 @@ def simulate(steps=900):
         for par in range(4): a = np.arange(par, NR-2, 4); b = a+2; q = fix(S[:, a], S[:, b], rr2[:, a], .5, w[:, a], w[:, b]); X[:, a] += q[0]; X[:, b] += q[1]
         hold = .012*(1-smoothstep(.3, .75, RHO))[None, :, None, None]; X += hold*(X0-X)
         if it % 5 == 0:
+            X = lerp(X, broad(X), .35 if it < steps-60 else .7)
             fl = rock(X[..., 0], X[..., 2])+1.6; X[..., 1] = np.maximum(X[..., 1], fl); kd = mathutils.kdtree.KDTree(X[..., 0].size); Q = X.reshape(-1, 3); [kd.insert(p, i) for i, p in enumerate(Q.tolist())]; kd.balance(); mv = np.zeros_like(Q); own = np.arange(len(Q)); did = own//(NR*NT); ri = own//NT % NR; gap = 3.5
             ql, dl = Q.tolist(), did.tolist()
             for i in np.where(ri >= 4)[0].tolist():
@@ -37,39 +41,43 @@ def simulate(steps=900):
                 for p, j, dd in kd.find_range(pi, gap):
                     if di == dl[j]:
                         b0, b1, b2 = q0l[j]
-                        if dd >= 2.4 or (a0-b0)**2+(a1-b1)**2+(a2-b2)**2 < 36: continue
-                        g2 = 2.4
+                        if dd >= 2.6 or (a0-b0)**2+(a1-b1)**2+(a2-b2)**2 < 36: continue
+                        g2 = 2.6
                     else: g2 = gap
                     if 1e-6 < dd: k_ = (g2-dd)*.5/dd; m0 += (pi[0]-p[0])*k_; m1 += (pi[1]-p[1])*k_; m2 += (pi[2]-p[2])*k_
                 mv[i] = m0, m1, m2
             X = (Q+np.clip(mv, -1.2, 1.2)).reshape(X.shape)
         V = np.clip(X-P, -.8, .8)
+    X = broad(X); X = broad(X)
+    for d in range(ND):       # outline seen from above the disc: depth of the deepest notch
+        q = X[d, -1]-CEN[d]; rr_ = np.hypot(q@E1[d], q@E2[d])/RAD[d]; say('outline', d, 'min', rr_.min().round(2), 'max', rr_.max().round(2), 'notch', (max(rr_.max()*0, 1)*np.array([min(rr_[(i+np.arange(-9, 0)) % NT].max(), rr_[(i+np.arange(1, 10)) % NT].max())-rr_[i] for i in range(NT)]).max()).round(2))
     say('sheet excess skin kept', (L(X, roll(X, 1))[:, -1].sum(1)/L(X0, roll(X0, 1))[:, -1].sum(1)).round(2)); return X
 if '--reuse' in sys.argv and (HERE/'build/sheet.npz').exists(): X = np.load(HERE/'build/sheet.npz')['X']
 else: X = simulate(); np.savez(HERE/'build/sheet.npz', X=X)
 # ---------------------------------------------------------------- finer sheet: periodic by Fourier, along the radius by Catmull-Rom
 def finer(x, nt, rho):
     f = np.fft.rfft(x, axis=1); y = np.fft.irfft(np.pad(f, ((0, 0), (0, nt//2+1-f.shape[1]), (0, 0))), n=nt, axis=1)*nt/x.shape[1]; ang = np.arange(nt)*TW/nt; e = np.concatenate([2*y[:1]-y[1:2], y, 2*y[-1:]-y[-2:-1]]); u = np.clip((np.asarray(rho)-RHO[0])/(RHO[1]-RHO[0]), -.999, NR-1+.6); i = np.clip(np.floor(u).astype(int), 0, NR-2); t = (u-i)[:, None, None]; p0, p1, p2, p3 = (e[i+k] for k in range(4)); return .5*(2*p1+(p2-p0)*t+(2*p0-5*p1+4*p2-p3)*t*t+(3*p1-p0-3*p2+p3)*t**3)
-SZ = 4096; T3 = SZ//3; PAD = 6; TOP = [(k % 3*T3+PAD, k//3*T3+PAD, T3-2*PAD) for k in range(9)]; SPAN = 1.05        # one square per disc, rho = SPAN at its edge
-def tile(d, x, y): c = TOP[d]; return np.stack([(c[0]+(x/SPAN+1)/2*c[2])/SZ, (c[1]+(y/SPAN+1)/2*c[2])/SZ], -1)
+SZ = 4096; T3 = SZ//3; PAD = 6; _o = np.argsort(-RAD); _c = [(k % 3*T3+PAD, k//3*T3+PAD, T3-2*PAD) for k in range(6)]+[(k*1002+PAD, 2*T3+PAD, 1002-2*PAD) for k in range(3)]; TOP = [_c[int(np.where(_o == d)[0][0])] for d in range(9)]; UNDER = (3006+PAD, 2*T3+PAD, 1090-2*PAD); SPAN = 1.06        # one square per disc, rho = SPAN at its edge
+def tile(d, x, y, under=False): c = UNDER if under else TOP[d]; return np.stack([(c[0]+(x/SPAN+1)/2*c[2])/SZ, (c[1]+(y/SPAN+1)/2*c[2])/SZ], -1)
 # ---------------------------------------------------------------- 2 height map per disc, mm
 def relief(d):
     n = TOP[d][2]; g = ((np.arange(n)+.5)/n*2-1)*SPAN; gx, gy = np.meshgrid(g, g); rho = np.hypot(gx, gy); th = np.arctan2(gy, gx); R = RAD[d]; mm = 2*SPAN*R/n; r = np.random.default_rng(900+d); g1, g2, g3, g4 = (grain(n, n, p/mm, 1000+10*d+k) for k, p in enumerate((9, 2.6, .8, .3))); N = int(r.integers(17, 23)*np.sqrt(R/25)); wob = th+.040*g1+.005*g2; ph = r.uniform(0, TW)
-    vein = lambda m, p, k: np.exp(-(np.abs(np.sin(m*wob/2+p))*rho*R*2/m/k)**2); V = vein(N, ph, .55)*smoothstep(.06, .16, rho)+.75*vein(2*N, ph, .45)*smoothstep(.34, .5, rho)*(1-vein(N, ph, .9))+.55*vein(4*N, ph, .36)*smoothstep(.68, .84, rho)*(1-vein(2*N, ph, .8)); H = .17*V*(1-.5*smoothstep(.93, 1, rho))+.035*g2*smoothstep(.1, .4, rho)+.012*g3+.003*g4; B = np.zeros((n, n))
+    vein = lambda m, p, k: np.exp(-(np.abs(np.sin(m*wob/2+p))*rho*R*2/m/k)**2); V = vein(N, ph, .55)*smoothstep(.03, .09, rho)+.75*vein(2*N, ph, .45)*smoothstep(.34, .5, rho)*(1-vein(N, ph, .9))+.55*vein(4*N, ph, .36)*smoothstep(.68, .84, rho)*(1-vein(2*N, ph, .8)); H = .17*V*(1-.7*smoothstep(.86, 1, rho))+.035*g2*smoothstep(.1, .4, rho)+.012*g3+.003*g4; B = np.zeros((n, n))
     # vesicles in rows between the veins, more rows further out, each its own size
     pts = []
-    for lv, (m, lo, hi) in enumerate(((N, .15, .93), (2*N, .50, .95))):
+    for lv, (m, lo, hi) in enumerate(((N, .085, .975), (2*N, .50, .985))):
         for k in range(m):
             if lv and k % 2 == 0 and False: continue
             a = (k+.5)*TW/m*1.; a = 2*(k*np.pi+np.pi/2-ph)/m; q = lo+r.uniform(0, 1.6)/R
             while q < hi:
-                room = q*R*TW/(N*(2 if q > .5 else 1)*(1)); s = np.clip(r.lognormal(0, .2), .6, 1.5)*(.42+.40*smoothstep(.12, .7, q))*(1-.45*smoothstep(.85, .97, q)); 
+                room = q*R*TW/(N*(2 if q > .5 else 1)*(1)); s = np.clip(r.lognormal(0, .2), .6, 1.5)*(.30+.52*smoothstep(.06, .6, q))*(1-.72*smoothstep(.66+.10*np.sin(3*a+d)*r.uniform(.3, 1), .985, q)); 
                 if (lv == 0 and q < .5) or lv == 1:
                     if r.random() > .13: pts.append((q+r.normal(0, .3)/R, a+r.normal(0, .22)/(q*R), min(s, room*.46), r.uniform(.75, 1.15)))
                 q += (1.55+1.7*s+r.exponential(.55))/R
     for q, a, s, hh in pts:
         a = a-.05*0; x, y = q*np.cos(a), q*np.sin(a); cx, cy = (x/SPAN+1)/2*n, (y/SPAN+1)/2*n; w = int(s*1.9/mm)+2; x0, y0 = max(0, int(cx)-w), max(0, int(cy)-w); sl = np.s_[y0:int(cy)+w, x0:int(cx)+w]; dd = np.hypot(gx[sl]-x, gy[sl]-y)*R/s; B[sl] = np.maximum(B[sl], s*hh*np.where(dd < 1.9, np.exp(-(dd/.98)**2.6), 0))
-    sl2 = np.hypot(np.maximum(np.abs(gx*R)-1.0, 0), gy*R); cone = 1.5*np.exp(-(rho*R/2.1)**2.4); lips = .28*np.exp(-((sl2-.55)/.3)**2); H = H*smoothstep(1., 3.2, rho*R)+B+cone+lips-1.5*np.exp(-(sl2/.27)**2); mouth = np.exp(-(sl2/.38)**2)
+    an, hl, op, ch, cw = r.uniform(0, np.pi), r.uniform(.55, 1.5)*(R/25)**.5, r.choice([r.uniform(.05, .12), r.uniform(.12, .3)]), r.uniform(.7, 1.9), r.uniform(1.9, 3.0); mx, my = gx*R, gy*R; ca, sa = np.cos(an), np.sin(an); u_ = mx*ca+my*sa; v_ = -mx*sa+my*ca-r.normal(0, .22)*(u_/hl)**2*hl-.05*np.sin(4*u_+d); sl2 = np.hypot(np.maximum(np.abs(u_)-hl, 0), v_*(1+.35*(np.abs(u_)/hl)**2)); ta = np.arctan2(v_, u_); pl = .5+.5*np.cos(int(r.integers(13, 20))*ta+.9*g2+r.uniform(0, 6)); bump_ = 1+.25*rnoise(ta, 1, 3, 77+d)
+    cone = ch*np.exp(-(np.hypot(u_/1.15, v_)/cw)**2.2); lips = (.30+.10*pl)*bump_*np.exp(-((sl2-op-.38)/.27)**2); throat = smoothstep(op+.12, op*.4, sl2); H = H*smoothstep(op+.2, op+1.4, sl2)+B*smoothstep(op+.3, op+1., sl2)+cone+lips+.05*pl*np.exp(-((sl2-1.1)/.6)**2)-1.5*throat; mouth = .85*smoothstep(op+.22, op*.5, sl2)
     D = .5+.14*V+.24*np.clip(B/.9, 0, 1)-.10*(1-np.clip(V+B, 0, 1))+.03*g2+.02*g3+.012*g4+.03*g1; return H, B, V, mouth, D+.5-D[rho < 1].mean(), mm
 def pick(im, x, y):
     """bilinear from a disc's square, x y in rho units"""
@@ -80,15 +88,17 @@ def reduce(V, F, U, count):
 def quads(nr, nt, up): i, j = np.meshgrid(np.arange(nr-1), np.arange(nt), indexing='ij'); i, j = i.ravel(), j.ravel(); k = (j+1) % nt; a, b, c, d = i*nt+j, (i+1)*nt+j, (i+1)*nt+k, i*nt+k; F = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)]); return F if up else F[:, ::-1]
 def build_disc(d, top_tris, low_tris):
     R = RAD[d]; H, B, VE, mouth, D, mm = relief(d); nt = int(round(TW*R*1.35/.30/8))*8; nr = int(R/.34); rho = np.linspace(.012, 1, nr); th = np.arange(nt)*TW/nt; f = (th[None], rho[:, None])
-    inner = finer(X[d], nt, np.maximum(rho, RHO[0])); c0 = X[d][0].mean(0); k = np.clip(rho/RHO[0], 0, 1)[:, None, None]; S0 = c0+(inner-c0)*k; dr = np.gradient(S0, rho, axis=0); dt = (np.roll(S0, -1, 1)-np.roll(S0, 1, 1))/(2*TW/nt); N0 = unit(np.cross(dr, dt)); N0[:max(2, int(.05*nr))] = AX[d]; N0 = np.where((N0*AX[d]).sum(-1, keepdims=True).mean() < 0, -N0, N0)
+    inner = finer(X[d], nt, np.maximum(rho, RHO[0])); c0 = X[d][0].mean(0); k = np.clip(rho/RHO[0], 0, 1)[:, None, None]; S0 = c0+(inner-c0)*k; dr = np.gradient(S0, rho, axis=0); dt = (np.roll(S0, -1, 1)-np.roll(S0, 1, 1))/(2*TW/nt); n_ = unit(np.cross(dr, dt)); o_ = unit(dr); w_ = smoothstep(.86, 1, rho)[:, None, None]; S0 = S0+w_*(n_*(.13*rnoise(th, 24, 60, 170+d)+.10*rnoise(th, 11, 24, 171+d))[None, :, None]+o_*(.16*rnoise(th, 18, 60, 172+d))[None, :, None])      # living rims are finely crimped
+    dr = np.gradient(S0, rho, axis=0); dt = (np.roll(S0, -1, 1)-np.roll(S0, 1, 1))/(2*TW/nt); N0 = unit(np.cross(dr, dt)); N0[:max(2, int(.05*nr))] = AX[d]; N0 = np.where((N0*AX[d]).sum(-1, keepdims=True).mean() < 0, -N0, N0)
     x, y = rho[:, None]*np.cos(th), rho[:, None]*np.sin(th); T = S0+N0*pick(H, x, y)[..., None]; t = thickness(rho)[:, None, None]
     # rolled rim, then a short way in underneath, all from the top's square
-    out = unit(dr[-1]-(dr[-1]*N0[-1]).sum(1)[:, None]*N0[-1]); h = .62/2; roll_ = np.stack([S0[-1]-N0[-1]*h+(out*np.sin(a)+N0[-1]*np.cos(a))*h for a in np.radians([35, 80, 125, 170])]); und = S0[-4]-N0[-4]*.40; topV = np.concatenate([T, roll_, und[None]]); rx = np.concatenate([rho, 1+.012*np.arange(1, 6)])[:, None]; tx, ty = rx*np.cos(th), rx*np.sin(th); F = quads(len(topV), nt, True); uv = tile(d, tx.ravel(), ty.ravel()); hub = topV[0].mean(0); V = np.concatenate([topV.reshape(-1, 3), hub[None]]); uv = np.concatenate([uv, tile(d, np.zeros(1), np.zeros(1))]); j = np.arange(nt); F = np.concatenate([F, np.stack([np.full(nt, len(V)-1), j, (j+1) % nt], 1)])
-    tops = [reduce(V, F, uv[F], c) for c in top_tris]
+    out = unit(dr[-1]-(dr[-1]*N0[-1]).sum(1)[:, None]*N0[-1]); h = .66/2; Hr = pick(H, x[-1:], y[-1:])[0][:, None]; roll_ = np.stack([S0[-1]-N0[-1]*h+(out*np.sin(a)+N0[-1]*np.cos(a))*(h+Hr*np.cos(a/2)**2) for a in np.radians([22, 45, 68, 90, 112, 135, 158])]); ub = np.linspace(.985, .40, 34); ii = np.round((ub-rho[0])/(rho[1]-rho[0])).astype(int); und = S0[ii]-N0[ii]*(thickness(ub)+.04)[:, None, None]
+    topV = np.concatenate([T, roll_, und]); nroll = len(roll_); rx = np.concatenate([rho, 1+.0065*np.arange(1, nroll+1), ub])[:, None]; F = quads(len(topV), nt, True); fr_ = np.repeat(np.tile(np.arange(len(topV)-1), 1), nt); fr_ = np.concatenate([fr_, fr_]); V = topV.reshape(-1, 3); isu = fr_ >= nr+nroll-1; px_, py_ = (rx*np.cos(th)).ravel(), (rx*np.sin(th)).ravel(); uv3 = np.where(isu[:, None, None], tile(d, px_[F], py_[F], True), tile(d, px_[F], py_[F])); hub = topV[0].mean(0); V = np.concatenate([V, hub[None]]); j = np.arange(nt); FH = np.stack([np.full(nt, len(V)-1), j, (j+1) % nt], 1); F = np.concatenate([F, FH]); pz = np.append(px_, 0), np.append(py_, 0); uv3 = np.concatenate([uv3, tile(d, pz[0][FH], pz[1][FH])])
+    tops = [reduce(V, F, uv3, c) for c in top_tris]
     # underside and stalk, smooth, own small square is not needed: it reuses the disc's grain with a plain normal
-    m = 72; st = nt/m; pickc = np.round(np.arange(m)*st).astype(int) % nt; un = []
+    un = []
     for lv, (m, nu, ns) in enumerate(low_tris):
-        pc = np.round(np.arange(m)*nt/m).astype(int) % nt; ru = np.concatenate([[.997], np.linspace(.982, .40, nu-1)]); ii = np.round((ru-rho[0])/(rho[1]-rho[0])).astype(int).clip(0, nr-1); W = S0[ii][:, pc]-N0[ii][:, pc]*np.concatenate([[.34], thickness(ru[1:])+.02])[:, None, None]; a = th[pc]; c = np.linspace(0, 1, ns+1)[1:]; top = CEN[d]-AX[d]*thickness(.3)*1.2; hgt = np.linalg.norm(top-FOOT[d])+3; base = FOOT[d]-[0, 3.5, 0]; p1, p2 = top-AX[d]*hgt*.4, base+np.array([0, hgt*.3, 0]); cc = np.concatenate([[0], c])[:, None]; cen = (1-cc)**3*top+3*(1-cc)**2*cc*p1+3*(1-cc)*cc**2*p2+cc**3*base; e1 = np.broadcast_to(E1[d], cen.shape); rad = R*np.interp(cc[:, 0], [0, .3, .65, 1], [.36, .30, .29, .40]); wr = 1+.05*rnoise(a, 2, 5, 60+d)[None]+.035*np.cos(13*a+d)[None]*(1-cc); axn = unit(lerp(AX[d], np.array([0, 1., 0]), smoothstep(.2, 1, cc))); e1 = unit(E1[d]-(axn@E1[d])[:, None]*axn); e2 = np.cross(axn, e1); K = cen[:, None]+(rad[:, None]*wr)[..., None]*(np.cos(a)[None, :, None]*e1[:, None]+np.sin(a)[None, :, None]*e2[:, None]); K = K+(W[-1][None]-K[:1])*(1-smoothstep(0, .6, cc))[..., None]
+        pc = np.round(np.arange(m)*nt/m).astype(int) % nt; ru = np.array([.43, .41, .40]); ii = np.round((ru-rho[0])/(rho[1]-rho[0])).astype(int).clip(0, nr-1); W = S0[ii][:, pc]-N0[ii][:, pc]*(thickness(ru)+.03)[:, None, None]; a = th[pc]; c = np.linspace(0, 1, ns+1)[1:]; top = CEN[d]-AX[d]*thickness(.3)*1.2; hgt = np.linalg.norm(top-FOOT[d])+3; base = FOOT[d]-[0, 3.5, 0]; p1, p2 = top-AX[d]*hgt*.4, base+np.array([0, hgt*.3, 0]); cc = np.concatenate([[0], c])[:, None]; cen = (1-cc)**3*top+3*(1-cc)**2*cc*p1+3*(1-cc)*cc**2*p2+cc**3*base; e1 = np.broadcast_to(E1[d], cen.shape); rad = R*np.interp(cc[:, 0], [0, .3, .65, 1], [.36, .30, .29, .40]); wr = 1+.05*rnoise(a, 2, 5, 60+d)[None]+.035*np.cos(13*a+d)[None]*(1-cc); axn = unit(lerp(AX[d], np.array([0, 1., 0]), smoothstep(.2, 1, cc))); e1 = unit(E1[d]-(axn@E1[d])[:, None]*axn); e2 = np.cross(axn, e1); K = cen[:, None]+(rad[:, None]*wr)[..., None]*(np.cos(a)[None, :, None]*e1[:, None]+np.sin(a)[None, :, None]*e2[:, None]); K = K+(W[-1][None]-K[:1])*(1-smoothstep(0, .6, cc))[..., None]
         G = np.concatenate([W, K[1:]]); q = np.concatenate([ru, np.linspace(.38, .10, ns)]); un.append((G.reshape(-1, 3), quads(len(G), m, True), np.stack([(q[:, None]*np.cos(a)).ravel(), (q[:, None]*np.sin(a)).ravel()], 1), np.repeat(q, m)))
     # exact world normal for each texel of the square
     n = TOP[d][2]; g = ((np.arange(n)+.5)/n*2-1)*SPAN; gx, gy = np.meshgrid(g, g); rr = np.clip(np.hypot(gx, gy), rho[1], 1); tt = np.mod(np.arctan2(gy, gx), TW); u = (rr-rho[0])/(rho[1]-rho[0]); i = np.clip(u.astype(int), 0, nr-2); fu = (u-i)[..., None].astype('f4'); v = tt/TW*nt; j0 = v.astype(int) % nt; fv = (v-np.floor(v))[..., None].astype('f4'); j1 = (j0+1) % nt; bil = lambda A: (lambda A: (1-fu)*((1-fv)*A[i, j0]+fv*A[i, j1])+fu*((1-fv)*A[i+1, j0]+fv*A[i+1, j1]))(A.astype('f4')); Dr, Dt, Nn = bil(dr), bil(dt/rho[:, None, None]), unit(bil(N0)); cs, sn = np.cos(tt)[..., None], np.sin(tt)[..., None]; Pu, Pv = Dr*cs-Dt*sn, Dr*sn+Dt*cs; Hv, Hu = np.gradient(H, 2*SPAN/n); wn = unit(np.cross(Pu+Hu[..., None]*Nn, Pv+Hv[..., None]*Nn)); wn = np.where((wn*Nn).sum(-1, keepdims=True) < 0, -wn, wn); say('disc', d, 'fine', len(F), [len(t_[1]) for t_ in tops]); return tops, un, wn.astype('f4'), dict(B=B, V=VE, mouth=mouth, D=D)
@@ -96,18 +106,20 @@ def bake(V, F, UV, N, W, S, TS):
     """world normals of the fine surface, written in this mesh's tangent frame"""
     T, sg = TS; x, fi, b = raster(UV, S); n = unit(np.einsum('ij,ijk->ik', b, N[F[fi]])); t = np.einsum('ij,ijk->ik', b, T[fi]); bt = np.cross(n, t)*sg[fi][:, :1]; k = SZ//S; yy, xx = np.divmod(x, S); w = W[yy*k+k//2, xx*k+k//2]; none = np.linalg.norm(w, axis=1) < .5; w = np.where(none[:, None], n, w); e = np.stack([(w*t).sum(1), (w*bt).sum(1), (w*n).sum(1)], 1); e[:, 2] = np.maximum(e[:, 2], .12); I = np.zeros((S, S, 3), 'f4'); I[..., 2] = 1; I.reshape(-1, 3)[x] = unit(e); m = np.zeros((S, S), bool); m.reshape(-1)[x] = True; I, _ = dilate(I, m, 5); return unit(I)
 def export(lv, parts, W, DET, S, path):
-    V, F, U, c0, c1, k = [], [], [], [], [], 0
+    V, F, U, c0, c1, UN, k = [], [], [], [], [], [], 0
     for d, (tops, un, _, mp) in enumerate(parts):
-        v, f, u = tops[lv]; uvv = np.zeros((len(v), 2)); uvv[f.reshape(-1)] = u.reshape(-1, 2); c = TOP[d]; x, y = (((uvv[:, 0]*SZ-c[0])/c[2]*2-1)*SPAN, ((uvv[:, 1]*SZ-c[1])/c[2]*2-1)*SPAN); q = np.hypot(x, y); rq = np.minimum(q, 1); b = pick(mp['B'], x, y); V.append(v); F.append(f+k); U.append(u); k += len(v); side = 1-smoothstep(1.03, 1.055, q)*.6
-        c0.append(np.stack([(thickness(rq)+b)/10, smoothstep(.84, 1, q), np.maximum(pick(mp['mouth'], x, y), .30*(1-np.clip(pick(mp['V'], x, y)+b/.5, 0, 1))*smoothstep(.1, .2, q)*(1-smoothstep(.85, .95, q))), 1+0*q], 1)); c1.append(np.stack([SEED[d]+0*q, rq, .15+.85*rq**1.6, side], 1))
-        v, f, xy, q = un[lv]; V.append(v); F.append(f+k); U.append(tile(ND-1 if False else d, xy[:, 0], xy[:, 1])[f]); k += len(v); stalk = smoothstep(.40, .10, q) if False else 1-smoothstep(.10, .40, q); c0.append(np.stack([np.where(q > .39, thickness(q), 6)/10, .5*smoothstep(.9, 1, q), 0*q, 1+0*q], 1)); c1.append(np.stack([SEED[d]+0*q, q, np.where(q > .39, .15+.85*q**1.6, .33*(1-stalk)), .4*smoothstep(.95, .985, q)], 1))
-    V, F, U, c0, c1 = map(np.concatenate, (V, F, U, c0, c1)); a = np.linalg.norm(face_normals(V, F), axis=1) > 1e-9; F, U = F[a], U[a]; N = vertex_normals(V, F); VM = V*MM; c0[:, 3] = np.clip(ao_bake(VM, F, N, 25*MM), 0, 1); TS = tangents(VM, F, U, N); under = c1[:, 3][F].max(1) < .41; I = bake(V, F[~under], U[~under], N, W, S, (TS[0][~under], TS[1][~under])); say('baked', len(F)); return VM, F, U, N, c0, c1, I, TS
+        v, f, u = tops[lv]; isu = (u.mean(1)[:, 0]*SZ > UNDER[0]-PAD)&(u.mean(1)[:, 1]*SZ > UNDER[1]-PAD); uvv = np.zeros((len(v), 2)); isv = np.zeros(len(v), bool); c = np.where(isu[:, None], [UNDER], [TOP[d]]); xy = ((u*SZ-c[:, None, :2])/c[:, None, 2:]*2-1)*SPAN; uvv[f[isu]] = xy[isu]; isv[f[isu]] = True; uvv[f[~isu]] = xy[~isu]; isv[f[~isu]] = False; x, y = uvv.T; q = np.hypot(x, y); rq = np.minimum(q, 1); top_ = ~isv; b = pick(mp['B'], x, y)*top_; V.append(v); F.append(f+k); U.append(u); UN.append(isu); k += len(v); side = np.where(top_, 1-smoothstep(1.02, 1.05, q)*.6, .4*smoothstep(.95, .985, q))
+        c0.append(np.stack([(thickness(rq)+b)/10, smoothstep(.915+.04*np.clip(rnoise(np.arctan2(y, x), 2, 11, 30+d), -1.5, 1.2), 1.01, q)*np.where(top_, 1, .6), top_*np.maximum(pick(mp['mouth'], x, y), .30*(1-np.clip(pick(mp['V'], x, y)+b/.5, 0, 1))*smoothstep(.1, .2, q)*(1-smoothstep(.85, .95, q))), 1+0*q], 1)); c1.append(np.stack([SEED[d]+0*q, rq, .15+.85*rq**1.6, side], 1))
+        v, f, xy, q = un[lv]; V.append(v); F.append(f+k); U.append(tile(d, xy[:, 0], xy[:, 1], True)[f]); UN.append(np.ones(len(f), bool)); k += len(v); stalk = smoothstep(.40, .10, q) if False else 1-smoothstep(.10, .40, q); c0.append(np.stack([np.where(q > .39, thickness(q), 6)/10, .5*smoothstep(.9, 1, q), 0*q, 1+0*q], 1)); c1.append(np.stack([SEED[d]+0*q, q, np.where(q > .39, .15+.85*q**1.6, .33*(1-stalk)), .4*smoothstep(.95, .985, q)], 1))
+    V, F, U, c0, c1, UN = map(np.concatenate, (V, F, U, c0, c1, UN)); a = np.linalg.norm(face_normals(V, F), axis=1) > 1e-9; F, U, under = F[a], U[a], UN[a]; N = vertex_normals(V, F); VM = V*MM; c0[:, 3] = np.clip(ao_bake(VM, F, N, 25*MM), 0, 1); TS = tangents(VM, F, U, N); I = bake(V, F[~under], U[~under], N, W, S, (TS[0][~under], TS[1][~under])); say('baked', len(F)); return VM, F, U, N, c0, c1, I, TS
 if __name__ == '__main__':
-    share = RAD**2/(RAD**2).sum(); hi, mi = 188000, 24000; parts = [build_disc(d, [int(hi*share[d]), int(mi*share[d])], [(120, 13, 6), (28, 5, 3)]) for d in range(ND)]
+    share = RAD**2/(RAD**2).sum(); hi, mi = 226000, 28000; parts = [build_disc(d, [int(hi*share[d]), int(mi*share[d])], [(96, 3, 8), (24, 3, 3)]) for d in range(ND)]
     W = np.zeros((SZ, SZ, 3), 'f4'); D = np.full((SZ, SZ), .5, 'f4')
     for d, p in enumerate(parts): x, y, n = TOP[d]; W[y:y+n, x:x+n] = p[2]; D[y:y+n, x:x+n] = p[3]['D']
+    n = UNDER[2]; g = ((np.arange(n)+.5)/n*2-1)*SPAN; gx, gy = np.meshgrid(g, g); th_ = np.arctan2(gy, gx); g1, g2, g3 = (grain(n, n, p, 40+p) for p in (90, 30, 9)); w_ = np.hypot(gx, gy); fib = np.cos(64*th_+1.5*g1)*smoothstep(.2, .5, w_); UM = height_normal(.03*fib*(1-.5*smoothstep(.8, 1, w_))+.03*g1+.012*g2+.003*g3, 2*SPAN*23/n); D[UNDER[1]:UNDER[1]+n, UNDER[0]:UNDER[0]+n] = .46+.03*fib+.035*g1+.02*g2+.012*g3
     D = np.clip(D, .03, .97); shr = lambda a, k: a.reshape(SZ//k, k, SZ//k, k, *a.shape[2:]).mean((1, 3))
     for lv, (S, nm, sf) in enumerate(((4096, 'mushroom', ''), (2048, 'mushroom-mid', '-mid'))):
-        V, F, U, N, c0, c1, I, TS = export(lv, parts, W, D, S, None); I = I if lv == 0 else unit(I.reshape(1024, 2, 1024, 2, 3).mean((1, 3))); save_image(HERE/f'build/normal{sf}.jpg', I*.5+.5, 91); save_image(HERE/f'build/detail{sf}.jpg', shr(D, 2 if lv == 0 else 4), 90); write_glb(OUT/f'{nm}.glb', V, F, U, N, c0, c1, dict(detail=HERE/f'build/detail{sf}.jpg', normal=HERE/f'build/normal{sf}.jpg'), .45, TS)
+        V, F, U, N, c0, c1, I, TS = export(lv, parts, W, D, S, None); y0, x0, n0 = UNDER[1], UNDER[0], UNDER[2]
+        kk = SZ//S; I[y0//kk:(y0+n0)//kk, x0//kk:(x0+n0)//kk] = UM[:n0//kk*kk, :n0//kk*kk].reshape(n0//kk, kk, n0//kk, kk, 3).mean((1, 3)); I = I if lv == 0 else unit(I.reshape(1024, 2, 1024, 2, 3).mean((1, 3))); save_image(HERE/f'build/normal{sf}.jpg', I*.5+.5, 91); save_image(HERE/f'build/detail{sf}.jpg', shr(D, 2 if lv == 0 else 4), 90); write_glb(OUT/f'{nm}.glb', V, F, U, N, c0, c1, dict(detail=HERE/f'build/detail{sf}.jpg', normal=HERE/f'build/normal{sf}.jpg'), .45, TS)
         if lv == 0: print('SIZE mm', (np.ptp(V, 0)/MM).round(1), 'low', (V.min(0)/MM).round(1), 'AO', np.percentile(c0[:, 3], [5, 50, 95]).round(2)); write_layout(OUT, 'mushroom', X[:, 0].mean(1)*MM, RAD*MM, AX, SEED, V, dict(usnm=None, licence='own work'), dict(channels=dict(COLOR_1=['disc random', 'radius: 0 mouth, 1 rim', 'sway', 'top side'])))
     h = sum(a*grain(512, 512, p, 700+p) for p, a in ((70, .012), (24, .006), (10, .002))); save_image(OUT/'mushroom-micro-normal.jpg', height_normal(np.pad(h, 1, mode='wrap'), 2/512)[1:-1, 1:-1]*.5+.5, 93); say('done')
