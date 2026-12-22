@@ -15,7 +15,7 @@ interface Look { wave: number; curl: number; trans: number; clear: number; rough
 // FISH.md section 4, "Surface response". sheen: facing colour, tilted colour, strength, lobe roughness.
 const LOOK: Record<Kind, Look> = {
   clownfish: { wave: 0.95, curl: 1.3, trans: 1, clear: 0.35, rough: 0.5, sheen: ['#ffd9a0', '#ffd9a0', 0.05, 0.45], tilt: 0.02, pitch: 0.0185, normal: 0.6, wrap: 0.15, fill: 0.10 },
-  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0, rough: 0.5, sheen: ['#ffe98a', '#fff3c8', 0.07, 0.32], tilt: 0.03, pitch: 1 / 130, normal: 0.7, wrap: 0.34, fill: 0.30 },
+  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0, rough: 0.5, sheen: ['#ffe98a', '#fff3c8', 0.07, 0.32], tilt: 0.03, pitch: 1 / 130, normal: 0.7, wrap: 0.24, fill: 0.16 },
   chromis: { wave: 0.95, curl: 1, trans: 1, clear: 0.5, rough: 0.38, sheen: ['#22C98A', '#1E93C4', 0.34, 0.24], tilt: 0.16, pitch: 1 / 27, normal: 1.0, wrap: 0.05, fill: 0.03 },
 };
 const ROWS = 7; // vec4 per fish and frame
@@ -114,18 +114,20 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
   m.thicknessMM = mix(float(9), float(0.12), fin);
   // The body shadows itself in ribs where the lamp grazes it; asking for shadow a little nearer the lamp clears them, and flesh lets that much light in anyway.
   m.receivedShadowPositionNode = positionWorld.add(normalWorldGeometry.mul(0.0012)).add(vec3(0, 0.0022, 0));
+  // Where the flank turns away from the lamp the light fades by angle alone; the shadow map would cut it off along a hard line.
+  m.receivedShadowNode = (sh: any) => mix(float(kind === 'tang' ? 0.42 : 0.72), sh, smoothstep(0.02, 0.60, normalWorldGeometry.y.abs()));
   if (mats.normal) m.normalNode = normalMap(texture(mats.normal, uv()), vec2(K.normal));
   const col = (h: string) => { const q = new THREE.Color(h); return vec3(q.r, q.g, q.b); };
   m.platelet = { front: col(K.sheen[0]), tilted: col(K.sheen[1]), strength: float(K.sheen[2]).mul(mix(1, 0.35, fin)).mul(eye.oneMinus()), rough: float(K.sheen[3]), shift: own.z.mul(0.12).add(r2.sub(0.5).mul(0.14)), tilt: vec3(r1.sub(0.5), r2.sub(0.5), 0).mul(2 * K.tilt).mul(fin.oneMinus()), sparkle: r1.mul(0.5).add(0.75) };
   // Clear membrane: a different set of pixels each frame lets the background through; temporal anti-aliasing turns that into real transparency.
-  const px = screenCoordinate.xy, grain = fract(fract(px.x.mul(0.06711056).add(px.y.mul(0.00583715))).mul(52.9829189).add(frame.mul(0.61803399)));
+  const px = screenCoordinate.xy, shift = px.add(frame.mod(64).mul(5.588238)), grain = fract(fract(shift.x.mul(0.06711056).add(shift.y.mul(0.00583715))).mul(52.9829189));
   // Over a bright, moving background the averaging fails and grain shows, so only fins that need it are clear.
   const paired = smoothstep(3.6, 3.9, c.z.mul(7)).mul(smoothstep(5.4, 5.1, c.z.mul(7)));
-  if (K.clear) m.maskNode = grain.greaterThanEqual(trans.mul(K.clear).mul(kind === 'clownfish' ? paired : 1)); m.positionNode = position(geometry);
+  if (K.clear) m.maskNode = grain.greaterThanEqual(trans.mul(K.clear).mul(kind === 'clownfish' ? paired.mul(smoothstep(0.86, 0.70, c.y)) : 1)); /* black margins are solid */ m.positionNode = position(geometry);
 
   const group = new THREE.Group(), put = (g: THREE.BufferGeometry, mat: any, shadow: boolean) => { const o: any = new THREE.Mesh(g, mat); o.count = n; o.frustumCulled = false; o.castShadow = o.receiveShadow = shadow; group.add(o); return o; };
   put(geometry, m, true);
-  if (cornea) { cornea.setAttribute('lift', new THREE.BufferAttribute(new Float32Array(cornea.getAttribute('position').count), 1)); const w: any = new (InTank(THREE.MeshPhysicalNodeMaterial) as any)({ transparent: true, depthWrite: false, roughness: 0.06 }); w.colorNode = vec3(0.02); w.opacityNode = float(0.05); w.ior = 1.25; w.positionNode = position(cornea); put(cornea, w, false); }
+  if (cornea) { cornea.setAttribute('lift', new THREE.BufferAttribute(new Float32Array(cornea.getAttribute('position').count), 1)); const w: any = new (InTank(THREE.MeshPhysicalNodeMaterial) as any)({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, roughness: 0.10 }); w.fog = false; w.colorNode = vec3(0); /* only the lamp's glint, added on top */ w.ior = 1.22; w.positionNode = position(cornea); put(cornea, w, false); }
 
   const P = {} as Pose, q = new THREE.Quaternion(), e = new THREE.Euler(); let fresh = true;
   const write = () => ids.forEach((id, i) => {

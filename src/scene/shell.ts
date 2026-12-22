@@ -30,7 +30,7 @@ export function buildShell(scene: THREE.Scene, lights: ReefLights, opts: { mirro
   if (opts.mirrors !== false) {
     // Beyond 48 degrees water-to-air is a perfect mirror, and every sight line through the front pane is beyond it.
     const flatMirror = (scale: number, place: (t: THREE.Object3D) => void) => {
-      const r: any = reflector({ resolutionScale: scale, bounces: false }); place(r.target); scene.add(r.target); mirrors.push(r);
+      const r: any = reflector({ resolutionScale: scale, bounces: false, samples: 4 }); place(r.target); scene.add(r.target); mirrors.push(r);
       // The mirror is drawn from inside the first pass, which has lighting switched off; without this it would be black.
       const inner = r.reflector, base = inner.updateBefore.bind(inner), lit = new (THREE as any).Lighting();
       inner.updateBefore = (frame: any) => { const R = frame.renderer, old = R.lighting; R.lighting = lit; try { return base(frame); } finally { R.lighting = old; } };
@@ -40,17 +40,20 @@ export function buildShell(scene: THREE.Scene, lights: ReefLights, opts: { mirro
     const top = flatMirror(0.5, (t) => { t.position.set(0, Y, -D / 2); t.rotation.x = Math.PI / 2; });
     const s = varying(surface(positionWorld.xz)) as any;
     top.uvNode = top.uvNode.add(vec2(s.y, s.z.negate()).mul(0.55));
-    const mt: any = new Basic({ side: THREE.DoubleSide } as any); mt.colorNode = top.rgb.mul(0.96);
+    const mt: any = new Basic({ side: THREE.DoubleSide } as any); mt.fog = false; mt.colorNode = top.rgb.mul(0.96); // the mirrored picture already holds the whole path through the water
     const surf = put(new THREE.PlaneGeometry(W, D, 160, 72).rotateX(Math.PI / 2), mt, 0, Y, -D / 2); surf.layers.set(VIEWER_ONLY);
     for (const side of [-1, 1]) {
-      const r = flatMirror(0.35, (t) => { t.position.set((side * W) / 2, 0, -D / 2); t.rotation.y = (-side * Math.PI) / 2; });
-      const m: any = new Basic({ side: THREE.DoubleSide } as any); m.colorNode = r.rgb.mul(vec3(0.86, 0.93, 0.92));
+      const r = flatMirror(0.5, (t) => { t.position.set((side * W) / 2, 0, -D / 2); t.rotation.y = (-side * Math.PI) / 2; });
+      const m: any = new Basic({ side: THREE.DoubleSide } as any); m.fog = false; m.colorNode = r.rgb.mul(vec3(0.88, 0.91, 0.90));
       put(new THREE.PlaneGeometry(D, Y, 40, 24).rotateY((-side * Math.PI) / 2), m, (side * W) / 2, Y / 2, -D / 2).layers.set(VIEWER_ONLY);
     }
   }
   // The side mirrors cannot see the mirrored surface; without this they would look out through it at the room wall.
-  const lid: any = new Basic(); lid.colorNode = (lights.rgb as any).mul(vec3(0.010, 0.020, 0.042)).mul((varying(surface(positionWorld.xz)) as any).y.mul(6).add(1).max(0.2));
+  const lid: any = new Basic(); lid.colorNode = (lights.rgb as any).mul(vec3(0.007, 0.012, 0.021)).mul((varying(surface(positionWorld.xz)) as any).y.mul(6).add(1).max(0.2));
   put(new THREE.PlaneGeometry(W, D, 40, 20).rotateX(Math.PI / 2), lid, 0, Y - 0.0005, -D / 2).layers.set(2);
+  // Nor can the mirrors see each other: a plain blue pane stands in at each side, or the rippled surface would mirror the brown room beyond.
+  const stand: any = new Basic(); stand.colorNode = (lights.rgb as any).mul(vec3(0.006, 0.011, 0.020)).mul(smoothstep(0, Y, positionWorld.y).mul(0.8).add(0.5));
+  for (const side of [-1, 1]) put(new THREE.PlaneGeometry(D, Y, 20, 12).rotateY((-side * Math.PI) / 2), stand, side * (W / 2 + 0.0005), Y / 2, -D / 2).layers.set(2);
   // Painted back pane.
   const paint: any = new Std({ color: 0x060b14, roughness: 1 } as any); paint.receivedShadowNode = (sh: any) => mix(float(0.62), float(1), sh); // two wide lamps and a tank full of scattered light leave only faint shadows back there
   const back = put(new THREE.PlaneGeometry(W, Y, 64, 32), paint, 0, Y / 2, -D); back.receiveShadow = true;
@@ -93,7 +96,7 @@ export function buildShell(scene: THREE.Scene, lights: ReefLights, opts: { mirro
   const arm = (x: number) => put(new THREE.CylinderGeometry(0.0018, 0.0018, 1.2, 8), metal, x, lampY + 0.62, -D / 2); arm(-0.42); arm(0.42);
 
   // Marine snow: specks and pump microbubbles. In the tank photo they are plainly there even from across the room.
-  const N = 1100, sm: any = new (InTank(THREE.SpriteNodeMaterial as any) as any)({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const N = 1500, sm: any = new (InTank(THREE.SpriteNodeMaterial as any) as any)({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const h = (k: number) => hash(instanceIndex.add(k * 977));
   const at = Fn(() => {
     const t = time.mul(0.012), p = vec3(h(1), h(2), h(3)).toVar();
@@ -101,7 +104,7 @@ export function buildShell(scene: THREE.Scene, lights: ReefLights, opts: { mirro
   })();
   const spot = varying(at) as any;
   sm.fog = false; sm.positionNode = at; sm.scaleNode = h(7).pow(5).mul(0.0011).add(0.00030);
-  sm.colorNode = Fn(() => { const r = length(uv().sub(0.5)).mul(2); return vec4((lights.rgb as any).mul(0.75).mul((lights.caustic(spot, 0) as any).x.pow(1.5)), smoothstep(1, 0.2, r)); })();
+  sm.colorNode = Fn(() => { const r = length(uv().sub(0.5)).mul(2); return vec4((lights.rgb as any).mul(1.3).mul((lights.caustic(spot, 0) as any).x.pow(1.5)), smoothstep(1, 0.2, r)); })();
   const snow: any = new THREE.Sprite(sm); snow.count = N; snow.frustumCulled = false; snow.layers.set(VIEWER_ONLY); group.add(snow);
 
   return { group, mirrors, snow };

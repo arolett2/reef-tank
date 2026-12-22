@@ -18,7 +18,7 @@ export interface Species {
 }
 export const SPECIES: Record<Kind, Species> = {
   clownfish: { idle: 0.15, cruise: 0.6, hurry: 2.5, burst: 8, pec: [1.6, 1.6, 5], sweep: 35 * RAD, alternate: true, tail: [0.3, 1.5], coast: 0.8, glide: 0.08, bend: 35 * RAD, bank: 8 * RAD, pitch: 32 * RAD, surge: 0.2, clear: 0.015, wall: 0.03, girth: 0.15, notice: [0.4, 1.0], appetite: [3, 5] },
-  tang: { idle: 0.1, cruise: 0.7, hurry: 2.5, burst: 8, pec: [0.9, 1.0, 3], sweep: 40 * RAD, alternate: false, tail: [1.2, 2.2], coast: 1.2, glide: 0.4, bend: 20 * RAD, bank: 12 * RAD, pitch: 28 * RAD, surge: 0.1, clear: 0.03, wall: 0.06, girth: 0.2, notice: [1, 2], appetite: [4, 7] },
+  tang: { idle: 0.1, cruise: 0.7, hurry: 2.5, burst: 8, pec: [0.9, 1.0, 3], sweep: 40 * RAD, alternate: false, tail: [1.2, 2.2], coast: 1.2, glide: 0.4, bend: 20 * RAD, bank: 12 * RAD, pitch: 18 * RAD, surge: 0.1, clear: 0.03, wall: 0.06, girth: 0.2, notice: [1, 2], appetite: [4, 7] },
   chromis: { idle: 0.2, cruise: 1.0, hurry: 3.5, burst: 10, pec: [2.0, 1.5, 5.5], sweep: 40 * RAD, alternate: false, tail: [1.5, 2.5], coast: 0.8, glide: 0.25, bend: 32 * RAD, bank: 8 * RAD, pitch: 34 * RAD, surge: 0.22, clear: 0.02, wall: 0.05, girth: 0.17, notice: [0.2, 0.5], appetite: [3, 5] },
 };
 /** By urgency 0 calm, 1 hurry, 2 escape. Turn rates are FISH.md section 5; accelerations are ours, the document gives none. */
@@ -107,6 +107,8 @@ export class Fish {
   range(a: number, b: number) { return a + (b - a) * this.rnd(); }
   /** Slow wandering value in -1..1, own to this fish; period in seconds. */
   wob(k: number, t: number, period: number) { const w = TAU / period; return (Math.sin(t * w + this.ph[k % 10]) + 0.6 * Math.sin(t * w * 1.71 + this.ph[(k + 3) % 10]) + 0.35 * Math.sin(t * w * 2.93 + this.ph[(k + 7) % 10])) / 1.6; }
+  /** On the way to bed the tang may tilt as far as it needs to. */
+  private bedward() { return this.intent.at === this.nook || this.intent.at === this.door; }
   get dir() { return forward(this.yaw, this.pitch); }
   go(at: V3, speed: number, o: Partial<Intent> = {}) { this.intent = { at, speed: speed * this.pace, urgency: 0, face: null, facePitch: 0, roll: 0, hold: false, through: false, lunge: 0, ...o }; }
 
@@ -154,7 +156,7 @@ export class Fish {
       }
     }
     v = unit(add(v, away, 0.9)); v[1] += this.wob(2, t, 4.3) * 0.05; const w = this.wob(3, t, 5.1) * (this.kind === 'tang' ? 0.17 : 0.10);
-    this.wishYaw = Math.hypot(v[0], v[2]) > 0.12 ? yawOf(v) + w : this.yaw; const up = unit(v)[1], lim = S.pitch * (1 + 0.8 * smooth(0.65, 0.95, Math.abs(d[1]) / far)); // steep only when the goal is right above or below
+    this.wishYaw = Math.hypot(v[0], v[2]) > 0.12 ? yawOf(v) + w : this.yaw; const up = unit(v)[1], lim = S.pitch * (this.kind === 'tang' && this.bedward() ? 1.6 : 1) * (1 + (this.kind === 'tang' && !this.bedward() ? 0.5 : 0.8) * smooth(0.65, 0.95, Math.abs(d[1]) / far)); // steep only when the goal is right above or below
     this.wishPitch = clamp(Math.asin(clamp(up, -1, 1)), -lim, lim) * (I.urgency ? 1.25 : 0.85);
     const off = Math.abs(wrap(this.wishYaw - this.yaw)), arrive = I.through ? 9 : 0.25 + (far / TL) * (I.urgency ? 2.6 : 1.3);
     this.wishSpeed = Math.min(I.speed * (1 + 0.18 * this.wob(4, t, 6)), arrive) * mix(1, 0.3, smooth(0.5, 2.0, off)) * (I.urgency > 1 ? Math.max(room, 0.5) : room);
@@ -323,6 +325,7 @@ export class Mind {
     const wantBed = this.night > 0.5; if (wantBed && f.bedAt < 0) f.bedAt = t + (f.kind === 'chromis' ? f.range(3, 25) : f.kind === 'tang' ? f.range(20, 40) : f.range(8, 25)); if (!wantBed && f.bedAt >= 0) { if (f.bedAt < t + 1e6) f.bedAt = -1; if (f.asleep) { f.asleep = false; f.state = 'start'; f.left = f.range(1, 12); } }
     if (f.bedAt >= 0 && t > f.bedAt) {
       f.seen = -1; f.asleep = dist(f.p, f.nook) < f.TL * 1.2 || f.kind === 'clownfish'; if (f.state !== 'sleep') { f.state = 'sleep'; f.left = 0; }
+      if (f.asleep) f.bedAt = t; else if (t > f.bedAt + 25) { f.nook = this.findNook(f); f.bedAt = t; } // no way in to this one: look for another bed
       if (f.kind === 'clownfish') { f.cover = 1; if (f.left <= 0) { f.left = f.range(20, 60); f.count = f.range(0, TAU); f.side = f.rnd() < 0.5 ? -1 : 1; f.spot = this.inCoral(f, 0.45); } return f.go(f.spot, 0.35, { face: f.count, roll: f.side * 16 * RAD, facePitch: 4 * RAD }); }
       if (f.left <= 0) { f.left = f.range(30, 90); f.count = f.yaw + f.range(-0.5, 0.5); } const straight = f.asleep || this.fieldFor(f).open(f.p, f.nook, f.S.girth * f.TL * 0.9); if (!straight) return f.go(f.door, f.S.cruise * 0.8, { through: true });
       return f.go(f.nook, f.S.cruise * 0.8, f.asleep ? { face: f.count, roll: f.kind === 'tang' ? 7 * RAD : 0 } : {});
@@ -394,7 +397,7 @@ export class Mind {
       }
       if (best < -1e8) { f.phase = 0; f.state = 'start'; f.left = 0; return; } f.left = f.range(4, 7.5); f.count = f.ph[2] = f.range(0, TAU);
     }
-    const stand = add(f.spot, f.normal, 0.56 * f.TL), face = yawOf([-f.normal[0], 0, -f.normal[2]]), down = clamp(-Math.asin(f.normal[1]), -45 * RAD, 20 * RAD), here = dist(f.p, stand) < 0.35 * f.TL, beat = f.wob(9, t, 3.4) < -0.45 ? 0 : Math.sin(t * TAU / (0.95 + 0.2 * Math.sin(f.count)) + f.count + 1.5 * f.wob(5, t, 4)); // uneven pecks, with looks around in between
+    const stand = add(f.spot, f.normal, 0.56 * f.TL), face = yawOf([-f.normal[0], 0, -f.normal[2]]), down = clamp(-Math.asin(f.normal[1]), -32 * RAD, 18 * RAD), here = dist(f.p, stand) < 0.35 * f.TL, beat = f.wob(9, t, 3.4) < -0.45 ? 0 : Math.sin(t * TAU / (0.95 + 0.2 * Math.sin(f.count)) + f.count + 1.5 * f.wob(5, t, 4)); // uneven pecks, with looks around in between
     if (!here && f.left < 3) f.left = 3; if (!here && f.phase < -6) /* cannot get there, however near it is: something is in the way */ { f.left = 0; f.phase = 0; f.state = 'start'; return; }
     if (here && beat > 0.95 && f.chew < -0.4) f.chew = 0.15; f.go(stand, 0.7, { face: Math.hypot(f.normal[0], f.normal[2]) > 0.25 ? face : f.yaw, facePitch: here ? down : 0, lunge: here && Math.abs(beat) > 0.35 ? beat * 0.42 : 0 });
   }
@@ -424,10 +427,10 @@ export class Mind {
     return f.go(f.spot, 0.6, { face: close ? yawOf(v) + 0.9 * f.side : null, roll: f.id && close ? 20 * RAD * f.side : 0 });
   }
 
-  /** Spheres that push tentacles aside: head, middle and tail of the fish nearest to a point. Unused entries get radius 0. */
+  /** Spheres that push tentacles aside: four along the body of the fish nearest to a point. Unused entries get radius 0. */
   bodies(at: V3, reach = 0.2): Ball[] {
     const out: { d: number; b: Ball }[] = []; const P = {} as Pose;
-    for (const f of this.fish) { this.pose(f.id, P); const p: V3 = [P.x, P.y, P.z], d = dist(p, at); if (d > reach) continue; const v = forward(P.yaw, P.pitch), g = f.S.girth * f.TL; for (const [s, r] of [[0.05, 1], [0.3, 0.75], [-0.27, 0.7]]) out.push({ d: d + Math.abs(s) * 0.001, b: [...add(p, v, s * f.TL), r * g] as Ball }); }
+    for (const f of this.fish) { this.pose(f.id, P); const p: V3 = [P.x, P.y, P.z], d = dist(p, at); if (d > reach) continue; const v = forward(P.yaw, P.pitch), g = f.S.girth * f.TL * (f.kind === 'clownfish' ? 1.35 : 1); for (const [s, r] of [[0.22, 0.85], [0.03, 1], [-0.16, 0.88], [-0.34, 0.65]]) out.push({ d: d + Math.abs(s) * 0.001, b: [...add(p, v, s * f.TL), r * g] as Ball }); }
     return out.sort((a, b) => a.d - b.d).map((o) => o.b);
   }
 }
