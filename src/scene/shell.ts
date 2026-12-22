@@ -48,8 +48,12 @@ export function buildShell(scene: THREE.Scene, lights: ReefLights, opts: { mirro
       put(new THREE.PlaneGeometry(D, Y, 40, 24).rotateY((-side * Math.PI) / 2), m, (side * W) / 2, Y / 2, -D / 2).layers.set(VIEWER_ONLY);
     }
   }
+  // The side mirrors cannot see the mirrored surface; without this they would look out through it at the room wall.
+  const lid: any = new Basic(); lid.colorNode = (lights.rgb as any).mul(vec3(0.010, 0.020, 0.042)).mul((varying(surface(positionWorld.xz)) as any).y.mul(6).add(1).max(0.2));
+  put(new THREE.PlaneGeometry(W, D, 40, 20).rotateX(Math.PI / 2), lid, 0, Y - 0.0005, -D / 2).layers.set(2);
   // Painted back pane.
-  const back = put(new THREE.PlaneGeometry(W, Y, 64, 32), new Std({ color: 0x060b14, roughness: 1 } as any), 0, Y / 2, -D); back.receiveShadow = true;
+  const paint: any = new Std({ color: 0x060b14, roughness: 1 } as any); paint.receivedShadowNode = (sh: any) => mix(float(0.62), float(1), sh); // two wide lamps and a tank full of scattered light leave only faint shadows back there
+  const back = put(new THREE.PlaneGeometry(W, Y, 64, 32), paint, 0, Y / 2, -D); back.receiveShadow = true;
 
   // Room side: plain materials, no water veil.
   const room = (o: any) => { const m: any = new THREE.MeshStandardNodeMaterial(o); m.fog = false; return m; };
@@ -65,14 +69,18 @@ export function buildShell(scene: THREE.Scene, lights: ReefLights, opts: { mirro
   put(new THREE.BoxGeometry(W + 0.05, 0.8, D + 0.06), cabinet, 0, -0.4 - TANK.glass, -D / 2);
 
   // Rimless glass: only its polished edges and the water line are visible.
-  const edge: any = new THREE.MeshBasicNodeMaterial(); edge.fog = false; edge.colorNode = (lights.rgb as any).mul(vec3(0.030, 0.075, 0.070));
+  const edge: any = new THREE.MeshBasicNodeMaterial(); edge.fog = false; // Looking into the cut edge: dark green through 12 mm of glass, a bright hairline where each corner is ground, uneven along its length.
+  const across = (k: any) => smoothstep(0.10, 0, k).add(smoothstep(0.93, 1, k).mul(0.7)), pane = (k: any, along: any) => (lights.rgb as any).mul(mix(vec3(0.004, 0.013, 0.013), vec3(0.030, 0.060, 0.056), across(k)).mul(sin(along.mul(7)).mul(0.22).add(sin(along.mul(17.3).add(1)).mul(0.12)).add(0.8)));
+  edge.colorNode = pane(uv().y, positionWorld.x); const upright: any = new THREE.MeshBasicNodeMaterial(); upright.fog = false; upright.colorNode = pane(positionWorld.x.abs().sub(W / 2).div(TANK.glass), positionWorld.y);
   const g = TANK.glass;
   put(new THREE.BoxGeometry(W + 2 * g, 0.0016, g), edge, 0, H, g / 2);
-  for (const x of [-1, 1]) put(new THREE.BoxGeometry(0.0022, H, g), edge, x * (W / 2 + g), H / 2, g / 2);
+  for (const x of [-1, 1]) put(new THREE.BoxGeometry(g, H, 0.002), upright, x * (W / 2 + g / 2), H / 2, g);
   put(new THREE.BoxGeometry(W + 2 * g, g, 0.002), edge, 0, -g / 2, g);
   const line: any = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }); line.fog = false;
-  line.colorNode = (lights.rgb as any).mul(0.55); line.opacityNode = smoothstep(0, 0.5, uv().y).mul(smoothstep(1, 0.5, uv().y)).mul(0.8);
-  put(new THREE.PlaneGeometry(W, 0.0045), line, 0, Y + 0.001, 0.0004).layers.set(VIEWER_ONLY);
+  // The meniscus: water climbs the glass by 2-3 mm and catches the lamp here and there.
+  const lap = sin(positionWorld.x.mul(31).add(time.mul(0.9))).add(sin(positionWorld.x.mul(83).sub(time.mul(1.7)))).add(sin(positionWorld.x.mul(14).sub(time.mul(0.5)))).mul(0.16).add(0.42).clamp(0.08, 1);
+  line.colorNode = (lights.rgb as any).mul(0.5); line.opacityNode = smoothstep(0, 0.5, uv().y).mul(smoothstep(1, 0.5, uv().y)).mul(lap);
+  put(new THREE.PlaneGeometry(W, 0.0032), line, 0, Y + 0.001, 0.0004).layers.set(VIEWER_ONLY);
   // Above the water line you look through dry glass at the inside of the back pane.
   const dry: any = new THREE.MeshBasicNodeMaterial(); dry.fog = false; dry.colorNode = (lights.rgb as any).mul(vec3(0.008, 0.012, 0.018));
   put(new THREE.PlaneGeometry(W, H - Y), dry, 0, (H + Y) / 2, -0.0005);
@@ -84,16 +92,16 @@ export function buildShell(scene: THREE.Scene, lights: ReefLights, opts: { mirro
   for (const x of lights.xs) put(new THREE.CylinderGeometry(0.035, 0.035, 0.003, 32), led, x, lampY + 0.002, -D / 2);
   const arm = (x: number) => put(new THREE.CylinderGeometry(0.0018, 0.0018, 1.2, 8), metal, x, lampY + 0.62, -D / 2); arm(-0.42); arm(0.42);
 
-  // Marine snow: specks far smaller than a pixel in the wide view, visible only near the lens or in a bright ripple.
-  const N = 420, sm: any = new (InTank(THREE.SpriteNodeMaterial as any) as any)({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  // Marine snow: specks and pump microbubbles. In the tank photo they are plainly there even from across the room.
+  const N = 1100, sm: any = new (InTank(THREE.SpriteNodeMaterial as any) as any)({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const h = (k: number) => hash(instanceIndex.add(k * 977));
   const at = Fn(() => {
     const t = time.mul(0.012), p = vec3(h(1), h(2), h(3)).toVar();
     return vec3(fract(p.x.add(t.mul(h(4).sub(0.35)))).sub(0.5).mul(W * 0.97), fract(p.y.sub(t.mul(h(5).mul(0.5)))).mul(Y * 0.96).add(0.01), fract(p.z.add(sin(time.mul(0.13).add(h(6).mul(6.28))).mul(0.012))).mul(-D * 0.96).sub(0.005));
   })();
   const spot = varying(at) as any;
-  sm.fog = false; sm.positionNode = at; sm.scaleNode = h(7).pow(3).mul(0.0007).add(0.00028);
-  sm.colorNode = Fn(() => { const r = length(uv().sub(0.5)).mul(2); return vec4((lights.rgb as any).mul(0.34).mul((lights.caustic(spot, 0) as any).x.pow(1.5)), smoothstep(1, 0.2, r)); })();
+  sm.fog = false; sm.positionNode = at; sm.scaleNode = h(7).pow(5).mul(0.0011).add(0.00030);
+  sm.colorNode = Fn(() => { const r = length(uv().sub(0.5)).mul(2); return vec4((lights.rgb as any).mul(0.75).mul((lights.caustic(spot, 0) as any).x.pow(1.5)), smoothstep(1, 0.2, r)); })();
   const snow: any = new THREE.Sprite(sm); snow.count = N; snow.frustumCulled = false; snow.layers.set(VIEWER_ONLY); group.add(snow);
 
   return { group, mirrors, snow };

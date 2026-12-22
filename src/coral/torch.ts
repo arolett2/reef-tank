@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn as FnTyped, If, Loop as LoopTyped, attribute, attributeArray, clamp, cos, cross, float, instanceIndex, int, length as lengthOf, max, min, mix, normalize, positionLocal, positionPrevious, select, smoothstep, sin, storage, normalMap, texture, vec2, transformNormalToView, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
+import { Fn as FnTyped, If, Loop as LoopTyped, attribute, attributeArray, clamp, cos, cross, float, instanceIndex, int, length as lengthOf, max, min, mix, normalize, normalView, positionLocal, positionViewDirection, positionPrevious, select, smoothstep, sin, storage, normalMap, texture, vec2, transformNormalToView, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
 import { waterVelocity } from '../life-flow';
 import { loadBlob } from '../util/blob';
 import { loadPieces } from '../util/glb';
@@ -29,7 +29,7 @@ export async function loadTorch(lights: ReefLights, clay = false) {
   // One invocation moves one whole tentacle, root to tip, so every link can hold its length.
   const step = Fn(() => {
     const first = int(instanceIndex).mul(K).toVar();
-    const prevNew = rest.element(first).xyz.toVar(), prevRest = vec3(prevNew).toVar();
+    const prevNew = rest.element(first).xyz.toVar(), prevRest = vec3(prevNew).toVar(), heading = vec3(0).toVar();
     Loop({ start: int(1), end: int(K), type: 'int' }, ({ i }: any) => {
       const id = first.add(i), here = now.element(id).xyz.toVar(), old = before.element(id).xyz, r = rest.element(id).xyz.toVar();
       const s = float(i).div(K - 1), link = r.sub(prevRest).toVar(), len = lengthOf(link);
@@ -40,7 +40,10 @@ export async function loadTorch(lights: ReefLights, clay = false) {
         const body = bodyNode.element(b), d = next.sub(body.xyz), q = max(lengthOf(d), 1e-5), reach = body.w.add(0.0025);
         If(body.w.greaterThan(0).and(q.lessThan(reach)), () => { next.addAssign(d.div(q).mul(reach.sub(q)).mul(0.5)); });
       });
-      const dir = next.sub(prevNew); next.assign(prevNew.add(dir.div(max(lengthOf(dir), 1e-6)).mul(len)));
+      const raw = next.sub(prevNew), dir0 = raw.div(max(lengthOf(raw), 1e-6)).toVar();
+      // Flesh cannot fold flat: past about 40 degrees a link leans back towards the one before it.
+      const dir = normalize(dir0.add(heading.mul(smoothstep(0.78, 0.0, dir0.dot(heading)).mul(1.4)))).toVar(); If(i.equal(1), () => { dir.assign(dir0); });
+      heading.assign(dir); next.assign(prevNew.add(dir.mul(len)));
       before.element(id).assign(vec4(here, s)); now.element(id).assign(vec4(next, s));
       prevNew.assign(next); prevRest.assign(r);
     });
@@ -50,11 +53,13 @@ export async function loadTorch(lights: ReefLights, clay = false) {
   const vAlong = varying(vec3(0), 'vAlong'), vNormal = varying(vec3(0, 1, 0), 'vTentacleNormal');
   // Pale lavender-cream fingers with green tips (owner's pick, reference V1). Colour turns over about 3 mm, never at a line.
   const along = vAlong.x, knob = vAlong.y, own = vAlong.z;
-  const tip = smoothstep(0.42, 0.86, knob), base = smoothstep(0.55, 0.0, along), vary = own.sub(0.5);
-  const skin = mix(vec3(0.34, 0.265, 0.21), vec3(0.17, 0.10, 0.055), base.mul(0.9)).mul(vary.mul(0.22).add(1)), tipSkin = vec3(0.16, 0.52, 0.30);
+  const tip = smoothstep(0.30, 0.95, knob).mul(0.9).add(smoothstep(0.66, 1, along).mul(0.10)), base = smoothstep(0.55, 0.0, along), vary = own.sub(0.5);
+  const skin = mix(vec3(0.34, 0.265, 0.21), vec3(0.17, 0.10, 0.055), base.mul(0.9)).mul(vary.mul(0.22).add(1)), tipSkin = vec3(0.17, 0.46, 0.29);
+  // Deep in the crown the fingers shade each other; at the outline light comes round through the flesh.
+  const depthShade = smoothstep(-0.05, 0.72, along).mul(0.80).add(0.20), rim = float(1).sub(normalView.dot(positionViewDirection).abs()).pow(2.2) as any;
   const mm = mix(float(3.0), float(3.6), tip);
   const m: any = clay ? new THREE.MeshPhysicalNodeMaterial({ color: 0xb9b4ad, roughness: 0.6 }) : living({
-    color: mix(skin, tipSkin, tip), tissue: mix(mix(vec3(0.60, 0.46, 0.31), vec3(0.50, 0.30, 0.13), base), vec3(0.18, 0.70, 0.36), tip), scatter: mix(float(0.05), float(0.22), smoothstep(0.0, 0.8, along)), softShadowMM: float(9), seep: vec3(0.36, 0.25, 0.17), wrap: 0.6, thicknessMM: mm, roughness: float(0.42),
+    color: mix(skin, tipSkin, tip).mul(depthShade).mul(rim.mul(-0.30).add(1)), tissue: mix(mix(vec3(0.66, 0.46, 0.33), vec3(0.50, 0.28, 0.12), base), vec3(0.20, 0.72, 0.40), tip).mul(depthShade), scatter: mix(float(0.05), float(0.16), smoothstep(0.0, 0.8, along)).add(rim.mul(0.42)), softShadowMM: float(9), seep: vec3(0.36, 0.25, 0.17), wrap: 0.6, thicknessMM: mm, roughness: float(0.30),
     glow: pigment(lights, 'green').mul(tip.mul(1.5).add(along.mul(0.05))).add(pigment(lights, 'gold').mul(0.10)),
     ao: mix(float(0.12), float(1), smoothstep(0.0, 0.8, along)),
   });
@@ -78,7 +83,7 @@ export async function loadTorch(lights: ReefLights, clay = false) {
     positionPrevious.assign(p.sub(mix(move(0), move(1), t).mul(frameSteps)));
     return p;
   })();
-  m.normalNode = transformNormalToView(normalize(vNormal));
+  m.normalNode = transformNormalToView(normalize(vNormal)); if (!clay) m.ior = 1.2;
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
   // The flesh the tentacles grow from, and the bare skeleton stalks under it.

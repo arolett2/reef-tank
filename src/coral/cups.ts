@@ -15,21 +15,21 @@ export async function loadCups(name: string) {
 export type Cups = Awaited<ReturnType<typeof loadCups>>;
 
 /** Draws the cups near the lens. The scan is too coarse to hold them: its triangles are wider than a cup. */
-export function cupField(data: Cups, parent: THREE.Object3D, makeMaterial: (mask: any, tip: any, seed: any, foot: any, deep: any) => any, o = { near: 0.62, cap: 14000 }) {
+export function cupField(data: Cups, parent: THREE.Object3D, makeMaterial: (mask: any, tip: any, seed: any, foot: any, shade: any) => any, o = { near: 0.62, cap: 14000 }) {
   const { rows, skinY: SK } = data, n = rows.length / ROW, store = storage(new THREE.StorageBufferAttribute(rows, 4), 'vec4', n * 5).toReadOnly() as any;
   const kinds = data.pieces.map((shape, id) => {
     const low = id >= 6, axial = id % 6 >= 4, cap = Math.min(low ? o.cap : 900, n), g = shape.clone(), I = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); I.setUsage(THREE.DynamicDrawUsage);
-    const at = int(instancedBufferAttribute(I) as any).mul(5), row = (k: number) => store.element(at.add(k)), below = varying(float(0)) as any, seed = varying(float(0)) as any, foot = varying(float(0)) as any;
-    const m = makeMaterial(varying(attribute('mask', 'vec4')) as any, smoothstep(7.5, 0, below), seed, foot, smoothstep(3, 18, below));
+    const at = int(instancedBufferAttribute(I) as any).mul(5), row = (k: number) => store.element(at.add(k)), seed = varying(float(0)) as any, foot = varying(float(0)) as any, under = varying(vec2(0)) as any;
+    const m = makeMaterial(varying(attribute('mask', 'vec4')) as any, under.x, seed, foot, under.y);
     m.positionNode = Fn(() => {
-      const A = row(0).toVar(), B = row(1).toVar(), C = row(2).toVar(), D = row(3).toVar(), E = row(4).toVar(), Y: any = normalize(B.xyz), Z: any = normalize(C.xyz), X: any = cross(Y, Z).mul(E.w);
+      const A = row(0).toVar(), B = row(1).toVar(), C = row(2).toVar(), D = row(3).toVar(), E = row(4).toVar(), Y: any = normalize(B.xyz), Z: any = normalize(C.xyz), X: any = cross(Y, Z).mul(E.w.fract().mul(2));
       const Q = (positionGeometry as any).mul(1e3).toVar(), x = Q.x, h = Q.y, z = Q.z, ax = axial ? 1 : 0, k = 0.5 / (axial ? data.bend.axialRadius : data.bend.radialRadius);
       // corallite.json "conform": near the foot, swap the skin the piece was modelled on for the skin it stands on
       const h0 = x.mul(x).add(z.mul(z).mul(ax)).mul(-k), q = h.sub(SK).sub(h0).toVar(), w = smoothstep(0, 0.5, q).oneMinus().toVar();
       const hs = D.x.mul(x).add(D.y.mul(z)).add(D.z.mul(x).mul(x)).add(D.w.mul(x).mul(z)).add(E.x.mul(z).mul(z)).add(E.y), gx = D.x.add(D.z.mul(x).mul(2)).add(D.w.mul(z)).toVar(), gz = D.y.add(D.w.mul(x)).add(E.x.mul(z).mul(2)).toVar();
       const N = normalGeometry as any, bent = normalize(vec3(N.x.sub(N.y.mul(w).mul(gx.add(x.mul(2 * k)))), N.y, N.z.sub(N.y.mul(w).mul(gz.add(z.mul(2 * k * ax)))))), skin = normalize(vec3(gx.negate(), 1, gz.negate())), nn = normalize(mix(bent, skin, smoothstep(0, 0.2, q).oneMinus())) as any;
       const world = (modelWorldMatrix as any).mul(vec4(A.xyz, 1)).xyz, s = A.w.mul(smoothstep(o.near, o.near * 0.7, world.sub(cameraPosition).length())).mul(1e-3);
-      below.assign(C.w); seed.assign(E.z); foot.assign(smoothstep(0.05, 0.45, q).oneMinus());
+      under.assign(vec2(E.z.floor().div(255), E.w.floor().div(255))); seed.assign(E.z.fract()); foot.assign(smoothstep(0.05, 0.45, q).oneMinus());
       (normalLocal as any).assign(normalize(X.mul(nn.x).add(Y.mul(nn.y)).add(Z.mul(nn.z))));
       const out = A.xyz.add(X.mul(x).add(Y.mul(h.add(w.mul(hs.sub(h0))).sub(SK))).add(Z.mul(z)).mul(s)); positionPrevious.assign(out); return out;
     })();

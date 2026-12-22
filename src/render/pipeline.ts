@@ -2,9 +2,9 @@ import * as THREE from 'three/webgpu';
 import { builtinAOContext, luminance, max, mix, vec3, vec4, mrt, normalView, packNormalToRGB, pass, sample, screenUV, uniform, unpackRGBToNormal } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { TankVelocityNode } from './glass';
+import { lensBlur } from './lens-blur';
 
 /** Shadows -> pre-pass -> AO -> main -> temporal AA -> depth of field -> bloom -> tone map (docs/m0/RENDERING.md section 7). */
 export function buildPipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, off: Set<string>, eye: any) {
@@ -20,7 +20,7 @@ export function buildPipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene
     main.contextNode = builtinAOContext(g.getTextureNode().sample(screenUV).r);
   }
   let image: any = off.has('aa') ? main : traa(main, depth, pre.getTextureNode('velocity'), camera);
-  if (!off.has('dof')) image = dof(image, pre.getViewZNode(), focus.distance, focus.range, focus.blur);
+  if (!off.has('dof')) image = lensBlur(image, pre.getViewZNode(), focus.distance, focus.range, focus.blur);
   if (!off.has('bloom')) image = image.add(bloom(image, 0.06, 0.35, 1.2));
   // AgX flattens colour on purpose; this puts back the saturation and contrast a camera's standard profile would add.
   const rgb = image.rgb.mul(eye).toVar(), grey = luminance(rgb), rich = max(mix(vec3(grey), rgb, 1.28), 0);
