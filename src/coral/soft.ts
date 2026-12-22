@@ -17,13 +17,13 @@ export async function loadSoft(name: SoftKind, lights: ReefLights) {
     const mask = varying(attribute('mask', 'vec4')) as any, own = varying(attribute('color_1', 'vec4')) as any, mm = mask.r.mul(10), who = own.r, r = own.g, d = p.map ? (texture(p.map).r as any).sub(0.5) : float(0);
     let color: any, glow: any, tissue: any;
     if (name === 'zoanthid') {
-      const lash = smoothstep(0.70, 0.78, r), ring = smoothstep(0.52, 0.60, r).mul(lash.oneMinus()), mouth = smoothstep(0.16, 0.08, r), stalk = smoothstep(0.65, 0.35, own.a);
+      const g = r.add(d.mul(0.24)), lash = smoothstep(0.555, 0.615, g), ring = smoothstep(0.41, 0.50, g).mul(lash.oneMinus()), mouth = smoothstep(0.16, 0.08, r), stalk = smoothstep(0.65, 0.35, own.a);
       const disc = mix(vec3(0.62, 0.13, 0.05), vec3(0.58, 0.10, 0.15), smoothstep(0.3, 0.8, who)), skirt = mix(vec3(0.05, 0.34, 0.07), vec3(0.09, 0.30, 0.10), who);
-      color = mix(mix(mix(disc, vec3(0.035, 0.012, 0.030), ring), skirt, lash), vec3(0.42, 0.40, 0.10), mouth); color = mix(color, vec3(0.13, 0.10, 0.09), stalk);
+      color = mix(mix(mix(disc, vec3(0.035, 0.012, 0.030), ring), skirt, lash), vec3(0.42, 0.40, 0.10), mouth); color = mix(color, mix(mix(vec3(0.10, 0.045, 0.075), vec3(0.055, 0.045, 0.030), smoothstep(-0.12, 0.10, d)), vec3(0.13, 0.10, 0.09), smoothstep(0.0, 0.06, own.b)), stalk);
       glow = pigment(lights, 'green').mul(lash.mul(1.1).add(mouth.mul(0.6))).add(pigment(lights, 'orange').mul(lash.oneMinus().mul(ring.oneMinus()).mul(0.9))).mul(stalk.oneMinus()); tissue = color.mul(1.6).min(0.9);
     } else {
       // Dark velvet disc, paler ribs from the mouth, scattered blisters, a thin bright rim. Each disc has its own hue.
-      const vein = smoothstep(0.35, 0.85, mask.b), rim = smoothstep(0.90, 0.99, r), mouth = smoothstep(0.14, 0.05, r), bump = smoothstep(0.10, 0.28, d);
+      const vein = smoothstep(0.02, 0.22, d), rim = smoothstep(0.90, 0.99, r), mouth = smoothstep(0.14, 0.05, r), bump = smoothstep(0.24, 0.40, d);
       color = mix(mix(vec3(0.020, 0.055, 0.110), vec3(0.055, 0.030, 0.115), smoothstep(0.35, 0.75, who)), vec3(0.030, 0.095, 0.075), smoothstep(0.8, 0.95, who));
       color = mix(color, vec3(0.10, 0.24, 0.30), vein.mul(0.55).add(bump.mul(0.35)).min(1)); color = mix(color.mul(mix(float(0.75), float(1.15), r)), vec3(0.22, 0.17, 0.30), rim.mul(0.6)); color = mix(color, vec3(0.16, 0.24, 0.20), mouth);
       glow = pigment(lights, 'cyan').mul(vein.mul(0.22).add(bump.mul(0.25)).add(0.03)).add(pigment(lights, 'green').mul(mouth.mul(0.4).add(rim.mul(0.15)))); tissue = color.mul(1.5);

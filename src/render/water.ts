@@ -65,7 +65,8 @@ export class ReefLights {
     const { rgb, band } = resolveMix(m);
     this.rgb.value.copy(rgb); this.band.copy(band);
     for (const l of this.lamps) { l.color.copy(rgb); l.intensity = this.intensity * level; }
-    this.ambient.color.copy(rgb).multiplyScalar(0.55); this.ambient.groundColor.copy(rgb).multiply(new THREE.Color(0.62, 0.56, 0.48)); this.ambient.intensity = 0.30 * level;
+    // From above: light scattered by water and surface. From below: the lamp's light off pale sand, which is what fills the shaded side of rock.
+    this.ambient.color.copy(rgb).multiplyScalar(0.62); this.ambient.groundColor.copy(rgb).multiply(new THREE.Color(1.0, 0.90, 0.76)); this.ambient.intensity = 0.52 * level;
     const part = [{ violet: m.violet, royal: m.royal * 0.7 }, { blue: m.blue, cyan: m.cyan, royal: m.royal * 0.3 }, { white: m.white * 0.55 }, { white: m.white * 0.45, warm: m.warm }]
       .map((p) => resolveMix({ violet: 0, royal: 0, blue: 0, cyan: 0, white: 0, warm: 0, ...p }).rgb);
     const sum = part.reduce((a, c) => a.add(c), new THREE.Color(0, 0, 0));

@@ -1,6 +1,6 @@
 """Step 4. Evidence: 6 views, clay above and textured below, tentacles swept from the settled chains.
   blender -b --factory-startup --python-exit-code 1 -P assets/torch/turntable.py            -> assets/torch/turntable.png
-  ... -- <out.png> <view[,view]> <clay|tex|attr|base> [size] [notent]                       one-off test pictures"""
+  ... -- <out.png> <view[,view]> <clay|tex|attr|base> [size] [notent|cut]      cut = keep only the tentacle roots                       one-off test pictures"""
 import sys, pathlib, time; sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from torchlib import *
 from mathutils import Vector
@@ -18,7 +18,7 @@ def tentacles(sides=14):
 sc = reset(48, (640, 640)); sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'
 def load_glb(f): bpy.ops.import_scene.gltf(filepath=str(OUT/f)); return [o for o in bpy.context.selected_objects if o.type == 'MESH'][0]
 disc, skel = load_glb('torch-disc.glb'), load_glb('torch-skeleton.glb')
-yup = lambda v: np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1); tv, tf, ts = tentacles(); tent = mesh('tentacles', yup(tv), tf, cols=dict(s=np.repeat(ts[:, None], 3, 1)))
+yup = lambda v: np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1); tv, tf, ts = tentacles(); tf = tf[ts[tf].max(1) < 0.22] if 'cut' in args else tf; tent = mesh('tentacles', yup(tv), tf, cols=dict(s=np.repeat(ts[:, None], 3, 1)))
 def mat(name, col, rough=.5, sss=0, radius=(1, .6, .3), coat=0):
     m = bpy.data.materials.new(name); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*col, 1); b.inputs['Roughness'].default_value = rough
     b.inputs['Subsurface Weight'].default_value = sss; b.inputs['Subsurface Radius'].default_value = radius; b.inputs['Subsurface Scale'].default_value = 0.003; b.inputs['Coat Weight'].default_value = coat; b.inputs['Coat Roughness'].default_value = 0.25; return m
@@ -35,6 +35,8 @@ def normal(m, img):
 dn, dd = [next(v for k, v in imgs.items() if w in k) for w in ('normal', 'detail')]; dd.colorspace_settings.name = 'Non-Color'; att = disc.data.color_attributes[0].name
 flesh = mat('flesh', (.4, .3, .2), .4, .7, coat=.35); link_tint(flesh, dd, None, (.36, .27, .18), (.52, .46, .33), att); normal(flesh, dn); clayd = mat('clayd', (.45, .44, .42), .65); normal(clayd, dn)
 clays = mat('clays', (.45, .44, .42), .8); normal(clays, next(n.image for n in skel_m.node_tree.nodes if n.type == 'TEX_IMAGE' and 'normal' in n.image.name))
+skel_m = mat('skel', (.5, .5, .5), .85); st = {('n' if 'normal' in n.image.name else 'b'): n.image for n in skel.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE'}; normal(skel_m, st['n'])   # COLOR_0 is data, so it must not multiply the texture
+bt = skel_m.node_tree.nodes.new('ShaderNodeTexImage'); bt.image = st['b']; skel_m.node_tree.links.new(bt.outputs[0], skel_m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
 tm = mat('tent', (.4, .3, .2), .38, .85, (1, .75, .5), .35); nt = tm.node_tree; a = nt.nodes.new('ShaderNodeVertexColor'); a.layer_name = 's'; r = nt.nodes.new('ShaderNodeValToRGB'); e = r.color_ramp.elements; e[0].color = (.40, .30, .21, 1); e[0].position = 0; e[1].position = 1; e[1].color = (.55, .80, .42, 1); x = e.new(.6); x.color = (.56, .47, .37, 1); x = e.new(.90); x.color = (.52, .55, .36, 1); nt.links.new(a.outputs[0], r.inputs[0]); nt.links.new(r.outputs[0], nt.nodes['Principled BSDF'].inputs['Base Color'])
 def attr_mat(name, ch):
     m = bpy.data.materials.new('attr'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); a = nt.nodes.new('ShaderNodeVertexColor'); a.layer_name = name; e = nt.nodes.new('ShaderNodeEmission'); o = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(e.outputs[0], o.inputs[0])
@@ -46,7 +48,7 @@ def light(loc, e, size): l = bpy.data.objects.new('l', bpy.data.lights.new('l', 
 light((-.35, -.35, .75), 9, .18); light((.6, -.2, .25), 2.2, .4); light((.1, .7, .4), 3, .3)
 cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.clip_start = .002
 Yz = lambda v: Vector((v[0], -v[2], v[1]))
-VIEWS = dict(front=((0, .012, 0), (0, .16, 1), .74, 70), right=((0, .012, 0), (1, .16, 0), .74, 70), back=((0, .012, 0), (0, .16, -1), .74, 70), left=((0, .012, 0), (-1, .16, 0), .74, 70), top=((0, .03, 0), (0.02, 1, .12), .74, 70),
+VIEWS = dict(front=((0, .012, 0), (0, .16, 1), .56, 70), right=((0, .012, 0), (1, .16, 0), .56, 70), back=((0, .012, 0), (0, .16, -1), .56, 70), left=((0, .012, 0), (-1, .16, 0), .56, 70), top=((0, .03, 0), (0.02, 1, .12), .56, 70),
              close=((.004, .062, .03), (.05, .30, 1), .20, 70), stalks=((0, -.035, 0), (.3, -.05, 1), .36, 70), base=((.0, -.075, .02), (-.3, .1, 1), .17, 70), disc=(tuple(HEADS[3, :3]), (.15, .9, 1), .105, 70), lip=(tuple(HEADS[3, :3]+[0, -.007, 0]), (.4, -.02, 1), .11, 70), mouth=(tuple(HEADS[5, :3]), (.1, 1.4, .8), .05, 70), under=((0, -.01, 0), (.4, -.28, 1), .40, 70), photo=((0, .058, 0), (.1, .30, 1), .50, 75))
 def shot(view, mode, size=640, tents=True, out=None):
     c, d, dist, lens = VIEWS[view]; c, d = Yz(c), Yz(d).normalized(); cam.location = c+d*dist; cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = lens; tent.hide_render = not tents; sc.render.resolution_x = sc.render.resolution_y = size

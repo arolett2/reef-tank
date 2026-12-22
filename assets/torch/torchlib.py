@@ -13,7 +13,7 @@ def load():
     meta = json.loads((OUT/'torch.json').read_text()); blob = (OUT/'torch.bin').read_bytes()
     return {k: np.frombuffer(blob, '<f4', int(np.prod(l['shape'])), l['offset']).reshape(l['shape']).astype(np.float64) for k, l in meta['layout'].items()}
 D = load(); HEADS = D['heads']; NH = len(HEADS)
-ROOTS = D['chains'][:, 0, :3]; OWNER = D['tentacles'][:, 3].astype(int)
+ROOTS = D['chains'][:, 0, :3]; OWNER = D['tentacles'][:, 3].astype(int); rng_ = np.random.default_rng(5).uniform(0.6, 1.25, len(OWNER))
 
 def frame(h):
     a = HEADS[h, 4:7]; u = unit(np.cross(a, [0.3, 0.1, 1.0])); return a, u, np.cross(a, u)     # same frame as settle.py
@@ -40,39 +40,43 @@ def ring_noise(th, n, seed):
     c = np.stack([np.cos(th), np.sin(th), np.full_like(th, seed*7.7)], -1); return noise(c, 2*math.pi/n/2, seed)
 
 # ---------- stalks ----------
-# Heads share stems the way a phaceloid colony buds: neighbours meet low down, at different heights.
-_groups = [dict(heads=(0, 7), node=(-4, -46, -21), base=(-9, -118, -15)),
-           dict(heads=(2, 4, 5), node=(-15, -60, 12), base=(-12, -118, 12)),
-           dict(heads=(1, 3, 6), node=(20, -38, 7), base=(13, -118, 4))]
-_pre = {3: (17, -14, 24), 5: (-3, -8, 2), 2: (-21, -20, 3), 6: (27, -13, 12)}                     # extra way points, mm
-STALK_R = np.array([8.3, 7.7, 8.0, 7.4, 8.4, 8.8, 7.6, 8.1])*MM
+# Four stems reach the rock. Every other head buds off one of them, at its own depth, and leaves it at an angle, so crotches stay sharp.
+_stems = {4: ((-13, -36, 33), (-20, -118, 25)), 6: ((31, -52, 5), (30, -118, -6)), 0: ((-29, -61, -18), (-25, -118, -21)), 7: ((10, -76, -24), (6, -118, -21))}     # way points, mm
+_buds = {3: 4, 1: 6, 2: 0, 5: 7}                                                                   # head: stem it leaves
+_pre = {5: (4, -6, -9)}                                                                           # extra way points, mm
+STALK_R = np.array([7.9, 7.4, 7.6, 7.6, 8.0, 8.3, 7.8, 7.7])*MM
 STRAIGHT = 0.016
 def _path(h):
-    a, u, v = frame(h); c = HEADS[h, :3]; g = next(g for g in _groups if h in g['heads'])
-    pts = [c-a*STRAIGHT]+([np.array(_pre[h])*MM] if h in _pre else [])+[np.array(g['node'])*MM, np.array(g['base'])*MM]
-    tan = [-a]+[unit(unit(pts[i+1]-pts[i])+unit(pts[i]-pts[i-1])) for i in range(1, len(pts)-1)]+[np.array([0, -1.0, 0])]
+    a, u, v = frame(h); c = HEADS[h, :3]; bud = h in _buds; node, base = [np.array(x)*MM for x in _stems[_buds.get(h, h)]]
+    pts = [c-a*STRAIGHT]+([np.array(_pre[h])*MM] if h in _pre else [])+[node]+([] if bud else [base])
+    tan = [-a]+[unit(unit(pts[i+1]-pts[i])+unit(pts[i]-pts[i-1])) for i in range(1, len(pts)-1)]+[unit(unit(pts[-1]-pts[-2])+[0, -0.25, 0]) if bud else np.array([0, -1.0, 0])]
     line = [c-a*STRAIGHT*t for t in np.linspace(0, 1, 9)[:-1]]
     for i in range(len(pts)-1):
         L = np.linalg.norm(pts[i+1]-pts[i]); t = np.linspace(0, 1, 60)[:-1, None]
         line += list((2*t**3-3*t**2+1)*pts[i]+(t**3-2*t**2+t)*L*tan[i]+(3*t**2-2*t**3)*pts[i+1]+(t**3-t**2)*L*tan[i+1])
-    line = np.array(line+[pts[-1]]); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+    line = np.array(line+[pts[-1]]); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]; joint = s[np.argmin(np.linalg.norm(line-node, axis=1))]
     q = np.arange(0, s[-1], 0.002); P = np.stack([np.interp(q, s, line[:, i]) for i in range(3)], 1)
-    wob = smooth(0.018, 0.045, q)[:, None]*np.stack([noise(np.c_[q, q*0+h, q*0+k], 0.022, 40+k) for k in range(3)], 1)*0.0016; P = P+wob   # no stalk is a clean curve
+    P = P+smooth(0.018, 0.045, q)[:, None]*np.stack([noise(P, 0.024, 40+k) for k in range(3)], 1)*0.0024                     # no stalk is a clean curve
     T = unit(np.gradient(P, axis=0)); U = np.zeros_like(P); w = u
     for i in range(len(P)): w = unit(w-T[i]*(w@T[i])); U[i] = w
-    return dict(s=q, P=P, T=T, U=U, V=np.cross(U, T)*1.0)                                          # at the head V equals the head's v
+    return dict(s=q, P=P, T=T, U=U, V=np.cross(U, T)*1.0, end=q[-1] if bud else 9.0, joint=joint)      # at the head V equals the head's v
 PATHS = [_path(h) for h in range(NH)]
 
 def stalk_radius(h, d, th, y=None):
     """Skeleton radius d metres below the head centre."""
-    r = STALK_R[h]; rim = outline(h, th)*0.95
+    r = STALK_R[h]; rim = outline(h, th)*0.95; S = PATHS[h]
     oval = r*(1+0.09*np.cos(2*th+h*1.7)+0.05*np.cos(3*th+h))
-    grow = np.interp(d/MM, [30, 60, 110, 160], [0, 0.6, 1.8, 3.2])*MM                              # older skeleton is thicker
+    grow = 0.0004*smooth(0.03, 0.09, d)+(0.0009*smooth(S['joint']-0.004, S['joint']+0.022, d) if S['end'] > 1 else -0.0022*smooth(S['end']-0.007, S['end'], d))      # a stem that carries a bud is thicker below it
     q = d/MM+3*np.cos(th+h)*0.35; collar = 0
     for k, (at, amp) in enumerate(zip(np.array([27, 38, 46, 59, 67, 81, 95, 104])+(h*37 % 11)-5, [0.55, 0.35, 0.6, 0.4, 0.5, 0.35, 0.5, 0.4])):
         x = q-at-1.3*np.cos(2*th+k*1.9+h); collar = collar+amp*np.exp(-np.where(x < 0, (x/0.9)**2, (x/4.2)**2))    # growth stops: a sharp upper lip, then a slow taper
-    out = oval+grow+collar*MM*0.8+(rim-oval)*np.exp(-(np.maximum(d-0.003, 0)/0.0085)**1.25)
-    return out if y is None else out+0.010*np.exp(-np.maximum(y+0.105, 0)/0.008)
+    out = oval+grow+collar*MM*0.9+(rim-oval)*np.exp(-(np.maximum(d-0.003, 0)/0.0115)**1.35)
+    return out if y is None else out+np.maximum(0.0036+0.0034*np.cos(th+h*2.3)+0.0022*np.cos(3*th+h), 0)*np.exp(-np.maximum(y+0.105, 0)/(0.010+0.005*np.cos(2*th+h)))
+
+def ribs(h, d, th, p):
+    """48 ribs round a stalk, every second one stronger, -1..1. The skeleton is cut with them and the hem of the flesh shows them."""
+    t2 = th+0.10*np.sin(d/MM/19+h)+0.045*noise(p, 0.008, 70+h)+0.018*noise(p, 0.0028, 50+h); c1, c2 = np.cos(24*t2), np.cos(48*t2)
+    return (0.62*c2+0.38*c1)*(1+0.35*noise(np.stack(np.broadcast_arrays(np.cos(th)*9*MM, np.sin(th)*9*MM, d*0.15), -1), 0.0024, 90+h))
 
 def stalk_coords(p, h):
     """Distance below the head, angle round the stalk and distance from its axis, for points p."""
@@ -83,28 +87,27 @@ def stalk_coords(p, h):
     return S['s'][j]+al, np.arctan2((rv*S['V'][j]).sum(1), (rv*S['U'][j]).sum(1)), np.linalg.norm(rv, axis=1)
 
 # ---------- fleshy disc ----------
-RINGS = 27
+RINGS, RIM0, EDGE = 26, 11, 23                                                                     # rings RIM0..EDGE are the visible roll and hem
+ROLL, OVER = 4.5, 2.3                                                                              # mm: radius of the rolled rim, and how far it stands out past the disc radius
 def _lip(h, th):
-    wave = 0.55*ring_noise(th, 5, 60+h)+0.45*ring_noise(th, 13, 80+h); return np.clip(8.6+3.6*wave, 5.0, 12.0)*MM, ring_noise(th, 13, 80+h)
+    wave = 0.78*ring_noise(th, 4, 60+h)+0.30*ring_noise(th, 11, 80+h); return np.clip(8.6+5.6*wave, 5.0, 12.0)*MM
 def disc_surface(h, th, k):
-    """Points for angles th (N) and ring positions k (M, 0..RINGS-1): returns [N, M, 3], radius, depth below the head, lip mask, root swelling."""
-    R = outline(h, th)/MM; L, wave = _lip(h, th); L = L/MM; rad, dep = [], []
+    """Points for angles th (N) and ring positions k (M, 0..RINGS-1): returns [N, M, 3], radius, depth below the head, lip mask, distance above the hem."""
+    R = outline(h, th)/MM; L = _lip(h, th)/MM; rad, dep = [], []; o = np.ones_like(R)
     Rs = lambda d: stalk_radius(h, np.asarray(d)*MM, th)/MM
     def top(r): rho = r/R; return -(2.0*(1-rho**2)+1.7*np.exp(-(r/3.3)**2))
-    o = np.ones_like(R)
-    pleat = 0.13*np.cos(11*th+2.0*np.cos(th+h))
-    crest = top(0.95)
-    for r, z in ((0.04, 3.6), (0.16, 2.2), (0.38+0.4*pleat, 0.75)): rad.append(r*o); dep.append(crest+z)
+    pleat = 0.13*np.cos(11*th+2.0*np.cos(th+h)); crest = top(0.95); over = OVER+0.9*ring_noise(th, 5, 90+h)
+    for r, z in ((0.04, 3.6), (0.16, 2.2), (0.27+0.35*pleat, 0.75)): rad.append(r*o); dep.append(crest+z)
     rad.append((0.95+pleat)*o); dep.append(crest+0.02)
     for r in (1.8, 2.9, 4.3, 5.8): rad.append(r*o); dep.append(top(r))
-    for f in np.linspace(0, 1, 8)[1:]: r = 5.8+(R-5.8)*f; rad.append(r); dep.append(top(r))         # 15 rings to here
-    for f in (0.36, 0.74, 1.12, 1.5): rad.append(R+1.9*np.sin(f)); dep.append(1.9*(1-np.cos(f))+0.0*o)
-    hang = L-1.9
-    for f, th_ in ((0.22, 1.75), (0.45, 1.45), (0.68, 1.45)): d = 1.9+hang*f; rad.append(Rs(d)+th_); dep.append(d)
-    puff = 1.85+0.75*wave                                                                          # the edge swells where it hangs low, thins between
-    d = 1.9+hang*0.88; rad.append(Rs(d)+puff); dep.append(d)
-    d = 1.9+hang; rad.append(Rs(d)+puff*0.72); dep.append(d)
-    rad.append(Rs(d)+0.15); dep.append(d-0.25); rad.append(Rs(d)-0.9); dep.append(d-1.3); rad.append(Rs(d)-1.4); dep.append(d-2.2)
+    rz = np.clip(0.62*L, 3.1, ROLL); cr_ = R+over-ROLL; f0 = 0.22; r0 = cr_+ROLL*math.sin(f0); z0 = top(r0)      # the roll starts where the dome has the same slope
+    for f in np.linspace(0, 1, 6)[1:]: r = 5.8+(r0-5.8)*f; rad.append(r); dep.append(top(r))         # rings 8..12
+    for f in np.linspace(f0, math.pi/2, 6)[1:]: rad.append(cr_+ROLL*math.sin(f)); dep.append(z0+rz*(math.cos(f0)-math.cos(f)))       # ..17
+    d0 = dep[-1]; kz = L-d0; slope = (Rs(L)-Rs(L-0.6))/0.6                                          # then one smooth curve in to the stalk, thinning all the way
+    for t in (0.2, 0.42, 0.64, 0.84, 1.0):                                                           # ..22
+        a_, b_, c_, e_ = 2*t**3-3*t**2+1, t**3-2*t**2+t, 3*t**2-2*t**3, t**3-t**2
+        d = a_*d0+b_*kz*0.9+c_*L+e_*kz; r = a_*rad[17]+c_*(Rs(L)+0.32)+e_*kz*slope; rad.append(np.maximum(r, Rs(d)+0.32)); dep.append(d)
+    rad.append(Rs(L)-0.05); dep.append(L+0.12); rad.append(Rs(L)-0.9); dep.append(L-0.5); rad.append(Rs(L)-1.4); dep.append(L-1.4)
     rad, dep = np.stack(rad, 1), np.stack(dep, 1); assert rad.shape[1] == RINGS, rad.shape
     i = np.clip(np.floor(k).astype(int), 0, RINGS-2); t = (k-i)[None]
     def cr(a):
@@ -114,39 +117,45 @@ def disc_surface(h, th, k):
     slit = 1.9*np.exp(-(r/2.6)**2); g = th[:, None]+h/2                                            # rings close on a slit along the disc's long axis, not on a point
     ex = np.cos(th)[:, None]*r+slit*np.cos(g)*math.cos(-h/2); ey = np.sin(th)[:, None]*r+slit*np.cos(g)*math.sin(-h/2)
     p = c+(ex[..., None]*u+ey[..., None]*v-z[..., None]*a)*MM
-    lip = smooth(20, 23, k)[None]*smooth(26, 24, k)[None]*np.ones((len(th), 1))
-    return p, r, z, lip
+    hem = L[:, None]-z; lip = smooth(3.2, 0.3, hem)*smooth(16, 18, k)[None]
+    return p, r, z, lip, hem
 def grid_normals(p):
     """Normals of a [theta, ring] sheet closed in theta (first column repeated at the end)."""
     q = p[:-1]; dt = np.roll(q, -1, 0)-np.roll(q, 1, 0); dk = np.gradient(q, axis=1); n = unit(np.cross(dt, dk)); return np.concatenate([n, n[:1]])
 def disc_detail(h, th, k, fine):
-    p, r, z, lip = disc_surface(h, th, k); n = grid_normals(p); a, u, v = frame(h)
+    p, r, z, lip, hem = disc_surface(h, th, k); n = grid_normals(p); a, u, v = frame(h)
     if (n[:, 12]@a).mean() < 0: n = -n
-    R = outline(h, th)[:, None]/MM; top = smooth(18.5, 16.5, k)[None]; mound = np.zeros(p.shape[:2]); T = np.flatnonzero(OWNER == h); W = np.zeros(p.shape[:2])
-    for t in T:                                                                                    # flesh climbs each tentacle root
+    R = outline(h, th)[:, None]/MM; mound = np.zeros(p.shape[:2]); T = np.flatnonzero(OWNER == h); W = np.zeros(p.shape[:2])
+    for t in T:                                                                                    # each tentacle leaves the flesh through its own small swelling
         rad = D['tentacles'][t, 0]; dr = unit(D['chains'][t, 1, :3]-ROOTS[t]); tilt = 1-np.clip(dr@a, 0, 1)
-        e = p-(ROOTS[t]+dr*0.0005); d = np.linalg.norm(e, axis=-1); near = d < rad*3
-        w = np.zeros_like(d); w[near] = np.exp(-(d[near]/(rad*1.25))**4)*rad*(0.55+0.62*tilt); mound = mound+w**5; W = np.maximum(W, w)
-    mound = mound**0.2*smooth(21, 17, k)[None]
-    q = p+n*mound[..., None]; g = np.zeros_like(r)
+        e = p-(ROOTS[t]+dr*0.0009); d = np.linalg.norm(e, axis=-1); near = d < rad*2.6
+        w = np.zeros_like(d); w[near] = np.exp(-(d[near]/(0.00118+0.0005*tilt))**2)*(0.65+0.55*tilt)*rng_[t]*MM; mound = mound+w**4; W = np.maximum(W, w)
+    mound = mound**0.25*smooth(19, 16, k)[None]
+    if not fine:                                                                                   # the light mesh carries only bumps it can hold; the normal map has the rest
+        for _ in range(2): m_ = mound[:-1]; m_ = (np.roll(m_, 1, 0)+2*m_+np.roll(m_, -1, 0))/4; mound = np.concatenate([m_, m_[:1]])
+        mound[:, 1:-1] = (mound[:, :-2]+4*mound[:, 1:-1]+mound[:, 2:])/6
+    q = p+n*mound[..., None]
     ph = th[:, None]+0.05*np.sin(5*th[:, None]+h)+0.02*noise(p, 0.004, 5)
-    val = lambda m: np.exp(-(np.sin(m*ph/2)/0.30)**2)
+    val = lambda m: np.exp(-(np.sin(m*ph/2)/0.42)**2)
     inner = smooth(2.0, 3.6, r)*smooth(0, 0.3, 1-r/(R*1.05))*(k < 18)
     g = np.maximum(val(24), val(48)*0.8*smooth(3.5, 6.0, r))*inner
-    side = smooth(16, 19, k)[None]*smooth(25, 23, k)[None]; stripes = val(40)*side
+    skirt = smooth(16, 19, k)[None]; show = skirt*smooth(4.6, 0.4, hem)*smooth(24, 23, k)[None]; rib = ribs(h, z*MM, th[:, None], p)      # skeleton ribs print through where the hem is thin
     if fine:
-        q = q-n*(g*0.17*(1-0.8*np.clip(W/0.001, 0, 1))+stripes*0.10+0)[..., None]*MM
-        q = q+n*((fbm(p, 0.0022, 3, 11)*0.10+noise(p, 0.0005, 17)*0.018)*smooth(1.5, 3, k)[None])[..., None]*MM   # wet flesh: low, soft, uneven
-    mouth = np.clip(smooth(4.5, 1.8, k)[None]*np.ones_like(g)+0.75*g*(1-np.clip(W/0.0012, 0, 1))+0.25*stripes, 0, 1)
-    return dict(p=q, r=r, z=z, lip=lip, mouth=mouth, mound=np.clip(W/0.0016, 0, 1), groove=g, stripes=stripes, side=side)
+        q = q-n*(g*0.13*(1-0.8*np.clip(W/0.001, 0, 1)))[..., None]*MM+n*(show*rib*0.15)[..., None]*MM
+        q = q+n*((fbm(p, 0.0022, 3, 11)*0.10+noise(p, 0.0005, 17)*0.018)*smooth(1.5, 3, k)[None]*(1-0.5*skirt))[..., None]*MM   # wet flesh: low, soft, uneven
+    stripes = show*np.clip(-rib, 0, 1); mouth = np.clip(smooth(4.5, 1.8, k)[None]*np.ones_like(g)+0.75*g*(1-np.clip(W/0.0012, 0, 1))+0.30*stripes, 0, 1)
+    return dict(p=q, r=r, z=z, lip=lip, mouth=mouth, mound=np.clip(W/0.0012, 0, 1), groove=g, stripes=stripes, show=show)
 
-def disc_mesh(h, nth, sub, fine):
-    """Quad sheet for one head. sub = samples per ring step."""
+def disc_mesh(h, nth, sub, fine, spend=False):
+    """Quad sheet for one head. sub = samples per ring step. spend: every second column is dropped on the flat middle and the hidden tuck."""
     th = np.linspace(0, 2*np.pi, nth+1); k = np.linspace(0, RINGS-1, (RINGS-1)*sub+1); d = disc_detail(h, th, k, fine)
     for key in ('p', 'mouth', 'lip', 'mound', 'groove'): d[key][-1] = d[key][0]
-    M = len(k); i, j = np.meshgrid(np.arange(nth), np.arange(M-1), indexing='ij'); f = np.stack([i*M+j, (i+1)*M+j, (i+1)*M+j+1, i*M+j+1], -1).reshape(-1, 4)
-    a = frame(h)[0]; m = f[(12*sub)::(M-1)][:8]; q = d['p'].reshape(-1, 3); nn = np.cross(q[m[:, 1]]-q[m[:, 0]], q[m[:, 3]]-q[m[:, 0]])
+    M = len(k); i, j = np.meshgrid(np.arange(nth), np.arange(M-1), indexing='ij')
+    def vid(i, j): return np.where(spend & ((j <= RIM0-2) | (j > EDGE)), i-i % 2, i)*M+j
+    f = np.stack([vid(i, j), vid(i+1, j), vid(i+1, j+1), vid(i, j+1)], -1).reshape(-1, 4)
+    a = frame(h)[0]; m = (np.arange(8)*2)*(M-1)+12*sub; q = d['p'].reshape(-1, 3); nn = np.cross(q[f[m, 1]]-q[f[m, 0]], q[f[m, 3]]-q[f[m, 0]])
     if (nn@a).mean() < 0: f = f[:, ::-1]
+    if spend: t = np.concatenate([f[:, :3], f[:, [0, 2, 3]]]); f = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
     uv = np.stack(np.broadcast_arrays((th/(2*np.pi))[:, None], (k/(RINGS-1))[None]), -1)
     cell = np.array([h % 2, h//2]); pad = np.array([0.004, 0.014]); uv = (cell+pad+uv*(1-2*pad))*np.array([0.5, 0.25])
     return d, f, uv.reshape(-1, 2)

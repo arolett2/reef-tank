@@ -49,11 +49,11 @@ class Vol:
     """dense array on a regular grid; index (i,j,k) sits at (lo+ijk)*h"""
     def __init__(s, a, lo, h): s.a = a; s.lo = np.asarray(lo, np.int64); s.h = h
     def grid(s, bg):
-        g = vdb.FloatGrid(bg); g.copyFromArray(s.a, ijk=tuple(int(v) for v in s.lo), tolerance=0); g.transform = vdb.createLinearTransform(voxelSize=s.h); g.gridClass = vdb.GridClass.LEVEL_SET; return g
+        g = vdb.FloatGrid(bg); g.copyFromArray(np.ascontiguousarray(s.a), ijk=tuple(int(v) for v in s.lo), tolerance=0); g.transform = vdb.createLinearTransform(voxelSize=s.h); g.gridClass = vdb.GridClass.LEVEL_SET; return g
     def sample(s, p, chunk=2_000_000):
         out = []
         for c in range(0, len(p), chunk):
-            q = p[c:c+chunk]/s.h-s.lo; q = np.clip(q, 0, np.array(s.a.shape)-1.001); i = q.astype(np.int64); f = (q-i).astype(np.float32); r = 0; n1, n2 = s.a.shape[1:3]; A = s.a.reshape(-1, *s.a.shape[3:]); b0 = (i[:, 0]*n1+i[:, 1])*n2+i[:, 2]
+            q = p[c:c+chunk]/s.h-s.lo; q = np.clip(q, 0, np.array(s.a.shape[:3])-1.001); i = q.astype(np.int64); f = (q-i).astype(np.float32); r = 0; n1, n2 = s.a.shape[1:3]; A = s.a.reshape(-1, *s.a.shape[3:]); b0 = (i[:, 0]*n1+i[:, 1])*n2+i[:, 2]
             for a in (0, 1):
                 for b in (0, 1):
                     for d in (0, 1):
@@ -79,12 +79,16 @@ def blur(a, r, passes=2):
     return a
 def down(a, k): s = [n//k*k for n in a.shape]; b = a[:s[0], :s[1], :s[2]]; return b.reshape(s[0]//k, k, s[1]//k, k, s[2]//k, k).mean((1, 3, 5))
 def components(P, F):
-    """label per vertex by union of connected faces"""
-    L = np.arange(len(P)); E = np.concatenate([F[:, :2], F[:, 1:]])
+    """label per vertex: hook roots to smaller roots, then compress"""
+    L = np.arange(len(P)); u = np.concatenate([F[:, 0], F[:, 1]]); v = np.concatenate([F[:, 1], F[:, 2]])
     while True:
-        m = np.minimum(L[E[:, 0]], L[E[:, 1]]); N = L.copy(); np.minimum.at(N, E[:, 0], m); np.minimum.at(N, E[:, 1], m); N = N[N]; N = N[N]
-        if (N == L).all(): return L
-        L = N
+        a, b = L[u], L[v]; k = a != b
+        if not k.any(): return L
+        u, v, a, b = u[k], v[k], a[k], b[k]; np.minimum.at(L, np.maximum(a, b), np.minimum(a, b))
+        while True:
+            N = L[L]
+            if (N == L).all(): break
+            L = N
 def largest(P, F):
     L = components(P, F); u, n = np.unique(L, return_counts=True); k = L == u[n.argmax()]; m = np.cumsum(k)-1; return P[k], m[F[k[F[:, 0]]]]
 def normals(P, F):

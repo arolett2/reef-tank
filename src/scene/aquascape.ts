@@ -11,21 +11,22 @@ export const ROCKS: { id: number; x: number; z: number; turn: number; sink: numb
   { id: 1, x: -0.30, z: -0.31, turn: 0.15, sink: 0.018 },
   { id: 3, x: 0.33, z: -0.32, turn: -0.35, sink: 0.018 },
   { id: 2, x: -0.24, z: -0.33, turn: 0.5, sink: 0.012 },
-  { id: 4, x: 0.05, z: -0.24, turn: 0.3, sink: 0.014 },
+  { id: 4, x: 0.05, z: -0.222, turn: 0.3 + Math.PI, sink: 0.010 },
   { id: 5, x: 0.14, z: -0.10, turn: 1.1, sink: 0.012 },
 ];
 /** Corals by place on the reef. Light lovers high, torch low with 15 cm of clear water round it. `lean` = how far the colony tilts with the rock. */
 export const CORALS: { kind: string; label: string; x: number; z: number; turn: number; scale: number; sink: number; lean: number; close: number }[] = [
-  { kind: 'hyacinthus', label: 'Table Acropora', x: -0.24, z: -0.29, turn: 0.4, scale: 1, sink: 0.006, lean: 0.35, close: 0.16 },
+  { kind: 'hyacinthus', label: 'Table Acropora', x: -0.215, z: -0.30, turn: 0.4, scale: 1, sink: 0.010, lean: 0.12, close: 0.16 },
   { kind: 'secale', label: 'Purple Acropora', x: 0.36, z: -0.33, turn: 1.0, scale: 0.8, sink: 0.006, lean: 0.35, close: 0.16 },
   { kind: 'seriatopora', label: "Bird's nest coral", x: -0.45, z: -0.27, turn: 2.0, scale: 0.75, sink: 0.006, lean: 0.4, close: 0.16 },
   { kind: 'goniastrea', label: 'Brain coral', x: 0.27, z: -0.21, turn: 0.2, scale: 0.8, sink: 0.008, lean: 0.8, close: 0.15 },
   { kind: 'pavona', label: 'Cactus coral', x: 0.46, z: -0.26, turn: 0.8, scale: 0.55, sink: 0.008, lean: 0.5, close: 0.16 },
   { kind: 'mussa', label: 'Meat coral', x: -0.14, z: -0.13, turn: 0, scale: 0.6, sink: 0.010, lean: 0.4, close: 0.16 },
-  { kind: 'zoanthid', label: 'Zoanthids', x: -0.36, z: -0.19, turn: 0, scale: 0.8, sink: 0.003, lean: 1, close: 0.13 },
-  { kind: 'mushroom', label: 'Mushroom corals', x: 0.36, z: -0.16, turn: 0, scale: 0.8, sink: 0.003, lean: 1, close: 0.13 },
+  { kind: 'zoanthid', label: 'Zoanthids', x: -0.375, z: -0.232, turn: 0, scale: 0.7, sink: 0.020, lean: 0.5, close: 0.13 },
+  { kind: 'mushroom', label: 'Mushroom corals', x: 0.140, z: -0.088, turn: 0, scale: 0.72, sink: 0.007, lean: 0.8, close: 0.13 },
 ];
-export const TORCH = { x: 0.05, z: -0.23 };
+/** The torch's stalks reach 105 mm below its origin; `rise` leaves the lower part inside the rock. */
+export const TORCH = { x: 0.05, z: -0.250, rise: 0.022 };
 
 /** Builds rock and sand. `ground(x, z)` finds the surface by ray, so everything rests on what is really there. */
 export async function buildReef(scene: THREE.Scene, lights: ReefLights) {

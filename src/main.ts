@@ -36,7 +36,7 @@ async function start() {
   buildShell(scene, lights, { mirrors: !off.has('mirrors') });
 
   const reef = await buildReef(scene, lights); if (reef.missing.length) console.warn('reef parts not built yet:', reef.missing.join(', '));
-  const torch = await loadTorch(lights, clay), torchSeat = reef.seat(TORCH.x, TORCH.z, 0, 0, 0.012); torch.mesh.position.copy(torchSeat.at); scene.add(torch.mesh);
+  const torch = await loadTorch(lights, clay), torchSeat = reef.seat(TORCH.x, TORCH.z, 0, 0, -TORCH.rise); torch.mesh.position.copy(torchSeat.at); scene.add(torch.mesh);
   const corals: { update(c: THREE.Camera): void }[] = [reef], spots: Spot[] = [], solids: Ball[] = [...reef.solids];
   const planned = params.has('lineup') ? [] : await Promise.all(CORALS.map(async (c) => {
     if (!(await exists(`/assets/${c.kind}/${c.kind}.glb`))) { console.warn('coral not built yet:', c.kind); return null; }
