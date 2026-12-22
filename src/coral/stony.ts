@@ -4,6 +4,7 @@ import { living, pigment } from '../render/living-material';
 import type { ReefLights } from '../render/water';
 import { loadBlob } from '../util/blob';
 import { loadPieces } from '../util/glb';
+import { branchTips } from './branches';
 import { cupField } from './cups';
 import { polypField, type PolypLook } from './polyps';
 
@@ -48,7 +49,7 @@ export async function loadStony(name: string, lights: ReefLights, over: Partial<
       field = polypField(blob.array('polyps'), o, look);
     }
     // On cups the "edge" mask marks lips; keep the growing-tip colour for the tube cups at branch ends and let side cups only pale at the rim.
-    const cups = skin.cups ? await cupField(blob.array('polyps'), o, (m) => make({ map: null, normalMap: null }, vec4(m.r, m.g.mul(m.r.mul(0).add(skin.cups!.lip)), m.b, m.a)), { near: 0.62, size: skin.cups.size, cap: 5200 }) : null;
+    const cups = skin.cups ? await cupField(blob.array('polyps'), ends, o, (m, axial) => make({ map: null, normalMap: null }, vec4(m.r, axial ? m.g.mul(0.35).add(0.65) : m.g.mul(skin.cups!.lip), m.b, m.a)), { near: 0.62, size: skin.cups.size, cap: 5200 }) : null;
     const c = new THREE.Vector3(); const box = new THREE.Box3().setFromObject(far); box.getCenter(c); const R = box.getSize(new THREE.Vector3()).length() / 2;
     return {
       object: o, centre: c, radius: R, solids: spheres.map(([x, y, z, r]) => { const v = o.localToWorld(new THREE.Vector3(x, y, z)); return [v.x, v.y, v.z, r * scale] as [number, number, number, number]; }),
@@ -56,5 +57,6 @@ export async function loadStony(name: string, lights: ReefLights, over: Partial<
     };
   };
   const mats = [make(close), make(mid)];
+  const ga = close.geometry.getAttribute('mask'), ends = skin.cups ? branchTips(close.geometry.getAttribute('position').array, close.geometry.getAttribute('normal').array, (i) => ga.getY(i), ga.count) : [];
   return { place };
 }

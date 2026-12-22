@@ -12,6 +12,7 @@ const logs = [];
 let failed = false;
 try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  await page.routeWebSocket(/.*/, () => {}); // swallow live reloads: someone may be editing while we measure
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && logs.push(`[${m.type()}] ${m.text()}`));
   page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
   await page.goto(`http://127.0.0.1:${opt('port', '5340')}/?${opt('q', '')}`);

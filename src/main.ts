@@ -72,6 +72,10 @@ const hero = await loadStony('hyacinthus', lights), colony = await hero.place(ne
     flow.time.value = t; torch.update(renderer, t); for (const c of corals) c.update(camera); lights.update(renderer, t); post.render();
     if (++frames === 2) msg.textContent = '';
   };
+  // Show every close-up once behind the loading screen, so leaning in never stops to prepare anything.
+  const shown = [camera.position.clone(), lean.eye.clone(), lean.target.clone(), lean.fov] as const;
+  for (const s of lean.spots) { lean.jump([s.at.x, s.at.y + 0.02, 0.12], s.at.toArray(), 30); (renderer as any)._nodes.nodeFrame.update(); for (const c of corals) c.update(camera); lights.update(renderer, 0); post.render(); await new Promise((r) => setTimeout(r)); }
+  await (renderer.backend as any).device.queue.onSubmittedWorkDone(); lean.jump(shown[1].toArray(), shown[2].toArray(), shown[3]); focusLens(); timer.reset?.();
   const pause = (on: boolean) => renderer.setAnimationLoop(on ? null : () => renderFrame());
   pause(false);
   (window as any).__reef = { THREE, lean, corals, torch, flow, lights, post, renderer, scene, camera, setView, renderFrame, pause, get frames() { return frames; } };
