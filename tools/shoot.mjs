@@ -1,5 +1,5 @@
 // Stills and frame times from the running app, in real Chromium on Metal WebGPU.
-//   node tools/shoot.mjs [--views wide,corner,s3,s3@14 (spot 3, lens 14 degrees),side11@14 (fish spot 11, once it swims side-on in the clear),eye:x_y_z:tx_ty_tz:fov] [--size 2560x1440] [--out artifacts/shots] [--bench 8] [--q "a=b"] [--port 5340]
+//   node tools/shoot.mjs [--views wide,corner,s3,s3@14 (spot 3, lens 14 degrees),side11@14 (fish spot 11, once it swims side-on in the clear),eye:x_y_z:tx_ty_tz:fov] [--size 2560x1440] [--out artifacts/shots] [--bench 8] [--q "a=b"] [--port 5340] [--lead 8]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 const args = process.argv.slice(2);
@@ -17,6 +17,7 @@ try {
   page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
   await page.goto(`http://127.0.0.1:${opt('port', '5340')}/?${opt('q', '')}`);
   await page.waitForFunction(() => window.__reef?.frames > 5, null, { timeout: 45000 });
+  await page.evaluate((n) => { for (let i = 0; i < n; i++) window.__reef.fish.mind.step(); }, Math.round(Number(opt('lead', '0')) * 60)); // --lead 8: let the fish swim 8 s first
   for (const v of opt('views', 'wide').split(',')) {
     await page.evaluate((n) => { const e = n.split(':'); if (e[0] === 'eye') { const R = window.__reef, V = (t) => t.split('_').map(Number); R.setView('wide'); R.lean.jump(V(e[1]), V(e[2]), +e[3]); return; } const f = n.match(/^side(\d+)(?:@([\d.]+))?$/);
       if (f) { // let the fish swim on until this one is side-on, in the front half and clear of the rocks
