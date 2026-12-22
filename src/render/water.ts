@@ -20,7 +20,7 @@ const WAVES = Array.from({ length: 22 }, (_, i) => {
   return { kx: Math.cos(a) * k, kz: Math.sin(a) * k, w: Math.sqrt(9.81 * k + 7.2e-5 * k ** 3), p: rnd() * 6.283, slope: i < 5 ? 0.012 : 0.017 + 0.012 * rnd(), k };
 });
 /** Water surface at tank position q (metres): height, dh/dx, dh/dz. */
-export const surface = Fn(([q]: any) => {
+export const surface = (q: any): any => {
   let h: any = null, sx: any = null, sz: any = null;
   for (const w of WAVES) {
     const ph = q.x.mul(w.kx).add(q.y.mul(w.kz)).sub(waterTime.mul(w.w * 0.75)).add(w.p).toVar(), c = cos(ph).mul(w.slope);
@@ -28,7 +28,7 @@ export const surface = Fn(([q]: any) => {
     h = h ? h.add(H) : H; sx = sx ? sx.add(X) : X; sz = sz ? sz.add(Z) : Z;
   }
   return vec3(h, sx, sz).mul(ripple);
-}, { q: 'vec2', return: 'vec3' });
+};
 
 export class ReefLights {
   readonly lamps: THREE.SpotLight[] = [];

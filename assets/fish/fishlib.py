@@ -12,6 +12,7 @@ import numpy as np
 
 TEX = 2048
 PAD = 5
+SIDE = .006      # the leading edge of a fin carries the dark band but no pale margin
 
 
 # ---------------------------------------------------------------- numeric helpers
@@ -268,7 +269,8 @@ class Fin:
         k = np.abs(q - np.floor(q) - .5)*2                                   # 1 on a ray, 0 between
         nrng = np.random.default_rng(seed); jit = np.interp(q, range(n), nrng.uniform(-1, 1, n))
         notch = (notch_soft*(1 - sp) + notch_spine*sp)*(1 + .35*np.repeat(nrng.uniform(-1, 1, n), 1)[np.floor(np.clip(q, 0, n-1.001)).astype(int)])
-        m = 1 - notch*(1 - k**1.6) + .012*jit*(1-sp)
+        lobe = np.where(sp > .5, 1 - k**1.6, .5 + .5*np.cos(np.pi*k))
+        m = 1 - notch*lobe + .012*jit*(1-sp)
         f.len = L*m; Nq = unit(crom([nrm(j) for j in range(n)], q)); f.Nq = Nq
         amp, wn, ph = wave
         fold = amp*p**1.5*np.sin(2*np.pi*(wn*q/(n-1) + ph + .10*p)) + pleat*p*np.cos(np.pi*q)*(1 + .5*jit) + .35*amp*p**2*np.sin(2*np.pi*(wn*2.7*q/(n-1) + ph*3))
@@ -290,8 +292,8 @@ class Fin:
         shut = smooth(0, .05, 1-p); f.mid = mid
         f.hi, f.lo = mid + Nq*(th_hi)[..., None], [mid + Nq*(sg*th_mesh*(.15 + .85*shut))[..., None] for sg in (1, -1)]
         f.d_edge = f.len*(1-p)                                         # distance to the free edge, SL
-        if 'first' in edges: f.d_edge = np.minimum(f.d_edge, q*f.gap + .03*(1-smooth(.05, .4, p)) + .003)
-        if 'last' in edges: f.d_edge = np.minimum(f.d_edge, (n-1-q)*f.gap + .03*(1-smooth(.05, .4, p)) + .003)
+        if 'first' in edges: f.d_edge = np.minimum(f.d_edge, SIDE + q*f.gap + .03*(1-smooth(.05, .4, p)))
+        if 'last' in edges: f.d_edge = np.minimum(f.d_edge, SIDE + (n-1-q)*f.gap + .03*(1-smooth(.05, .4, p)))
         col = np.zeros(q.shape + (4,)); col[..., 0] = 1; col[..., 1] = p**1.15; col[..., 2] = fid/7
         col[..., 3] = (trans[0] + (trans[1]-trans[0])*p**.8)*(1 - .45*coarse)
         f.colour = col; f.us = np.linspace(0, 1, (n-1)*cols+1); f.vs = 1 - np.linspace(1, 0, rows)**1.0
@@ -322,14 +324,13 @@ class Eye:
         e.ang = U*2*np.pi; e.r = np.clip(V, 0, 1)*1.06
         pr = c['pupil']; b = c['bulge']*c['dia']
         rr = [0, .5*pr, .85*pr, pr, pr*1.05, pr*1.18, .80, .93, 1.0, 1.06]
-        hh = [b*.92, b*.80, b*.60, b*.40, b*.34, b*.37, b*.12, -.0012, -.0042, -.0100]
+        hh = [b*.92, b*.80, b*.60, b*.40, b*.34, b*.37, b*.16, .0004, -.0040, -.0160]
         h = pchip(rr, hh, e.r); e.P = e.place(e.r, h)
         e.C = c
 
     def place(e, r, h):
         ca, sa = np.cos(e.ang), np.sin(e.ang)
-        return e.E + (e.fwd*(r*ca)[..., None] + e.up*(r*sa)[..., None])*e.R + e.n*(h + e.C0)[..., None] if hasattr(e, 'C0') else \
-            e.E + (e.fwd*(r*ca)[..., None] + e.up*(r*sa)[..., None])*e.R + e.n*h[..., None]
+        return e.E + (e.fwd*(r*ca)[..., None] + e.up*(r*sa)[..., None])*e.R + e.n*h[..., None]
 
     def patch(e):
         col = np.zeros(e.P.shape[:2]+(4,)); col[..., 2] = 1; ref = e.n*[-1, 1, 1]

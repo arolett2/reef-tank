@@ -1,7 +1,7 @@
 """Shared helpers for rock and sand: SDF volumes (openvdb), noise, image IO, Cycles set-up. Units here are mm, z up, front = -y."""
 import bpy, numpy as np, openvdb as vdb, pathlib, time, math, mathutils
 ROOT = pathlib.Path(__file__).resolve().parents[2]; SRC = ROOT/'assets/src-cache'
-T0 = time.time()
+np.seterr(all='ignore'); T0 = time.time()
 def log(*a): print(f'[{time.time()-T0:6.1f}s]', *a, flush=True)
 
 # ---- images

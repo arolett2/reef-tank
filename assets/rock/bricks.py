@@ -15,9 +15,11 @@ for scan, (f, unit) in SCANS.items():
     me = o.data; uv = np.empty(len(me.loops)*2, np.float32); me.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2); L = np.empty(len(me.loop_triangles)*3, np.int32); me.loop_triangles.foreach_get('loops', L); L = L.reshape(-1, 3)
     bsdf = next(n for n in me.materials[0].node_tree.nodes if n.type == 'BSDF_PRINCIPLED'); img = img_np(bsdf.inputs['Base Color'].links[0].from_node.image)[..., :3]
     if scan == 'hya':   # drop everything far from the base before the level set, to save memory
-        k = P[F].mean(1)[:, 2] < 90
+        k = P[F].mean(1)[:, 2] < 84
     else: k = np.ones(len(F), bool)
-    V = mesh_sdf(P, F, H, 5); a = V.a; log(scan, 'size', size.round(1), 'vol', a.shape, 'inside', float((a < 0).mean()))
+    V = mesh_sdf(P, F, H, 5)
+    if scan == 'hya': V = Vol(V.a[:, :, :int(85/H)].copy(), V.lo, H)   # only the base is rock
+    a = V.a; log(scan, 'size', size.round(1), 'vol', a.shape, 'inside', float((a < 0).mean()))
     # colour volume: dense random points on the surface, splatted
     rng = np.random.default_rng(1); A = np.linalg.norm(np.cross(P[F[:, 1]]-P[F[:, 0]], P[F[:, 2]]-P[F[:, 0]]), axis=1)*k; n = 9_000_000; t = rng.choice(len(F), n, p=A/A.sum()); w = rng.random((n, 2)); s = w.sum(1) > 1; w[s] = 1-w[s]; w = np.c_[1-w.sum(1), w]
     q = (P[F[t]]*w[..., None]).sum(1); c = sample_uv(img, (uv[L[t]]*w[..., None]).sum(1)); ij = np.round(q/H-V.lo).astype(np.int64); ij = np.clip(ij, 0, np.array(a.shape)-1); idx = np.ravel_multi_index(ij.T, a.shape)
