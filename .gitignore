@@ -6,3 +6,4 @@ reference/private/
 assets/src-cache/
 *.blend1
 .DS_Store
+__pycache__/

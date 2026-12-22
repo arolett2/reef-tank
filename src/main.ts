@@ -73,15 +73,16 @@ const hero = await loadStony('hyacinthus', lights), colony = await hero.place(ne
     timer.update(); const t = fixed ?? timer.getElapsed();
     if (advance === true) (renderer as any)._nodes.nodeFrame.update(); // outside the animation loop the pass nodes would otherwise reuse the last image
     if (!held) { lean.update(Math.min(timer.getDelta(), 0.1), t); focusLens(); }
-    night.value += (nightTarget - (night.value as number)) * (fixed === null ? 1 - Math.exp(-timer.getDelta() / 5) : 1); lights.step(fixed === null ? Math.min(timer.getDelta(), 0.1) : 0); hardware.update(timer.getDelta());
+    night.value += (nightTarget - (night.value as number)) * (fixed === null ? 1 - Math.exp(-timer.getDelta() / 5) : 1); lights.step(fixed === null ? Math.min(timer.getDelta(), 2) : 0); hardware.update(timer.getDelta());
     flow.time.value = t; torch.update(renderer, t); for (const c of corals) c.update(camera); lights.update(renderer, t); post.render();
     if (++frames === 2) msg.textContent = '';
   };
   // Show every close-up once behind the loading screen, so leaning in never stops to prepare anything.
-  if (!params.has('t') && !params.has('view')) buildUI({ lean, start: mode, spots: () => lean.spots, feed: () => {}, setHour: (h) => { lights.fadeTo(h); nightTarget = h === 'moon' ? 1 : 0; } });
   const shown = [camera.position.clone(), lean.eye.clone(), lean.target.clone(), lean.fov] as const;
   for (const s of lean.spots) { lean.jump([s.at.x, s.at.y + 0.02, 0.12], s.at.toArray(), 30); (renderer as any)._nodes.nodeFrame.update(); for (const c of corals) c.update(camera); lights.update(renderer, 0); post.render(); await new Promise((r) => setTimeout(r)); }
   await (renderer.backend as any).device.queue.onSubmittedWorkDone(); lean.jump(shown[1].toArray(), shown[2].toArray(), shown[3]); focusLens(); timer.reset?.();
+  // After loading, so the hint is on screen when there is something to look at.
+  if (!params.has('t') && !params.has('view')) buildUI({ lean, start: mode, spots: () => lean.spots, feed: () => {}, setHour: (h) => { lights.fadeTo(h); nightTarget = h === 'moon' ? 1 : 0; } });
   const pause = (on: boolean) => renderer.setAnimationLoop(on ? null : () => renderFrame());
   pause(false);
   (window as any).__reef = { THREE, lean, corals, torch, flow, lights, post, renderer, scene, camera, setView, renderFrame, pause, get frames() { return frames; } };
