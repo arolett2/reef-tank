@@ -18,7 +18,7 @@ try {
   await page.goto(`http://127.0.0.1:${opt('port', '5340')}/?${opt('q', '')}`);
   await page.waitForFunction(() => window.__reef?.frames > 5, null, { timeout: 45000 });
   for (const v of opt('views', 'wide').split(',')) {
-    await page.evaluate((n) => { const m = n.match(/^s(\d+)(?:@(\d+))?$/); m ? window.__reef.setSpot(+m[1], undefined, m[2] ? +m[2] : undefined) : window.__reef.setView(n); }, v);
+    await page.evaluate((n) => { const m = n.match(/^s(\d+)(?:@([\d.]+))?$/); m ? window.__reef.setSpot(+m[1], undefined, m[2] ? +m[2] : undefined) : window.__reef.setView(n); }, v);
     await page.waitForTimeout(Number(opt('settle', '0.6')) * 1000);
     await page.screenshot({ path: `${out}/${v}.png` });
     if (bench) {

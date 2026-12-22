@@ -1,0 +1,112 @@
+{
+ "scan": "USNM_251-150k-4096-high.glb",
+ "unit": 0.001,
+ "plinth": [
+  0.003,
+  1,
+  -0.03
+ ],
+ "cut": 1.0,
+ "sink": 2,
+ "width": 170,
+ "close": 150000,
+ "mid": 32000,
+ "form": {
+  "scale": 3,
+  "tip": 5,
+  "tip_gap": 3.5,
+  "pit": [
+   0,
+   0.3
+  ]
+ },
+ "polyps": {
+  "find": "mouth",
+  "voxel": 0.2,
+  "small": 0.22,
+  "wide": 0.7,
+  "dark": 1.0,
+  "hole": 0.6,
+  "lip": 0.3,
+  "level": 1.2,
+  "gap": 0.75,
+  "r": 0.35,
+  "fill_gap": 1.35,
+  "axial": 0.55,
+  "open": 0.22,
+  "max_thick": 6.5
+ },
+ "detail_px": 4096,
+ "look": {
+  "body": [
+   0.33,
+   0.3,
+   0.14
+  ],
+  "pit": [
+   0.12,
+   0.12,
+   0.05
+  ],
+  "tip": [
+   0.42,
+   0.4,
+   0.8
+  ],
+  "close_mm": 38
+ },
+ "source": {
+  "usnm": 251,
+  "licence": "CC0-1.0",
+  "taxon": "Acropora hyacinthus (labelled Madrepora surculosa)",
+  "record": "http://n2t.net/ark:/65665/398ef4571-5243-47c0-80b9-d53341f85819"
+ },
+ "stamp": {
+  "h": 0.2,
+  "cup": 1.3,
+  "dark": 0.2,
+  "pale": 0.06
+ },
+ "sdf": {
+  "voxel": 0.35,
+  "round": 0.45,
+  "open": 0,
+  "close": 0
+ },
+ "push": 0.25,
+ "skin": {
+  "relief": 0.6,
+  "gain": 0.8,
+  "cell": 0.16,
+  "detail": 0.09,
+  "grain": [
+   [
+    0.45,
+    0.012,
+    0.02
+   ]
+  ]
+ },
+ "dead": {
+  "balls": [
+   [
+    0,
+    12,
+    -2,
+    32,
+    34,
+    32
+   ],
+   [
+    -42,
+    10,
+    -10,
+    24,
+    20,
+    24
+   ]
+  ],
+  "ragged": 1.5,
+  "rough": 0.3
+ }
+}
