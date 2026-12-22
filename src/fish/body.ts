@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn as FnT, attribute, cos, cross, dot, float, floor, fract, hash, instanceIndex, int, length, max, mix, normalWorldGeometry, positionWorld, normalGeometry, normalLocal, normalMap, normalView, normalize, positionGeometry, positionLocal, positionPrevious, positionViewDirection, screenCoordinate, select as selectT, sin, smoothstep, tangentGeometry, tangentLocal, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn as FnT, attribute, cameraPosition, cos, cross, dot, float, floor, fract, hash, instanceIndex, int, length, max, mix, normalWorldGeometry, positionWorld, normalGeometry, normalLocal, normalMap, normalView, normalize, positionGeometry, positionLocal, positionPrevious, positionViewDirection, screenCoordinate, select as selectT, sin, smoothstep, tangentGeometry, tangentLocal, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Spot } from '../controls';
 import { InTank } from '../render/glass';
@@ -14,8 +14,8 @@ interface Meta { length: number; pivots: Record<string, number[]>; eye: number[]
 interface Look { wave: number; curl: number; trans: number; clear: number; rough: number; sheen: [string, string, number, number]; tilt: number; pitch: number; normal: number; wrap: number; fill: number; }
 // FISH.md section 4, "Surface response". sheen: facing colour, tilted colour, strength, lobe roughness.
 const LOOK: Record<Kind, Look> = {
-  clownfish: { wave: 0.95, curl: 1.3, trans: 1, clear: 0.35, rough: 0.5, sheen: ['#ffd9a0', '#ffd9a0', 0.05, 0.45], tilt: 0.02, pitch: 0.0185, normal: 0.6, wrap: 0.15, fill: 0.10 },
-  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0.4, rough: 0.5, sheen: ['#ffe98a', '#fff3c8', 0.07, 0.32], tilt: 0.03, pitch: 1 / 130, normal: 0.7, wrap: 0.24, fill: 0.16 },
+  clownfish: { wave: 0.95, curl: 1.3, trans: 1, clear: 0, rough: 0.5, sheen: ['#ffd9a0', '#ffd9a0', 0.05, 0.45], tilt: 0.02, pitch: 0.0185, normal: 0.6, wrap: 0.15, fill: 0.10 },
+  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0, rough: 0.5, sheen: ['#ffe98a', '#fff3c8', 0.07, 0.32], tilt: 0.03, pitch: 1 / 130, normal: 0.7, wrap: 0.24, fill: 0.16 },
   chromis: { wave: 0.95, curl: 1, trans: 1, clear: 0.5, rough: 0.38, sheen: ['#22C98A', '#1E93C4', 0.34, 0.24], tilt: 0.16, pitch: 1 / 27, normal: 1.0, wrap: 0.05, fill: 0.03 },
 };
 const ROWS = 7; // vec4 per fish and frame
@@ -107,6 +107,7 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
     const q = vec2(fract(body.x.add(scaleRow.mod(2).mul(0.5))).sub(0.35), fract(body.y).sub(0.5)), rim = smoothstep(0.40, 0.56, length(q)).mul(smoothstep(0.24, 0.34, at.x)).mul(fin.oneMinus());
     skin = skin.mul(mix(vec3(0.12, 0.34, 0.30), vec3(1), eye)).mul(rim.mul(real ? 0 : -0.35).add(1)); }
   const arm = mats.arm ? (texture(mats.arm, uv()) as any) : vec3(1, K.rough, 0), trans = c.w.mul(K.trans).mul(fin);
+  const far = smoothstep(0.30, 0.50, positionWorld.sub(cameraPosition).length()); if (K.clear) skin = skin.mul(trans.mul(K.clear).mul(far).mul(0.55).oneMinus());
   const m: any = new (FishMaterial as any)(); m.side = THREE.DoubleSide; m.colorNode = skin; m.glowNode = skin.mul(lights.lost); m.spillNode = lights.lost; m.metalness = 0; m.ior = 1.05; m.iorNode = mix(float(1.05), float(1.22), eye);
   if (kind === 'chromis') skin = skin.mul(vec3(0.62, 1.0, 0.66)); // the lamp already adds the blue
   m.roughnessNode = mix(mats.arm ? arm.y : float(K.rough), 0.09, eye); m.aoNode = mats.arm ? arm.x : float(1); m.wrapNode = float(K.wrap).add(fin.mul(0.35));
@@ -121,9 +122,8 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
   m.platelet = { front: col(K.sheen[0]), tilted: col(K.sheen[1]), strength: float(K.sheen[2]).mul(mix(1, 0.35, fin)).mul(eye.oneMinus()), rough: float(K.sheen[3]), shift: own.z.mul(0.12).add(r2.sub(0.5).mul(0.14)), tilt: vec3(r1.sub(0.5), r2.sub(0.5), 0).mul(2 * K.tilt).mul(fin.oneMinus()), sparkle: r1.mul(0.5).add(0.75) };
   // Clear membrane: a different set of pixels each frame lets the background through; temporal anti-aliasing turns that into real transparency.
   const px = screenCoordinate.xy, shift = px.add(frame.mod(64).mul(5.588238)), grain = fract(fract(shift.x.mul(0.06711056).add(shift.y.mul(0.00583715))).mul(52.9829189));
-  // Over a bright, moving background the averaging fails and grain shows, so only fins that need it are clear.
-  const paired = smoothstep(3.6, 3.9, c.z.mul(7)).mul(smoothstep(5.4, 5.1, c.z.mul(7)));
-  if (K.clear) m.maskNode = grain.greaterThanEqual(trans.mul(K.clear).mul(kind === 'clownfish' ? paired.mul(smoothstep(0.86, 0.70, c.y)) : kind === 'tang' ? paired : 1)); /* black margins are solid */ m.positionNode = position(geometry);
+  // Over a bright, moving background the averaging fails and grain shows, so only the chromis has it, and only near the lens; from afar its fins just darken towards the water behind (above).
+  if (K.clear) m.maskNode = grain.greaterThanEqual(trans.mul(K.clear).mul(far.oneMinus())); m.positionNode = position(geometry);
 
   const group = new THREE.Group(), put = (g: THREE.BufferGeometry, mat: any, shadow: boolean) => { const o: any = new THREE.Mesh(g, mat); o.count = n; o.frustumCulled = false; o.castShadow = o.receiveShadow = shadow; group.add(o); return o; };
   put(geometry, m, true);
