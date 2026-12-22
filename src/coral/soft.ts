@@ -22,9 +22,11 @@ export async function loadSoft(name: SoftKind, lights: ReefLights) {
       color = mix(mix(mix(disc, vec3(0.035, 0.012, 0.030), ring), skirt, lash), vec3(0.42, 0.40, 0.10), mouth); color = mix(color, vec3(0.13, 0.10, 0.09), stalk);
       glow = pigment(lights, 'green').mul(lash.mul(1.1).add(mouth.mul(0.6))).add(pigment(lights, 'orange').mul(lash.oneMinus().mul(ring.oneMinus()).mul(0.9))).mul(stalk.oneMinus()); tissue = color.mul(1.6).min(0.9);
     } else {
-      const vein = mask.b, rim = smoothstep(0.78, 1, r);
-      color = mix(mix(vec3(0.03, 0.12, 0.15), vec3(0.05, 0.10, 0.24), who), vec3(0.16, 0.32, 0.30), vein.mul(0.7)); color = mix(color, vec3(0.16, 0.10, 0.30), rim.mul(0.5));
-      glow = pigment(lights, 'cyan').mul(vein.mul(0.5).add(0.16)).add(pigment(lights, 'green').mul(rim.mul(0.3))); tissue = color.mul(1.8);
+      // Dark velvet disc, paler ribs from the mouth, scattered blisters, a thin bright rim. Each disc has its own hue.
+      const vein = smoothstep(0.35, 0.85, mask.b), rim = smoothstep(0.90, 0.99, r), mouth = smoothstep(0.14, 0.05, r), bump = smoothstep(0.10, 0.28, d);
+      color = mix(mix(vec3(0.020, 0.055, 0.110), vec3(0.055, 0.030, 0.115), smoothstep(0.35, 0.75, who)), vec3(0.030, 0.095, 0.075), smoothstep(0.8, 0.95, who));
+      color = mix(color, vec3(0.10, 0.24, 0.30), vein.mul(0.55).add(bump.mul(0.35)).min(1)); color = mix(color.mul(mix(float(0.75), float(1.15), r)), vec3(0.22, 0.17, 0.30), rim.mul(0.6)); color = mix(color, vec3(0.16, 0.24, 0.20), mouth);
+      glow = pigment(lights, 'cyan').mul(vein.mul(0.22).add(bump.mul(0.25)).add(0.03)).add(pigment(lights, 'green').mul(mouth.mul(0.4).add(rim.mul(0.15)))); tissue = color.mul(1.5);
     }
     const blotch = d.mul(0.9).add(1), m: any = living({ color: color.mul(blotch), glow: glow.mul(blotch), tissue, thicknessMM: mm.mul(0.6).add(0.3), ao: mask.a, scatter: float(0.24).mul(mask.a), seep: vec3(0.16, 0.12, 0.09), roughness: float(0.36), wrap: 0.5, normal: p.normalMap ? normalMap(texture(p.normalMap), vec2(1, 1)) : undefined });
     // Slow, heavy flesh: rims lift and settle, lashes tremble. At night discs draw in.

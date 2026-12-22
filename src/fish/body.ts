@@ -15,8 +15,8 @@ interface Look { wave: number; curl: number; trans: number; clear: number; rough
 // FISH.md section 4, "Surface response". sheen: facing colour, tilted colour, strength, lobe roughness.
 const LOOK: Record<Kind, Look> = {
   clownfish: { wave: 0.95, curl: 1.3, trans: 1, clear: 0.35, rough: 0.5, sheen: ['#ffd9a0', '#ffd9a0', 0.05, 0.45], tilt: 0.02, pitch: 0.0185, normal: 0.6, wrap: 0.15, fill: 0.10 },
-  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0, rough: 0.6, sheen: ['#fff3b0', '#fff3b0', 0.05, 0.55], tilt: 0.03, pitch: 1 / 130, normal: 0.4, wrap: 0.2, fill: 0.20 },
-  chromis: { wave: 0.95, curl: 1, trans: 1, clear: 0.5, rough: 0.38, sheen: ['#3FD8A8', '#3C9CF0', 0.45, 0.28], tilt: 0.16, pitch: 1 / 27, normal: 0.6, wrap: 0.1, fill: 0.06 },
+  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0, rough: 0.6, sheen: ['#fff3b0', '#fff3b0', 0.05, 0.55], tilt: 0.03, pitch: 1 / 130, normal: 0.4, wrap: 0.30, fill: 0.32 },
+  chromis: { wave: 0.95, curl: 1, trans: 1, clear: 0.5, rough: 0.38, sheen: ['#3FD8A8', '#3C9CF0', 0.45, 0.28], tilt: 0.16, pitch: 1 / 27, normal: 0.8, wrap: 0.1, fill: 0.08 },
 };
 const ROWS = 7; // vec4 per fish and frame
 const frame = uniform(0);
@@ -104,8 +104,10 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
     skin = skin.mul(mix(vec3(0.42, 0.62, 0.60), vec3(1), eye)).mul(rim.mul(real ? 0 : -0.35).add(1)); }
   const arm = mats.arm ? (texture(mats.arm, uv()) as any) : vec3(1, K.rough, 0), trans = c.w.mul(K.trans).mul(fin);
   const m: any = new (FishMaterial as any)(); m.side = THREE.DoubleSide; m.colorNode = skin; m.metalness = 0; m.ior = 1.05; m.iorNode = mix(float(1.05), float(1.22), eye);
+  if (kind === 'chromis') skin = skin.mul(vec3(0.62, 1.0, 0.66)); // the lamp already adds the blue
   m.roughnessNode = mix(mats.arm ? arm.y : float(K.rough), 0.09, eye); m.aoNode = mats.arm ? arm.x : float(1); m.wrapNode = float(K.wrap).add(fin.mul(0.35));
-  m.tissueNode = skin.mul(mix(float(1), trans.mul(1.9), fin)); m.scatterNode = fin.oneMinus().mul(eye.oneMinus()).mul(K.fill); // light wandering inside the flesh lifts the shaded side m.thicknessMM = mix(float(9), float(0.12), fin);
+  m.tissueNode = skin.mul(mix(float(1), trans.mul(1.9), fin)); m.scatterNode = fin.oneMinus().mul(eye.oneMinus()).mul(K.fill); // light wandering inside the flesh lifts the shaded side
+  m.thicknessMM = mix(float(9), float(0.12), fin);
   if (mats.normal) m.normalNode = normalMap(texture(mats.normal, uv()), vec2(K.normal));
   const col = (h: string) => { const q = new THREE.Color(h); return vec3(q.r, q.g, q.b); };
   m.platelet = { front: col(K.sheen[0]), tilted: col(K.sheen[1]), strength: float(K.sheen[2]).mul(mix(1, 0.35, fin)).mul(eye.oneMinus()), rough: float(K.sheen[3]), shift: own.z.mul(0.12).add(r2.sub(0.5).mul(0.14)), tilt: vec3(r1.sub(0.5), r2.sub(0.5), 0).mul(2 * K.tilt).mul(fin.oneMinus()), sparkle: r1.mul(0.5).add(0.75) };
@@ -117,7 +119,7 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
 
   const group = new THREE.Group(), put = (g: THREE.BufferGeometry, mat: any, shadow: boolean) => { const o: any = new THREE.Mesh(g, mat); o.count = n; o.frustumCulled = false; o.castShadow = o.receiveShadow = shadow; group.add(o); return o; };
   put(geometry, m, true);
-  if (cornea) { const w: any = new (InTank(THREE.MeshPhysicalNodeMaterial) as any)({ transparent: true, depthWrite: false, roughness: 0.06 }); w.colorNode = vec3(0.02); w.opacityNode = float(0.05); w.ior = 1.25; w.positionNode = position(cornea); put(cornea, w, false); }
+  if (cornea) { cornea.setAttribute('lift', new THREE.BufferAttribute(new Float32Array(cornea.getAttribute('position').count), 1)); const w: any = new (InTank(THREE.MeshPhysicalNodeMaterial) as any)({ transparent: true, depthWrite: false, roughness: 0.06 }); w.colorNode = vec3(0.02); w.opacityNode = float(0.05); w.ior = 1.25; w.positionNode = position(cornea); put(cornea, w, false); }
 
   const P = {} as Pose, q = new THREE.Quaternion(), e = new THREE.Euler(); let fresh = true;
   const write = () => ids.forEach((id, i) => {
