@@ -18,3 +18,5 @@ Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the ow
 | 12 | 12-21 | Lead | M1 split into four judged steps with a cold reviewer | Plan review: one gate over eight unproven things cannot say what failed |
 | 13 | 12-21 | Lead | Acropora high, torch low, 15 cm or more apart | Torch corals sting neighbours |
 | 14 | 12-21 | Lead | Evening and moonlight include eye adaptation (blue discounted, exposure opened) and a stronger coral glow (3.2x and 2.2x day) | Without it blue light only turns everything blue; `artifacts/modes.png`. The extra glow is artistic, beyond the physical estimate |
+| 15 | 12-21 | Lead | Corals are seated by rays cast on the finished rock, not at hand-typed heights | Survives a changed rock; no floating or buried colonies |
+| 16 | 12-21 | Lead | Lamp fades follow the clock, not the frame rate | With frames slowed to 1 per second a 6 s fade took a minute |

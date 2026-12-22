@@ -1,6 +1,6 @@
 # Reef tank: plan
 
-Status: proposed 2026-12-21, waiting for the owner's go. Nothing is built yet.
+Status: approved 2026-12-21 ("Deliver M0 to M5"). In progress; the lead makes the calls while the owner is away. See [STATUS.md](STATUS.md) for what works and [DECISIONS.md](DECISIONS.md) for each decision.
 
 ## What we are building
 
