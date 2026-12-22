@@ -245,7 +245,52 @@ def high_pass(cfg, Pt, Lt):
     low = np.zeros(len(Pt)); ws = np.zeros(len(Pt))
     for a in c8: j, w = corner(*a); low += w*G[j]; ws += w*W[j]
     hp = Lt/np.maximum(low/np.maximum(ws, 1e-9), .04)-1; hp = np.clip(hp/max(np.std(np.clip(hp, -1, 1)), 1e-3), -3, 3); return (hp-hp.mean()).astype('f4')
-def clothe(cfg, Vm, Fm, rep):
+def pads(cups, w):
+    """Mussa: one smooth sheet per cup, a shallow dish hung from the cup's own rim; the cushion is everything within R of it"""
+    allp = [c['pts'] for c in cups]
+    for k, c in enumerate(cups):
+        P = c['pts']; q = np.unique(np.round(P/(1.2*MM)).astype('i8'), axis=0, return_index=True)[1]; P = P[q]; m = P.mean(0); a = c['axis']; u = c['dir']; v = np.cross(a, u); d = P-m; x, y, z = d@u, d@v, d@a; A = max(np.abs(x).max(), 3*MM); B = max(np.abs(y).max(), 3*MM); e = np.sqrt((x/A)**2+(y/B)**2)
+        near = np.sort([np.linalg.norm(Q[::3, None]-P[None, ::3], axis=2).min()/MM for j, Q in enumerate(allp) if j != k])[:4]; R = float(np.clip(np.mean(near)*.5+w['over'], *w['r'])); c['R'] = R*MM
+        ring = e > np.quantile(e, .6); M = np.stack([np.ones(len(x)), x/A, y/B, x*y/(A*B), (x/A)**2-(y/B)**2], 1); reg = np.diag([1e-6, .05, .05, .3, .3])*ring.sum(); co = np.linalg.solve(M[ring].T@M[ring]+reg, M[ring].T@z[ring]); zr = M@co
+        c['pad'] = P+a*(zr-z-w['dish']*MM*(1-np.clip(e, 0, 1)**2)+(w['lift']-R)*MM)[:, None]; c['mid'] = m; c['span'] = (A, B)
+def swell(S, cups, w):
+    """grow every cushion until it meets its neighbours; where two meet, a tight rounded crease stays between them"""
+    G = S.grid(); d1 = np.full(S.a.shape, 30, 'f4'); d2 = d1.copy()
+    for c in cups:
+        P = (c['pad']/MM).astype('f4'); R = c['R']/MM; b = R+w['fillet']+2; i0 = np.maximum(np.floor((P.min(0)-b)/S.vx).astype(int)-S.lo, 0); i1 = np.minimum(np.ceil((P.max(0)+b)/S.vx).astype(int)-S.lo+1, S.a.shape); sl = tuple(slice(p, q) for p, q in zip(i0, i1)); g = [G[k][tuple(sl[k] if j == k else slice(None) for j in range(3))] for k in range(3)]; m = np.full([q-p for p, q in zip(i0, i1)], 1e9, 'f4')
+        for q in P: np.minimum(m, (g[0]-q[0])**2+(g[1]-q[1])**2+(g[2]-q[2])**2, out=m)
+        m = np.sqrt(m)-R; a1 = d1[sl]; a2 = d2[sl]; n = m < a1; d2[sl] = np.where(n, a1, np.minimum(a2, m)); d1[sl] = np.where(n, m, a1)
+    k = w['fillet']; b = (d1-d2)/2+w['gap']/2; h = np.maximum(k-np.abs(d1-b), 0)/k; flesh = np.maximum(d1, b)+h*h*k/4; S.union(flesh, w['join'])
+def around(c, P):
+    """place of points round a cup: phase 0-1 along its outline, distance out (1 = rim), direction round, millimetres of outline per phase"""
+    a = c['axis']; u = c['dir']; v = np.cross(a, u); A, B = c['span']; d = P-c['mid']; x, y = d@u, d@v; L = max(A-B, 0); q = np.clip(x, -L, L); X = x-q; rho = np.maximum(np.hypot(X, y), 1e-6); th = np.arctan2(y, X); T = np.pi*B; per = 2*T+4*L; end = np.abs(x) >= L; s = np.where(x >= L, B*th, np.where(x <= -L, np.where(y >= 0, B*th+2*L, B*th-2*L), np.where(y >= 0, B*np.pi/2+L-q, -(B*np.pi/2+L-q))))
+    t = np.where(end, -np.sin(th), -np.sign(y))[:, None]*u+np.where(end, np.cos(th), 0)[:, None]*v; return s/per, rho/B, t*np.where(end, B/rho, 1)[:, None], per/MM
+def folds(c, P, wave, seed):
+    """radial folds: height -1..1 and its slope per mm"""
+    s, e, t, per = around(c, P); n = max(5, round(per/wave)); w = .9*np.sin(2*np.pi*(e*.45+seed*.37)+2*np.pi*3*s); ph = 2*np.pi*n*s+w+seed; env = smoothstep(.3, .75, e)*(1-smoothstep(1.7, 2.6, e)); return env*np.cos(ph), (-env*np.sin(ph)*2*np.pi*n/per)[:, None]*t, e
+def costae(c, P, wave, seed):
+    """ribs that run on from the folds down the outer wall, with small teeth along them: height -1..1 and slope per mm"""
+    s, e, t, per = around(c, P); n = max(8, round(per/wave)); q = n*s; ph = 2*np.pi*q; k = np.floor(q+.5); a = c['axis']; z = (P-c['mid'])@a/MM; tz = 2*np.pi*z/1.7+k*2.4+seed; env = smoothstep(.35, .7, e); h = np.cos(ph)
+    return env*h*(1+.35*np.cos(tz)), (-env*np.sin(ph)*(1+.35*np.cos(tz))*2*np.pi*n/per)[:, None]*t-(env*np.maximum(h, 0)*.35*np.sin(tz)*2*np.pi/1.7)[:, None]*a
+def to_wall(P, C, k=4):
+    """nearest centre, distance to it, and distance (mm) to the wall half-way to the next one"""
+    kd = kdtree(C); own = np.empty(len(P), int); d1 = np.empty(len(P)); b = np.empty(len(P))
+    for i, p in enumerate(P.tolist()):
+        h = kd.find_n(p, k); c0, j0, r0 = h[0]; own[i] = j0; d1[i] = r0/MM; b[i] = min((r*r-r0*r0)/(2*max((c-c0).length, 1e-6)) for c, _, r in h[1:])/MM
+    return own, d1, b
+def cut_valleys(V, F, cups, live, q, rep):
+    """Goniastrea: where the skeleton was chipped or worn flat, cut the missing cups into the flesh, spaced and walled like the sound ones"""
+    lp = Lap(V, F); N = unit(lp.radius(vertex_normals(V, F), 1.5*MM)); rn = ((V-lp.radius(V, q['reach']*MM))*N).sum(1)/MM; rel = np.sqrt(np.maximum(lp.radius(rn*rn, q['reach']*MM), 0)); rep['relief_mm'] = np.percentile(rel[live > .9], [5, 25, 50, 75, 95]).round(3).tolist(); w = (1-smoothstep(*q['flat'], rel))*smoothstep(.6, .95, live)
+    V = V+N*(q['deepen']*np.minimum(rn, 0)*live*(1-w)*MM)[:, None]
+    C0 = np.array([p for c in cups for p in c['centres']]); kd = kdtree(C0); i = np.where(w > .5)[0]; i = i[[kd.find(V[k].tolist())[2] > q['gap']*MM for k in i]]; rng = np.random.default_rng(21); i = i[thin_out(V[i], rng.random(len(i)), q['gap']*MM)]; C1 = V[i]; cand = np.where(w > .3)[0]; cand = cand[::max(1, len(cand)//60000)]; kv = kdtree(V[cand])
+    for _ in range(5):                              # let the new centres spread evenly between the old ones
+        own, *_ = to_wall(V[cand], np.concatenate([C0, C1])); n = np.bincount(own, minlength=len(C0)+len(C1)); m = scatter(len(n), own, V[cand])/np.maximum(n, 1)[:, None]; ok = n[len(C0):] > 0; C1 = np.where(ok[:, None], m[len(C0):], C1); C1 = np.array([kv.find(p)[0] for p in C1.tolist()])
+    C = np.concatenate([C0, C1]); X = (V/MM).T; own, d1, b = to_wall(V+np.stack([waves(X, 3.1, 70+k) for k in range(3)], 1)*.16*MM, C); h = -q['h']*smoothstep(.12, q['slope'], b)+q['crest']*(1-smoothstep(0, .55, b)); V = V+N*(h*w*MM)[:, None]; V = lp.smooth(V, 1, .3); N = vertex_normals(V, F); kd = kdtree(V)
+    for p in C1:
+        k = kd.find(p.tolist())[1]; a = unit(N[k]*.4+unit(lp_near(kd, N, V[k], 1.5*MM))); f = frame(a[None])[0][0]; vs = np.array([x[1] for x in kd.find_range(V[k].tolist(), 1.2*MM)]); cups.append(dict(verts=vs, centres=[V[k]], axis=a, semi=(q['semi']*MM, q['semi']*MM), dir=f, rim=2.5))
+    rep['cut_cups'] = len(C1); log('cut', len(C1), 'new cups; relief mm', rep['relief_mm'], 'worn share', round(float(w.mean()), 3)); return V
+def lp_near(kd, N, p, r): return N[[x[1] for x in kd.find_range(p.tolist(), r)]].mean(0)
+def clothe(cfg, Vm, Fm, rep, cups=None):
     """raw surface -> smooth living surface through a distance field"""
     q = cfg['sdf']; vx = q['voxel']; V, F = Vm, Fm; flag = np.zeros(len(F), bool); U = np.zeros((len(F), 3, 2))
     for longer in cfg.get('split', [1.2, .8]): V, F, U, flag = split_edges(V, F, U, flag, longer*MM, vertex_normals(V, F))
@@ -254,7 +299,9 @@ def clothe(cfg, Vm, Fm, rep):
     for c in cfg.get('carve', []): S.carve(ellipsoid(G, c['c'], c['r'])+c.get('rough', .5)*waves(G, 7, 3, 24), c.get('k', 3))
     if ft: S.union(np.maximum(ellipsoid(G, ft['c'], ft['r']), ft['bottom']-G[1])+ft['rough']*waves(G, ft.get('wave', 12), 5, 24)+.3*ft['rough']*waves(G, 4, 6, 24), ft['k'])
     if q.get('inset'): S.a += np.float32(q['inset'])
-    S.smooth(q['round']); V, F = biggest(*S.mesh()); log('rebuilt surface', len(F), 'triangles, grid', S.a.shape); work = cfg.get('work', 1000000)
+    if cups is not None: S.smooth(q['round']); S.a += np.float32(cfg['swell'].get('under', 0)); pads(cups, cfg['swell']); swell(S, cups, cfg['swell']); S.smooth(cfg['swell']['round'])
+    else: S.smooth(q['round'])
+    V, F = biggest(*S.mesh()); log('rebuilt surface', len(F), 'triangles, grid', S.a.shape); work = cfg.get('work', 1000000)
     if len(F) > work: V, F = collapse(V, F, work); V, F = biggest(V, F)
     log('working surface', len(F)); return V, F
 def seen(V, F):
@@ -266,11 +313,11 @@ def seen(V, F):
 def dead_field(cfg, V, F, sat):
     """1 = rock or bare skeleton, 0 = living tissue, feathered. Rules come from the config: height, balls, colour, thickness, distance from a cup"""
     d = cfg.get('dead', {}); out = np.zeros(len(V)); lp = Lap(V, F); X = V/MM; X = X+np.stack([waves(X.T, 9, 20+i, 20) for i in range(3)], 1)*d.get('ragged', 1.2)
-    for b in d.get('balls', []): r = np.linalg.norm((X-b[:3])/np.array(b[3:6] if len(b) > 4 else [b[3]]*3), axis=1)*min(b[3:]); out = np.maximum(out, 1-smoothstep(min(b[3:])-1.5, min(b[3:])+1.5, r))
+    for b in d.get('balls', []): r = np.linalg.norm((X-b[:3])/np.array(b[3:6] if len(b) > 4 else [b[3]]*3), axis=1)*min(b[3:]); out = np.maximum(out, 1-smoothstep(min(b[3:])-d.get('soft', 1.5), min(b[3:])+d.get('soft', 1.5), r))
     if 'core' in d:                                 # inside those places only what stays after opening by `core` mm is rock; twigs and leaves live on
         T = bvh(*close_open(V, F, .8, 0, d['core'])); near = np.array([(lambda h: h[3] if h[0] is not None else 1)(T.find_nearest(p, 9*MM)) for p in V.tolist()])/MM; out = out*(1-smoothstep(.8, 2.2, lp.radius(near, MM)))
     for b in d.get('sure', []): out = np.maximum(out, 1-smoothstep(.93, 1.07, np.linalg.norm((X-b[:3])/b[3:], axis=1)))      # rock whatever its thickness
-    if 'below' in d: out = np.maximum(out, 1-smoothstep(d['below']-1.5, d['below']+1.5, X[:, 1]))
+    if 'below' in d: h = d.get('soft', 1.5); out = np.maximum(out, 1-smoothstep(d['below']-h, d['below']+h, X[:, 1]))
     if 'sat' in d: w = lp.radius(sat, d['sat'][1]*MM); out = np.maximum(out, 1-smoothstep(d['sat'][0]-.03, d['sat'][0]+.03, w))
     return np.clip(lp.radius(out, 1.2*MM), 0, 1)
 def mouth_discs(V, F, cups, m, rep):
@@ -331,19 +378,30 @@ def build(name):
         Tq = bvh(Vq, Fq)
         for p, ax, long_dir, semi in q.get('add', []):      # cups with a broken rim, picked by hand: centre, axis, long direction (mm)
             ax = unit(np.array(ax, 'f8')); h = Tq.ray_cast((np.array(p)*MM+ax*15*MM).tolist(), (-ax).tolist()); assert h[0] is not None; p = np.array(h[0]); u = np.array(long_dir, 'f8'); u = unit(u-(u@ax)*ax); vs = np.array([x[1] for x in kq.find_range(p.tolist(), semi[0]*MM)]); cups.append(dict(verts=vs, centres=[p], axis=ax, semi=(semi[0]*MM, semi[1]*MM), dir=u, rim=2.+max(0, ((Vq[vs]-p)@ax).max()/MM)))
-        cv = np.concatenate([Vq[c['verts']] for c in cups]); kc = kdtree(cv); tocup = np.array([kc.find(p)[2] for p in V.tolist()])/MM; rep['cups'] = len(cups); log('cups', len(cups), 'surface', len(Fq))
+        if 'swell' in cfg:                          # now that the cups are known, build the surface again with a cushion on each
+            for c in cups: c['pts'] = Vq[c['verts']]
+            V, F = clothe(cfg, Vm, Fm, rep, cups); T = bvh(V, F); near = [raw.find_nearest(p) for p in V.tolist()]; onraw = np.array([x[0] for x in near]); sat, w = rough.get(onraw); sat = np.where(w > 0, sat[:, 0], 0)
+            for c in cups: h = [T.ray_cast((p+c['axis']*9*MM).tolist(), (-c['axis']).tolist()) for p in c['centres']]; c['centres'] = [p if x[0] is None else np.array(x[0]) for p, x in zip(c['centres'], h)]; c['rim'] = cfg['swell']['dish']+3
+            rep['cushion_mm'] = np.percentile([c['R']/MM for c in cups], [0, 50, 100]).round(1).tolist(); log('cushions', rep['cushion_mm'])
+        cv = np.concatenate([c['pad'] if 'pad' in c else Vq[c['verts']] for c in cups]); kc = kdtree(cv); tocup = np.array([kc.find(p)[2] for p in V.tolist()])/MM; rep['cups'] = len(cups); log('cups', len(cups), 'surface', len(Fq))
     dead = dead_field(cfg, V, F, sat); dc = cfg.get('dead', {})
     if cups is not None and 'far' in dc:
         l = Lap(V, F); bare = smoothstep(dc['far']-1.5, dc['far']+1.5, tocup+1.5*waves((V/MM).T, 9, 31, 20))
         if 'share' in dc: bare = smoothstep(dc['share']-.08, dc['share']+.08, l.radius((tocup > dc['far']).astype('f8'), dc['over']*MM)+.06*waves((V/MM).T, 9, 31, 20))      # mostly cupless country, not the odd gap
         for b in dc.get('alive', []): bare = np.minimum(bare, smoothstep(b[3]-2, b[3]+2, np.linalg.norm(V/MM-b[:3], axis=1)))
         dead = np.maximum(dead, l.radius(bare, MM))
+    if cups is not None and 'keep' in dc: dead = dead*smoothstep(*dc['keep'], tocup)          # a polyp is alive however low it sits
     lp = Lap(V, F); N = vertex_normals(V, F); live = 1-dead; back = onraw-V; bl = np.linalg.norm(back, axis=1)[:, None]; back *= np.minimum(1, 1.2*MM/np.maximum(bl, 1e-9)); V = V+back*(dead*dc.get('sharp', .7))[:, None]+N*(live*cfg['push']*MM)[:, None]; X = (V/MM).T; V = V+N*((waves(X, 5, 41)*.55+waves(X, 2.2, 42)*.25)*dead*dc.get('rough', .4)*MM)[:, None]; V = lp.smooth(V, 1, .3); rep['dead_share'] = round(float(np.average(dead)), 3)
+    if 'valleys' in cfg: V = cut_valleys(V, F, cups, live, cfg['valleys'], rep)
+    if 'swell' in cfg:                              # each cushion is gathered into soft lobes
+        cid = np.concatenate([np.full(len(c['pad']), i) for i, c in enumerate(cups)]); kc = kdtree(cv); own = np.array([cid[kc.find(p)[1]] for p in V.tolist()]); N = vertex_normals(V, F); w = cfg['swell']
+        for i, c in enumerate(cups): g = np.where(own == i)[0]; V[g] += N[g]*((folds(c, V[g], w['lobe'][0], i)[0]*w['lobe'][1]+folds(c, V[g], w['pleat'][0], i+50)[0]*w['pleat'][1])*live[g]*MM)[:, None]
+        V = lp.smooth(V, 1, .3)
     if 'mouths' in cfg: V, mouth = mouth_discs(V, F, cups, cfg['mouths'], rep)
     if 'taper' in cfg: V = taper_tips(V, F, cfg['taper'], rep)
     N = vertex_normals(V, F); lp = Lap(V, F); log('clothed')
     # triangles go where a viewer looks: open to the front, curved, alive
-    im = cfg.get('importance', {}); vis = seen(V, F); bump = smoothstep(*im.get('curve', [.1, .5]), lp.smooth(((V-lp.radius(V, 2*MM))*N).sum(1), 2)/MM); want = np.clip(.03+np.clip(vis*1.3, 0, 1)*(.22+.75*np.maximum(bump, im.get('mouth', .8)*mouth)), 0, 1)*(1-.6*dead); rep['seen_share'] = round(float(np.mean(vis > .3)), 3)
+    im = cfg.get('importance', {}); vis = seen(V, F); bump = smoothstep(*im.get('curve', [.1, .5]), lp.smooth(((V-lp.radius(V, 2*MM))*N).sum(1), 2)/MM); want = np.clip(.03+np.clip(vis*1.3, 0, 1)*(.22+.75*np.maximum(bump, im.get('mouth', .8)*mouth)), 0, 1)*(1-.6*dead); want = np.maximum(want, dc.get('trim', 0)*4*dead*(1-dead)*np.clip(vis*2+.3, 0, 1)); rep['seen_share'] = round(float(np.mean(vis > .3)), 3)
     if os.environ.get('CORAL_DUMP'): np.savez(os.environ['CORAL_DUMP'], V=V, F=F, want=want, vis=vis)
     Vh, Fh = collapse(V, F, cfg['close'], want, im.get('k', 2)); Vh, Fh = biggest(Vh, Fh); tree0 = bvh(V, F); Vh = even_out(Vh, Fh, tree0, im.get('even', 3)); assert (edges(Fh)[2] == 2).all(), 'open or shared edges'
     assert volume(Vh, Fh) > 0, 'inside out'; rep['close'] = len(Fh); log('close level', len(Fh)); lh = Lap(Vh, Fh); tree = bvh(Vh, Fh); kv = kdtree(V); kvh = kdtree(Vh); nv = np.array([kv.find(p)[1] for p in Vh.tolist()]); Nh = unit(vertex_normals(Vh, Fh)+N[nv]); dh = dead[nv]; mh = mouth[nv]; vh = vis[nv]
@@ -357,8 +415,10 @@ def build(name):
         for c in cups:
             A, B = c['semi']
             for p in c['centres']:
-                q = np.array([x[1] for x in kd.find_range(p.tolist(), max(A, B)*1.2)], int); d = Vh[q]-p; e = np.sqrt((d@c['dir']/A)**2+(d@np.cross(c['axis'], c['dir'])/B)**2); pit[q] = np.maximum(pit[q], (1-smoothstep(*f['cup_pit'], e))*(Nh[q]@c['axis'] > 0)*.75)
+                q = np.array([x[1] for x in kd.find_range(p.tolist(), max(A, B)*1.2)], int); d = Vh[q]-p; e = np.sqrt((d@c['dir']/A)**2+(d@np.cross(c['axis'], c['dir'])/B)**2); pit[q] = np.maximum(pit[q], (1-smoothstep(*f['cup_pit'], e))*(Nh[q]@c['axis'] > 0)*f.get('cup_deep', .75))
         pit = np.maximum(lh.smooth(pit, 2), mh)*(1-dh)
+    if f.get('pit_top'): pit = f['pit_top']*pit**f.get('pit_pow', 1.)     # so that the green fades over the whole wall instead of filling the floor evenly
+    if 'vary' in sk: g = np.clip(g*np.random.default_rng(31).uniform(*sk['vary'], len(cups))[own[nv]], 0, 1); g = lh.smooth(g, 3)
     # polyps
     rng = np.random.default_rng(5); fa = np.linalg.norm(face_normals(Vh, Fh), axis=1)
     def scatter_on(n): fi = rng.choice(len(Fh), n, p=fa/fa.sum()); w = rng.dirichlet((1, 1, 1), n); return np.einsum('ij,ijk->ik', w, Vh[Fh[fi]]), fi, w
@@ -407,7 +467,10 @@ def build(name):
     ok = ~bad&(dh[Fh[hit]].mean(1) < .35)
     if cups is None: ok &= (ao[Fh[hit]].mean(1) > pc.get('open', .12))&(P[:, 1] > pc.get('above', 2)*MM)&(moved < 2*MM)&(lh.radius(th, 2*MM)[Fh[hit]].mean(1) < pc.get('max_thick', 99)*MM)
     first = np.arange(len(P)) < na; rep['axial'] = int((ok&first).sum()); P, rad, nn, first = P[ok], rad[ok], nn[ok], first[ok]; o = np.random.default_rng(11).permutation(len(P)); o = np.concatenate([o[first[o]], o[~first[o]]]); P, rad, nn = P[o], rad[o], nn[o]; poly = np.column_stack([P, rad, nn, rng.random(len(P))]).astype('<f4'); rep['polyps'] = len(poly); d = kdtree(P); rep['polyp_gap_mm'] = round(float(np.median([d.find_n(p, 2)[1][2] for p in P[:3000].tolist()]))/MM, 2); log('polyps', len(poly), 'median gap mm', rep['polyp_gap_mm'])
-    C = np.column_stack([np.maximum(th/(10*MM), .06)*(1-smoothstep(.25, .75, dh)), g, pit, ao])      # red 0 = dead: living tissue never goes below .06
+    if 'low_ao' in f: y0, y1, a0 = f['low_ao']; ao = np.maximum(ao, a0*(1-smoothstep(y0, y1, Vh[:, 1]/MM))*(1-dh))      # the app reads dark and low as old crust; low living cups are not
+    red = np.maximum(th/(10*MM), .06)*(1-smoothstep(.25, .75, dh))
+    if 'fade' in dc: l1 = 1-dh; red = np.where(l1 < .04, 0, np.minimum(np.maximum(th/(10*MM), .06), np.where(l1 < .7, dc['fade']*l1/.7, dc['fade']+(l1-.7)*3)))      # thin skin over a wide strip, then bare
+    C = np.column_stack([red, g, pit, ao])      # red 0 = dead: living tissue never goes below .06
     # atlas and textures
     size = 4096; Uh, nc, use = unwrap(Vh, Fh); Uh = np.clip(Uh, 0, 1); texel = np.sqrt(fa.sum()/2/use)/size; rep.update(charts=int(nc), atlas_use=round(use, 3), texel_mm=round(texel/MM, 4)); log('atlas', nc, 'charts', round(use, 3), 'used, texel mm', rep['texel_mm'])
     tx, tf, tb = raster(Uh, size); _, u1 = np.unique(tx, return_index=True); tx, tf, tb = tx[u1], tf[u1], tb[u1]; near = np.array([(lambda x: (*x[0], x[3]))(raw.find_nearest(p)) for p in Vh.tolist()]); G = lambda A: np.einsum('ij,ijk->ik', tb, A[Fh[tf]].astype('f4')); g1 = lambda a: (tb*a[Fh[tf]].astype('f4')).sum(1); Px = G(Vh); Nx = unit(G(Nh)); Qx = G(near[:, :3]); far = g1(near[:, 3])/MM; dx = g1(dh); mx = g1(mh); smooth_n = Hash(V, .45*MM, N); nf, w = smooth_n.get(Px); nf = unit(nf); bad = (w < .05)|((nf*Nx).sum(1) < .5); nf[bad] = Nx[bad]; del smooth_n; log('texels', len(tx))
@@ -416,6 +479,23 @@ def build(name):
         m = np.where(w < .02)[0]; v2, w2 = fine.get(((Qx[m]+graft[1])@graft[0]).astype('f4')); v2[:, :3] = v2[:, :3]@graft[0].T; val[m] = v2; fade[m] = np.clip(w2/.15, 0, 1)
     gain = sk['gain']*(1-dx)+sk.get('dead_gain', 1.)*dx; dn = val[:, :3]*(gain*fade)[:, None]; dt = np.float32(sk.get('detail', .11))*val[:, 3]*fade*(sk.get('detail_live', 1.)*(1-dx)+dx); del val, Qx
     for wave, h, tone in sk.get('grain', []): v, s = Grain(wave, int(wave*100)).at(Px/MM); dn -= s*(h*(1-.5*dx))[:, None]; dt += tone*v
+    for wave, h, tone in sk.get('blister', []): v, s = Grain(wave, int(wave*100)+7).at(Px/MM); v = np.maximum(v, 0); dn -= s*(h*2*v*(1-dx))[:, None]; dt += tone*(v*v-.5)*(1-dx)
+    if 'swell' in cfg:                              # fine radial folds from the disc over the rim
+        ot = own[nv][Fh[tf, tb.argmax(1)]]
+        for wave, h, tone in sk['folds']:
+            for i, c in enumerate(cups): g = np.where(ot == i)[0]; v, s, _ = folds(c, Px[g].astype('f8'), wave, i+wave); k = 1-dx[g]; dn[g] -= (s*(h*k)[:, None]).astype('f4'); dt[g] += (tone*v*k).astype('f4')
+        rt = np.random.default_rng(32).uniform(-1, 1, len(cups))*sk.get('each', 0); wall = smoothstep(-.45, .1, - (Nh*np.array([c['axis'] for c in cups])[own[nv]]).sum(1))*.8; skirt = smoothstep(.5, 2.5, tocup[nv]-np.array([c['R'] for c in cups])[own[nv]]/MM); wx = g1(lh.smooth(wall*(1-skirt), 2)); sx = g1(lh.smooth(skirt*(1-smoothstep(.5, .85, np.abs(Nh[:, 1]))), 2)); wave, h, tone = sk.get('costae', (2, 0, 0))
+        for i, c in enumerate(cups): g = np.where(ot == i)[0]; v, s = costae(c, Px[g].astype('f8'), wave, i); k = (1-dx[g])*wx[g]; dn[g] -= (s*(h*k)[:, None]).astype('f4'); dt[g] += (tone*v*k+rt[i]*(1-dx[g])).astype('f4')
+        if h:                                       # below the cushions the ribs run straight down the wall
+            Q = Px/MM; c0 = Vh[Vh[:, 1] < 35*MM].mean(0)/MM; x, z = Q[:, 0]-c0[0], Q[:, 2]-c0[2]; r = np.maximum(np.hypot(x, z), 8); m = round(2*np.pi*48/wave); ph = m*np.arctan2(z, x)+1.3*Grain(9, 77).at(Q)[0]; tz = 2*np.pi*Q[:, 1]/1.7+np.floor(ph/(2*np.pi)+.5)*2.4; k = sx*(1-dx)*(1-smoothstep(.5, 1.2, 25/r-.5)); a = h*k; sl = -a*np.sin(ph)*(1+.35*np.cos(tz))*m/r
+            dn -= np.stack([-z/r*sl, -a*np.maximum(np.cos(ph), 0)*.35*np.sin(tz)*2*np.pi/1.7, x/r*sl], 1).astype('f4'); dt += (tone*np.cos(ph)*(1+.35*np.cos(tz))*k).astype('f4')
+    for wave, tone in sk.get('mottle', []): dt += (tone*Grain(wave, int(wave*100)+3).at(Px/MM)[0]*(1-dx)).astype('f4')
+    if 'septa' in sk:                               # Goniastrea: blades climb from every mouth over the crest to meet the neighbour's
+        q = sk['septa']; cc = np.concatenate([c['centres'] for c in cups]).astype('f8'); ax = np.array([c['axis'] for c in cups for _ in c['centres']]); kc = kdtree(cc); vo = np.array([kc.find(p)[1] for p in Vh.tolist()]); o3 = vo[Fh[tf]]; best = np.full(len(tx), 1e9, 'f4'); bo = o3[:, 0].copy()
+        for k in range(3): r2 = np.linalg.norm(Px-cc[o3[:, k]], axis=1); m = r2 < best; best[m] = r2[m]; bo[m] = o3[m, k]
+        for s0 in range(0, len(tx), 4000000):
+            z = slice(s0, s0+4000000); o = bo[z]; a = ax[o]; u1, u2 = frame(a); v = Px[z]-cc[o]; v = v-(v*a).sum(1)[:, None]*a; d = np.maximum(np.linalg.norm(v, axis=1), 1e-9)/MM; ph = np.arctan2((v*u2).sum(1), (v*u1).sum(1))*q['n']+o % 7; e = smoothstep(.35, .9, d)*(1-smoothstep(3.2, 4.5, d))*(1-dx[z]); cr = np.cross(a, v/MM)/d[:, None]
+            dn[z] -= (cr*(-e*q['h']*q['n']*np.sin(ph)/d)[:, None]).astype('f4'); dt[z] += (q['tone']*np.cos(ph)*e).astype('f4')
     v, s = Grain(1.4, 9).at(Px/MM); q = dx*(1-fade)+.35*dx; dn -= s*(.12*q)[:, None]; dt += .07*v*q               # bare rock the scan did not see
     if 'stamp' in cfg:                              # the scan blurs each corallite; restore cup, lip and septa where one was found
         ti, d1, d2 = stamp(Px, Nx, np.arange(len(tx)), P, nn, rad, np.random.default_rng(12), cfg['stamp']); k = 1-dx[ti]; dn[ti] -= d1*k[:, None]; dt[ti] += d2*k; log('stamped texels', len(ti))

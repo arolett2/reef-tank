@@ -35,6 +35,7 @@ if hasattr(sp, 'extras'):                                               # small 
 for s, e in eyes.items():
     p = e.patch().build(out); patches.append(p); cornea.append(e.cornea().build(out))
     if s == 1: put(nmap, 'eye', p.bake(out)); c, r = sp.paint_eye(e); put(base, 'eye', c); put(arm, 'eye', np.stack([1+0*r, r, 0*r], -1))
+rng = np.random.default_rng(5); nmap += (rng.random(nmap.shape) - rng.random(nmap.shape))*[1, 1, 0]/127         # dither: 8 bits show as contour lines on smooth skin
 print('painted', time.time()-t0)
 
 def encode(A, fmt):
@@ -55,7 +56,7 @@ A = np.concatenate([p.V.reshape(-1, 3) for p in patches])
 pec = next(f for f in fins if f.name == 'pectoral'); ro = np.array([r['root'] for r in pec.rays]); M = np.array([1, 1, -1.])
 g = lambda v: [round(float(x), 6) for x in v]
 def piv(m): a, b = out(ro[0]*m), out(ro[-1]*m); return g((a+b)/2), g(fl.unit(a-b))
-pR, aR = piv(np.ones(3)); pL, aL = piv(M); E = {s: g(out(e.E)) for s, e in eyes.items()}
+pR, aR = piv(np.ones(3)); pL, aL = piv(M); E = {s: g(out(e.pivot)) for s, e in eyes.items()}
 json.dump(dict(length=round(float(np.ptp(A[:, 0])), 6), height=round(float(np.ptp(A[:, 1])), 6), pivots=dict(pectoralL=pL, pectoralR=pR, axisL=aL, axisR=aR),
      eye=E[-1], eyeR=E[1], eyeRadius=round(sp.EYE['dia']/2*SL, 6), standardLength=round(SL, 6), triangles=tris), open(f'{dst}/{name}.json', 'w'), indent=1)
 print('tris', tris, 'verts', verts, 'cornea', ct, 'bounds', A.min(0), A.max(0), 'MB', os.path.getsize(f'{dst}/{name}.glb')/1e6, 'time', time.time()-t0)

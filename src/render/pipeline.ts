@@ -26,7 +26,7 @@ export function buildPipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene
   const rgb = image.rgb.mul(eye).toVar(), grey = luminance(rgb), rich = max(mix(vec3(grey), rgb, 1.28), 0);
   // AgX also turns strong yellow to cream. A camera profile holds it: on the finished picture, take blue out where red and green both exceed it. Greys and blues are untouched.
   const shown = (renderOutput(vec4(rich.mul(1.12).pow(1.12), 1)) as any).toVar(), yellow = max(min(shown.r, shown.g).sub(shown.b), 0);
-  image = vec4(shown.rg, max(shown.b.sub(yellow.mul(0.55)), 0), 1);
+  image = vec4(shown.rg, max(shown.b.sub(yellow.mul(0.52)), 0), 1);
   const pipe = new THREE.RenderPipeline(renderer); (pipe as any).outputColorTransform = false;
   pipe.outputNode = image.context({ velocity: vel });
   return { render: () => pipe.render(), focus };

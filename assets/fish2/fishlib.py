@@ -168,8 +168,8 @@ class Body:
         b.sp = sp; S = sp.STATIONS
         s, top, bot, hw = (np.array(S[k], float) for k in ('s', 'top', 'bot', 'hw'))
         # nose cap in front, and the tail base thinned to a wedge that the caudal fin leaves
-        s = np.r_[-.005, s, 1.028, 1.062]; z = lambda a, k1, k2: np.r_[0., a, a[-1]*k1, a[-1]*k2]
-        top, bot, hw = z(top, .99, .93), z(bot, .99, .93), z(hw, .50, .10)
+        s = np.r_[-.005, s, 1.012, 1.026, 1.040, 1.050]; z = lambda a, *k: np.r_[0., a, a[-1]*np.array(k)]
+        top, bot, hw = z(top, .985, .88, .58, .04), z(bot, .985, .88, .58, .04), z(hw, .70, .34, .15, .05)
         r = (top + bot)/4 + hw/2
         a = np.r_[0, np.cumsum(np.hypot(np.diff(s), np.diff(r)))]
         b.a, b.s, b.top, b.bot, b.hw = a, s, top, bot, hw
@@ -193,7 +193,9 @@ class Body:
         a = np.hypot(py, pz); th = np.arctan2(pz, py); c, d = np.cos(th), np.sin(th)
         s, top, bot, hw = b.sect(a); n = b.sp.POWER
         r = (np.abs(c)**n + np.abs(d)**n)**(-1/n)
-        k = smooth(-.35, .35, d); h = bot*(1-k) + top*k
+        k = smooth(-.35, .35, d); h = bot*(1-k) + top*k; y = r*d
+        for sg, s0, s1, amt in getattr(b.sp, 'PINCH', ()):                   # flanks draw in, hollow, to a thin ridge under a long fin
+            hw = hw*(1 - amt*smooth(.60, .985, y*sg)*smooth(s0, s0 + .07, s)*(1 - smooth(s1 - .03, s1 + .03, s)))
         return np.stack([s, h*r*d, hw*r*c], -1)
 
     def _eval(b):
@@ -258,7 +260,10 @@ class Body:
     def patch(b):
         n = LOD or b.sp.MESH
         t = np.r_[np.linspace(0, .035, 2 if LOD else 4)[:-1], np.linspace(.035, .20, n['lips'])[:-1], np.linspace(.20, .50, n['head'])[:-1], np.linspace(.50, 1, n['trunk'])]
-        v = np.linspace(0, 1, n['around']+1)
+        v = np.linspace(0, 1, n['around']+1); dense = getattr(b.sp, 'DENSE', ())
+        if dense:                                                          # closer rows at the eye and the pectoral base
+            x, y = np.linspace(0, 1, 4001), 0; col = b.P0[:, np.argmin(np.abs(b.s0[0] - .26))]; y = np.interp(x, np.clip(texel_params('body')[1][:, 0], 0, 1), col[:, 1])
+            g = np.r_[0, np.cumsum(1 + sum(k*np.exp(-((y - at)/w)**2) for at, w, k in dense))[1:]]; v = np.interp(v, g/g[-1], x)
         col = np.zeros(b.P.shape[:2]+(4,)); col[..., 3] = .06
         return Patch('body', b.P, t, v, col, lambda V: V*[0, 1, 1], wrap=True, P_mesh=b.Pm)
 
@@ -267,7 +272,8 @@ class Body:
 class Fin:
     """rays: list of dict(root, dir, len, spine, curl). nrm(q): sideways direction per ray."""
     def __init__(f, name, fid, rays, nrm, *, notch_soft=.05, notch_spine=.25, wave=(.012, 1.2, 0.), pleat=.0022,
-                 root_t=.006, edges=(), cols=4, rows=10, trans=(.15, .45), rod=.0021, seed=1, nicks=0, raycut=.45, ragged=.009, corrug=0.):
+                 root_t=.006, edges=(), cols=4, rows=10, trans=(.15, .45), rod=.0021, seed=1, nicks=0, raycut=.45, ragged=.009, corrug=0., rise=(-1., -.5), corner=(None, None)):
+        # rise: share of the length over which rays grow out of a smooth fleshy root
         if LOD: cols, rows = LOD['cols'].get(name, 1), LOD['rows']
         f.name, f.id, f.rays, f.edges = name, fid, rays, edges
         n = len(rays); f.n = n; U, V = texel_params(name); q = np.clip(U, 0, 1)*(n-1); p = 1 - np.clip(V, 0, 1)
@@ -284,6 +290,8 @@ class Fin:
         m = 1 - notch*lobe + ragged*jit*(1-sp)
         for _ in range(nicks):                                               # small tears and healed bites
             c0, w0, d0 = nrng.uniform(.08, .95)*(n-1), nrng.uniform(.16, .55), nrng.uniform(.02, .075); m = m - d0*np.maximum(1 - np.abs(q - c0)/w0, 0)**1.3*(1 - .5*sp)
+        for c, e in zip(corner, (q, n - 1 - q)):                             # (rays, share of length): free edge turns into the end ray in a quarter circle
+            if c: m = m*(1 - c[1]*(1 - np.sqrt(np.clip(1 - np.clip(1 - e/c[0], 0, 1)**2, 0, 1))))
         f.len = L*m; Nq = unit(crom([nrm(j) for j in range(n)], q)); f.Nq = Nq
         amp, wn, ph = wave
         fold = amp*p**1.5*np.sin(2*np.pi*(wn*q/(n-1) + ph + .10*p)) + pleat*p*np.cos(np.pi*q)*(1 + .5*jit) + .35*amp*p**2*np.sin(2*np.pi*(wn*2.7*q/(n-1) + ph*3)) + corrug*p**1.3*np.sin(2*np.pi*(q/3.7 + .6*jit + .35*p))
@@ -295,13 +303,15 @@ class Fin:
         o1, o2 = .20*f.gap*s1, .10*f.gap*s2
         wsoft = rod*(1 - .62*p); wsp = rod*1.35*(1 - .72*p); w = np.where(near_sp, wsp, wsoft*(1 - .35*s1 - .15*s2))
         ax = np.abs(x); br = np.abs(np.abs(ax - o1) - o2)
-        rodp = np.sqrt(np.maximum(1 - (br/(1.25*w))**2, 0)) ; f.ray = np.exp(-(br/(1.1*w))**2)
-        coarse = np.exp(-(ax/(.18*f.gap))**2)*(1 - .75*s1)
+        f.rel = smooth(*rise, p)
+        rodp = np.sqrt(np.maximum(1 - (br/(1.25*w))**2, 0))*f.rel; f.ray = np.exp(-(br/(1.1*w))**2)*f.rel
+        coarse = np.exp(-(ax/(.18*f.gap))**2)*(1 - .75*s1)*f.rel
         joints = .5 + .5*np.cos(2*np.pi*f.len*p/.0065); f.joint = np.where(near_sp, 0, smooth(.80, 1, joints)*smooth(.12, .3, p))
         base = root_t*(1-p)**3 + .0016*(1-p) + .0005
         th_mesh = base/2 + w*.75*coarse*smooth(0, .04, 1-p)
         fibre = .00003*np.sin(2*np.pi*(f.q*7 + .35*noise(mid, 14, seed+7)))*(1-f.ray)*smooth(.05, .3, p)
         th_hi = base/2 + w*.80*np.maximum(rodp, .25*f.ray)*(1 - .16*f.joint*f.ray) + fibre
+        e = np.clip(np.minimum(q, n - 1 - q)/.6, 0, 1); e = .06 + .94*np.sqrt(e*(2 - e)); th_mesh, th_hi = th_mesh*e, th_hi*e    # both sheets meet at the end rays
         shut = smooth(0, .05, 1-p); f.mid = mid
         f.hi, f.lo = mid + Nq*(th_hi)[..., None], [mid + Nq*(sg*th_mesh*(.15 + .85*shut))[..., None] for sg in (1, -1)]
         f.d_edge = f.len*(1-p)                                         # distance to the free edge, SL
@@ -309,7 +319,9 @@ class Fin:
         if 'last' in edges: f.d_edge = np.minimum(f.d_edge, SIDE + (n-1-q)*f.gap + .03*(1-smooth(.05, .4, p)))
         col = np.zeros(q.shape + (4,)); col[..., 0] = 1; col[..., 1] = p**1.15; col[..., 2] = fid/7
         col[..., 3] = (trans[0] + (trans[1]-trans[0])*p**.8)*(1 - raycut*np.maximum(coarse, .9*sp*coarse))
-        f.colour = col; f.us = np.linspace(0, 1, (n-1)*cols+1); f.vs = 1 - np.linspace(1, 0, rows)**1.0
+        f.colour = col; f.us = np.linspace(0, 1, (n-1)*cols+1)
+        if not LOD: x = np.array([.04, .13, .37, .62])/(n-1); f.us = np.unique(np.round(np.r_[f.us, x[:4 if corner[0] else 0], 1 - x[:4 if corner[1] else 0]], 7))
+        f.vs = 1 - np.linspace(1, 0, rows)**1.0
         f.vs = np.unique(np.r_[f.vs, .03])
 
     def patches(f, mirror=False, fid=None):
@@ -325,21 +337,26 @@ class Fin:
 
 
 # ---------------------------------------------------------------- eye
+REACH = 1.24     # the ball goes on under the skin to this many eye radii
+
+
 class Eye:
     """Iris sloping up to the pupil and the lens standing out through it, which is what a
     fish eye shows under water. The clear cornea dome is a second, optional mesh."""
     def __init__(e, body, side):
-        c = body.sp.EYE; R = c['dia']/2; U, V = texel_params('eye'); e.side = side; e.R = R
+        c = e.C = body.sp.EYE; R = c['dia']/2; U, V = texel_params('eye'); e.side = side; e.R = R
         e.E, n = body.eyes[side]
         fwd = np.array([-1., 0, 0]); fwd = unit(fwd - n*(fwd@n)); up = np.cross(fwd, n)*side; up = up if up[1] > 0 else -up
         e.n, e.fwd, e.up = n, fwd, up
         # u angle, v radius: polar strip keeps rings crisp
-        e.ang = U*2*np.pi; e.r = np.clip(V, 0, 1)*1.06
-        pr = c['pupil']; b = c['bulge']*c['dia']
-        rr = [0, .5*pr, .85*pr, pr, pr*1.05, pr*1.18, .80, .93, 1.0, 1.06]
-        hh = [b*.92, b*.80, b*.60, b*.40, b*.34, b*.37, b*.16, .0004, -.0040, -.0160]
-        h = pchip(rr, hh, e.r); e.P = e.place(e.r, h)
-        e.C = c
+        e.ang = U*2*np.pi; e.r = np.clip(V, 0, 1)*REACH
+        pr = c['pupil']; b = c['bulge']*c['dia']; e.ball = (R*R + b*b)/(2*b)
+        e.pivot = e.E - n*(e.ball - b)*.6                                     # the runtime turns the eye about this point, so it slides in its socket
+        # one smooth dome; the lens stands out a hair through the pupil
+        h = e.dome(e.r, 0) + .0009*(R/.035)*(1 - smooth(pr*.80, pr*1.04, e.r)); e.P = e.place(e.r, h)
+
+    def dome(e, r, lift):
+        q = e.ball + lift; return np.sqrt(np.maximum(q*q - (r*e.R)**2, 1e-9)) - (e.ball - e.C['bulge']*e.C['dia'])
 
     def place(e, r, h):
         ca, sa = np.cos(e.ang), np.sin(e.ang)
@@ -347,47 +364,49 @@ class Eye:
 
     def patch(e):
         col = np.zeros(e.P.shape[:2]+(4,)); col[..., 2] = 1; ref = e.n*[-1, 1, 1]
-        pr = e.C['pupil']; v = np.array([0, .25*pr, .5*pr, .75*pr, .92*pr, pr, 1.05*pr, 1.18*pr, .70, .82, .93, 1., 1.06])/1.06
-        if LOD: v = np.array([0, .5*pr, .92*pr, 1.05*pr, .75, .95, 1.06])/1.06
+        pr = e.C['pupil']; v = np.array([0, .25*pr, .5*pr, .75*pr, .92*pr, pr, 1.05*pr, 1.18*pr, .75, .87, .97, 1.06, REACH])/REACH
+        if LOD: v = np.array([0, .5*pr, .92*pr, 1.05*pr, .78, 1., REACH])/REACH
         return Patch('eye', e.P, np.linspace(0, 1, 17 if LOD else 33), v, col, lambda V: np.broadcast_to(ref, V.shape))
 
     def cornea(e):
-        b = e.C['bulge']*e.C['dia']*1.12; r = np.clip(e.r/1.06, 0, 1)
-        P = e.place(r*.97, -.0010 + b*(1 - r**2.4)); col = np.zeros(P.shape[:2]+(4,)); col[..., 2] = 1; col[..., 3] = 1; ref = e.n*[-1, 1, 1]
+        r = np.clip(e.r/REACH, 0, 1)*1.16; P = e.place(r, e.dome(r, .0016*(e.R/.035))); col = np.zeros(P.shape[:2]+(4,)); col[..., 2] = 1; col[..., 3] = 1; ref = e.n*[-1, 1, 1]
         return Patch('eye', P, np.linspace(0, 1, 33), np.linspace(0, 1, 9), col, lambda V: np.broadcast_to(ref, V.shape))
 
 
 # ---------------------------------------------------------------- shared head and fin parts
-def orbit(b, D, cav, *, sink=.0022, rim=.0010, crease=.7, reach=1.65):
+def orbit(b, D, cav, *, sink=.0022, rim=.0010, crease=.7, reach=1.65, wide=.0050):
     """Seat each eye on a flat bed so that it meets the skin in a clean ring."""
     R = b.sp.EYE['dia']/2; k = R/.040
     for sd, (E, n) in b.eyes.items():
-        q = b.P0 - E; d = np.linalg.norm(q, axis=-1)/k; h = np.sum(q*n, -1); flat = 1 - smooth(.041, .040*reach, d)
-        D = D*(1 - flat) + flat*np.clip(-sink - h, -.03, .03) + rim*np.exp(-((d - .0470)/.0050)**2)
+        q = b.P0 - E; d = np.linalg.norm(q, axis=-1)/k; h = np.sum(q*n, -1); flat = 1 - smooth(.045, .040*reach, d)
+        D = D*(1 - flat) + flat*np.clip(-sink - h, -.03, .03) + rim*np.exp(-((d - .0445 - wide)/wide)**2)
         cav = cav + crease*np.exp(-((d - .0402)/.0024)**2)
     return D, cav
 
 
-def pits(b, D, cav, spots, depth=.004):
+def pits(b, D, cav, spots, depth=.004, dark=1.):
     for (s, v), rad in spots:
-        d = np.hypot(b.s0 - s, b.v0 - v); D = D + .0004*np.exp(-((d - rad*1.5)/(rad*.6))**2) - depth*(1 - smooth(rad*.4, rad*1.1, d)); cav = cav + (1 - smooth(rad*.5, rad*1.25, d))
+        d = np.hypot(b.s0 - s, b.v0 - v); D = D + .0004*np.exp(-((d - rad*1.5)/(rad*.6))**2) - depth*(1 - smooth(rad*.4, rad*1.1, d)); cav = cav + dark*(1 - smooth(rad*.5, rad*1.25, d))
     return D, cav
 
 
-def flap(b, D, cav, edge, lo, hi, amp, run, dark):
+def flap(b, D, cav, edge, lo, hi, amp, run, dark, w=1.):
     """Raised plate ending along s = edge(v), then a drop and a crease: gill cover, preopercle."""
     x = b.s0 - pchip(*edge, b.v0); f = smooth(lo, lo + .04, b.v0)*(1 - smooth(hi - .035, hi, b.v0))
-    D = D + f*(amp*smooth(-run, -.005, x)*(1 - smooth(-.003, .0035, x)) - .5*amp*gauss(x - .0055, .0055)); return D, cav + dark*f*gauss(x - .0035, .0040), x, f
+    D = D + f*(amp*smooth(-run, -.005, x)*(1 - smooth(-.003*w, .0035*w, x)) - .5*amp*gauss(x - .0055*w, .0055*w)); return D, cav + dark*f*gauss(x - .0035*w, .0040*w), x, f
 
 
-def pectoral(b, at, base_deg, half, splay_deg, fan, length, prof, n, curl=.16, **kw):
-    """Right-hand fin; the builder mirrors it. fan: (half spread, middle) in degrees above the tailward axis."""
+def pectoral(b, at, base_deg, half, splay_deg, fan, length, edge, n, curl=.16, first=(.84, .955, .995), last=(.84, .955, .995), sink=(.006, .008), bow=.16, **kw):
+    """Right-hand fin; the builder mirrors it. fan: (half spread, middle) in degrees above the tailward axis.
+    edge: control polygon of the free edge, (tailward, up the base line) in fin lengths. sink: root ahead of and under the plain body."""
+    edge = hull(edge)
     base = np.radians(base_deg); up = np.array([-np.cos(base), np.sin(base), 0]); sp = np.radians(splay_deg); back = np.array([np.cos(sp), 0, np.sin(sp)]); R = []
     f = np.where((b.P0[..., 2] > 0), 0, 9)
     for x in np.linspace(1, -1, n):
         q = np.array([*at, 0]) + up*x*half; j = np.unravel_index(np.argmin((b.s0 - q[0])**2 + (b.v0 - q[1])**2 + f), f.shape); a = np.radians(fan[0]*x + fan[1])
-        R.append(dict(root=b.Pm[j] - back*.006 - np.array([0, 0, .008]), dir=back*np.cos(a) + up*np.sin(a), len=length*pchip(*prof, x), spine=False, curl=np.array([.05*abs(x), -.16*x, -curl])))
+        R.append(dict(root=b.P0[j] - back*sink[0] - np.array([0, 0, sink[1]]), dir=back*np.cos(a) + up*np.sin(a), len=length*reach_edge((0, x*half/length), np.degrees(a), edge), spine=False, curl=np.array([.05*abs(x), -bow*x, -curl])))
     nr = unit(np.cross(up, back)); nr = nr if nr[2] > 0 else -nr
+    round_ends(R, first, last)
     return Fin('pectoral', 5, R, lambda j: nr, **kw)
 
 
@@ -395,8 +414,15 @@ def pelvic(b, s0, ds, w, vmax, ang, lens, out_, curl, **kw):
     R = []
     for i, l in enumerate(lens):
         x = i/5; q0 = s0 + ds*x; j = np.unravel_index(np.argmin((b.s0 - q0)**2 + (b.P0[..., 2] - w)**2 + 9*(b.v0 > vmax)), b.s0.shape); a = np.radians(ang[0] + (ang[1]-ang[0])*x)
-        R.append(dict(root=b.Pm[j] + np.array([0, .010, -.002]), dir=(np.cos(a), np.sin(a), out_*(1 - .45*x)), len=l, spine=i == 0, curl=curl))
+        R.append(dict(root=b.Pm[j] + np.array([0, .019, -.006]), dir=(np.cos(a), np.sin(a), out_*(1 - .45*x)), len=l, spine=i == 0, curl=curl))
     return Fin('pelvic', 6, R, lambda j: unit(np.array([.25, .15, 1.])), **kw)
+
+
+def round_ends(R, first=(), last=()):
+    """Shorten the outermost rays so the free edge turns its corners in a curve."""
+    for i, k in enumerate(first): R[i]['len'] *= k
+    for i, k in enumerate(last): R[-1-i]['len'] *= k
+    return R
 
 
 def ray(root, ang, length, spine=False, curl=.0):
@@ -411,6 +437,26 @@ def voronoi(X, Y, seed, jitter=.9):
             h = T[((i+a)*73856093 ^ (j+c)*19349663) & 65535]; d = np.hypot(X - i - a - .5 - jitter*(h[..., 0]-.5), Y - j - c - .5 - jitter*(h[..., 1]-.5)); k = d < best
             best = np.where(k, d, best); idr = np.where(k, h[..., 2], idr)
     return best, idr
+
+
+def hull(ctrl, n=1200):
+    """Smooth free edge: clamped cubic B-spline. A convex control polygon gives a convex edge."""
+    C = np.asarray(ctrl, float); m = len(C); K = np.r_[[0.]*3, np.arange(m - 2), [m - 3.]*3]; t = np.linspace(0, m - 3 - 1e-9, n); out = np.zeros((n, 2))
+    for i, x in enumerate(t):
+        k = min(int(x), m - 4) + 3; d = [C[j + k - 3].copy() for j in range(4)]
+        for r in range(1, 4):
+            for j in range(3, r - 1, -1): a = (x - K[j + k - 3])/(K[j + 1 + k - r] - K[j + k - 3]); d[j] = (1 - a)*d[j - 1] + a*d[j]
+        out[i] = d[3]
+    return out
+
+
+def reach_edge(root, ang, edge):
+    """Length of a ray from root at ang (degrees) to the free edge."""
+    a = np.radians(ang); u = np.array([np.cos(a), np.sin(a)]); q = edge - np.array(root[:2]); c = u[0]*q[:, 1] - u[1]*q[:, 0]; al = q@u; best = None
+    for i in np.where(c[:-1]*c[1:] <= 0)[0]:
+        f = c[i]/(c[i] - c[i+1] + 1e-15); l = al[i] + f*(al[i+1] - al[i])
+        if l > 0: best = l if best is None else max(best, l)
+    assert best is not None, (root, ang); return best
 
 
 # ---------------------------------------------------------------- GLB

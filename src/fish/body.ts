@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn as FnT, attribute, cos, cross, dot, float, floor, fract, hash, instanceIndex, int, length,  mix, normalGeometry, normalLocal, normalMap, normalView, normalize, positionGeometry, positionLocal, positionPrevious, positionViewDirection, screenCoordinate, select as selectT, sin, smoothstep, tangentGeometry, tangentLocal, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn as FnT, attribute, cos, cross, dot, float, floor, fract, hash, instanceIndex, int, length, max, mix, normalWorldGeometry, positionWorld, normalGeometry, normalLocal, normalMap, normalView, normalize, positionGeometry, positionLocal, positionPrevious, positionViewDirection, screenCoordinate, select as selectT, sin, smoothstep, tangentGeometry, tangentLocal, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Spot } from '../controls';
 import { InTank } from '../render/glass';
@@ -15,8 +15,8 @@ interface Look { wave: number; curl: number; trans: number; clear: number; rough
 // FISH.md section 4, "Surface response". sheen: facing colour, tilted colour, strength, lobe roughness.
 const LOOK: Record<Kind, Look> = {
   clownfish: { wave: 0.95, curl: 1.3, trans: 1, clear: 0.35, rough: 0.5, sheen: ['#ffd9a0', '#ffd9a0', 0.05, 0.45], tilt: 0.02, pitch: 0.0185, normal: 0.6, wrap: 0.15, fill: 0.10 },
-  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0, rough: 0.5, sheen: ['#ffe98a', '#fff3c8', 0.07, 0.32], tilt: 0.03, pitch: 1 / 130, normal: 0.7, wrap: 0.26, fill: 0.24 },
-  chromis: { wave: 0.95, curl: 1, trans: 1, clear: 0.5, rough: 0.38, sheen: ['#22C98A', '#1F7BEA', 0.42, 0.24], tilt: 0.16, pitch: 1 / 27, normal: 1.0, wrap: 0.05, fill: 0.03 },
+  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0, rough: 0.5, sheen: ['#ffe98a', '#fff3c8', 0.07, 0.32], tilt: 0.03, pitch: 1 / 130, normal: 0.7, wrap: 0.34, fill: 0.30 },
+  chromis: { wave: 0.95, curl: 1, trans: 1, clear: 0.5, rough: 0.38, sheen: ['#22C98A', '#1E93C4', 0.34, 0.24], tilt: 0.16, pitch: 1 / 27, normal: 1.0, wrap: 0.05, fill: 0.03 },
 };
 const ROWS = 7; // vec4 per fish and frame
 const frame = uniform(0);
@@ -94,7 +94,7 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
     positionPrevious.assign(swim(1, []).p); who.assign(float(instanceIndex)); at.assign(vec4(now.X, positionGeometry.y.div(L), (attribute('color', 'vec4') as any).y, positionGeometry.z.div(L))); return now.p;
   })();
 
-  const c = varying(attribute('color', 'vec4'), `vPart${kind}`) as any, fin = smoothstep(0.35, 0.65, c.x), eye = smoothstep(0.97, 0.99, c.z).mul(float(1).sub(fin)), own = rows.element(int(who.add(0.5)).mul(ROWS * 2).add(6)) as any;
+  const c = varying(attribute('color', 'vec4'), `vPart${kind}`) as any, isFin = smoothstep(0.35, 0.65, c.x), fin = isFin.mul(smoothstep(0.0, 0.35, c.y)) /* flesh runs out along the rays: the light changes gradually, not at the seam */, eye = smoothstep(0.97, 0.99, c.z).mul(float(1).sub(isFin)), own = rows.element(int(who.add(0.5)).mul(ROWS * 2).add(6)) as any;
   const skin0 = texture(mats.map, uv()).rgb, body = vec2(at.x.mul(1 / K.pitch), at.y.mul(1 / K.pitch)), scaleRow = floor(body.y), seedOf = at.w.sign().mul(1301).add(own.x.mul(97));
   // Neighbouring scales differ a little, but the change runs smoothly across them: hard-edged cells would show as squares wherever they miss the scales of the texture.
   const patchy = (salt: number) => { const q = body.mul(0.7), i = floor(q), f0 = fract(q), f = f0.mul(f0).mul(float(3).sub(f0.mul(2))), h = (x: number, y: number) => hash(i.x.add(x).add(i.y.add(y).mul(57)).add(seedOf).add(salt)); return mix(mix(h(0, 0), h(1, 0), f.x), mix(h(0, 1), h(1, 1), f.x), f.y); };
@@ -102,7 +102,7 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
   const vary = own.x.mul(0.05).add(r1.sub(0.5).mul(0.05).mul(fin.oneMinus())).add(1); let skin: any = skin0.mul(mix(vary, 1, eye));
   if (kind === 'tang') { const patch = smoothstep(0.24, 0.36, at.x).mul(smoothstep(0.68, 0.56, at.x)).mul(smoothstep(-0.10, -0.04, at.y)).mul(smoothstep(0.15, 0.08, at.y)), band = smoothstep(0.022, 0.002, at.y.sub(0.030).add(sin(at.x.mul(9)).mul(0.006)).abs()).mul(smoothstep(0.26, 0.42, at.x)).mul(smoothstep(0.86, 0.66, at.x)).mul(fin.oneMinus()).mul(r1.mul(0.3).add(0.7)), dim = own.w.mul(fin.mul(0.5).oneMinus()); skin = mix(mix(mix(skin, mix(skin.mul(0.7), vec3(0.24, 0.21, 0.13), 0.5), dim), vec3(0.25, 0.17, 0.05), patch.mul(dim).mul(0.8)), vec3(0.84, 0.80, 0.60), band.mul(dim).mul(0.38)); }
   else skin = skin.mul(own.w.mul(-0.25).add(1));
-  if (kind === 'tang') skin = skin.mul(mix(vec3(1.02, 1.00, 0.02), vec3(1), eye)); // lemon: the pigment takes nearly all the blue, and under full lamps it must stay clear of white
+  if (kind === 'tang') skin = skin.mul(mix(vec3(1.02, 0.96, 0.02), vec3(1), max(eye, smoothstep(0.3, 0.55, skin0.b)))); // lemon: the pigment takes nearly all the blue, and under full lamps it must stay clear of white
   if (kind === 'chromis') { // the colour is mostly reflected by platelets, so the pigment below is darker than the fish looks; each scale has a thin dark rim
     const q = vec2(fract(body.x.add(scaleRow.mod(2).mul(0.5))).sub(0.35), fract(body.y).sub(0.5)), rim = smoothstep(0.40, 0.56, length(q)).mul(smoothstep(0.24, 0.34, at.x)).mul(fin.oneMinus());
     skin = skin.mul(mix(vec3(0.12, 0.34, 0.30), vec3(1), eye)).mul(rim.mul(real ? 0 : -0.35).add(1)); }
@@ -112,6 +112,8 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
   m.roughnessNode = mix(mats.arm ? arm.y : float(K.rough), 0.09, eye); m.aoNode = mats.arm ? arm.x : float(1); m.wrapNode = float(K.wrap).add(fin.mul(0.35));
   m.tissueNode = skin.mul(mix(float(1), trans.mul(1.9), fin)); m.scatterNode = fin.oneMinus().mul(eye.oneMinus()).mul(K.fill); // light wandering inside the flesh lifts the shaded side
   m.thicknessMM = mix(float(9), float(0.12), fin);
+  // The body shadows itself in ribs where the lamp grazes it; asking for shadow a little nearer the lamp clears them, and flesh lets that much light in anyway.
+  m.receivedShadowPositionNode = positionWorld.add(normalWorldGeometry.mul(0.0012)).add(vec3(0, 0.0022, 0));
   if (mats.normal) m.normalNode = normalMap(texture(mats.normal, uv()), vec2(K.normal));
   const col = (h: string) => { const q = new THREE.Color(h); return vec3(q.r, q.g, q.b); };
   m.platelet = { front: col(K.sheen[0]), tilted: col(K.sheen[1]), strength: float(K.sheen[2]).mul(mix(1, 0.35, fin)).mul(eye.oneMinus()), rough: float(K.sheen[3]), shift: own.z.mul(0.12).add(r2.sub(0.5).mul(0.14)), tilt: vec3(r1.sub(0.5), r2.sub(0.5), 0).mul(2 * K.tilt).mul(fin.oneMinus()), sparkle: r1.mul(0.5).add(0.75) };

@@ -12,9 +12,7 @@ info = json.load(open(f'{ROOT}/public/assets/fish/{kind}.json')); L = info['leng
 S = (5.9 if TANG else 7.2)/L; fish.scale = (S,)*3; L *= S                                      # every fish the same size in the frame; also safer ray offsets for .05 mm fins
 fish.rotation_mode = 'XYZ'
 sc.render.engine = 'CYCLES'; sc.cycles.samples = spp; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 10; sc.cycles.transparent_max_bounces = 16
-p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'METAL'; p.get_devices()
-for d in p.devices: d.use = True
-sc.cycles.device = 'GPU'; sc.render.threads_mode = 'FIXED'; sc.render.threads = 6; sc.view_settings.view_transform = 'Khronos PBR Neutral'
+sc.cycles.device = 'CPU'; sc.render.threads_mode = 'FIXED'; sc.render.threads = 6; sc.view_settings.view_transform = 'Khronos PBR Neutral'
 
 src = fish.data.materials[0].node_tree; imgs = {n.image.name.split('.')[0]: n.image for n in src.nodes if n.type == 'TEX_IMAGE'}
 def material(clay):

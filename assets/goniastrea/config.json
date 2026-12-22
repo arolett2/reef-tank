@@ -23,8 +23,15 @@
    0.35
   ],
   "pit": [
-   -0.02,
-   0.3
+   -0.03,
+   0.6
+  ],
+  "pit_top": 0.42,
+  "pit_pow": 1.3,
+  "low_ao": [
+   13,
+   19,
+   0.8
   ]
  },
  "polyps": {
@@ -65,22 +72,27 @@
  "sdf": {
   "voxel": 0.3,
   "round": 0.4,
-  "close": 0.4
+  "close": 1.0
  },
- "push": 0.6,
+ "push": 0.5,
  "skin": {
   "relief": 0.9,
-  "gain": 0.6,
+  "gain": 0.35,
   "cell": 0.08,
   "detail": 0.08,
-  "detail_live": 0.7,
+  "detail_live": 0.4,
   "grain": [
    [
     0.5,
     0.015,
     0.02
    ]
-  ]
+  ],
+  "septa": {
+   "n": 24,
+   "h": 0.03,
+   "tone": 0.04
+  }
  },
  "cups": {
   "voxel": 0.4,
@@ -108,27 +120,41 @@
   "long": 1.45
  },
  "dead": {
-  "far": 2,
-  "share": 0.55,
-  "over": 5,
   "balls": [
    [
     4,
-    15,
-    -50,
-    65,
-    50,
+    13,
+    -56,
+    68,
+    52,
     21
    ]
   ],
-  "rough": 0.3
+  "soft": 3,
+  "ragged": 1.6,
+  "rough": 0.3,
+  "trim": 0.7,
+  "fade": 0.24
  },
  "stamp": {
   "h": 0.05,
   "cup": 1.0,
   "dark": 0.16,
   "pale": 0.03,
-  "septa": 20,
+  "septa": 0,
   "blade": 0.03
+ },
+ "valleys": {
+  "reach": 2.6,
+  "flat": [
+   0.26,
+   0.46
+  ],
+  "gap": 3.3,
+  "h": 1.9,
+  "slope": 1.5,
+  "crest": 0.25,
+  "deepen": 0.45,
+  "semi": 1.7
  }
 }

@@ -18,7 +18,7 @@ export const SKINS: Record<string, Skin> = {
   secale: { body: [0.19, 0.075, 0.20], edge: [0.46, 0.27, 0.48], valley: [0.10, 0.04, 0.10], tissue: [0.40, 0.17, 0.36], glowBody: ['red', 0.10], glowEdge: ['cyan', 0.25], cups: true, polyp: { color: [0.50, 0.42, 0.34], glow: ['green', 0.5] } },
   seriatopora: { body: [0.36, 0.115, 0.15], edge: [0.66, 0.40, 0.38], valley: [0.20, 0.06, 0.08], tissue: [0.62, 0.20, 0.21], glowBody: ['orange', 0.10], glowEdge: ['orange', 0.10], polyp: { color: [0.27, 0.13, 0.10], open: 0.8, reach: 1.7, thick: 0.20, lift: 0.45 } },
   pavona: { body: [0.13, 0.19, 0.09], edge: [0.52, 0.60, 0.42], valley: [0.10, 0.10, 0.05], tissue: [0.30, 0.42, 0.14], glowBody: ['green', 0.26], glowEdge: ['green', 0.20], glowValley: ['gold', 0.2] },
-  goniastrea: { body: [0.20, 0.10, 0.045], edge: [0.26, 0.17, 0.09], valley: [0.05, 0.30, 0.10], tissue: [0.34, 0.20, 0.08], glowBody: ['orange', 0.05], glowValley: ['green', 1.8], pit: [0.02, 0.32], rough: 0.42, scatter: 0.3 },
+  goniastrea: { body: [0.20, 0.10, 0.045], edge: [0.26, 0.17, 0.09], valley: [0.05, 0.30, 0.10], tissue: [0.34, 0.20, 0.08], glowBody: ['orange', 0.05], glowValley: ['green', 1.6], pit: [0.02, 0.45], rough: 0.42, scatter: 0.3 },
   mussa: { body: [0.24, 0.030, 0.028], edge: [0.30, 0.10, 0.09], valley: [0.07, 0.20, 0.12], tissue: [0.46, 0.075, 0.05], glowBody: ['red', 0.20], glowValley: ['green', 1.0], pit: [0.05, 0.5], rough: 0.36, scatter: 0.4 },
 };
 
