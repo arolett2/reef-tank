@@ -21,9 +21,16 @@ const STAR = starGeometry();
 export interface PolypLook { color: any; glow: any; tissue: any; reach?: number; thick?: number; open?: number; near?: number; }
 export const night = uniform(0);
 
+/** Fixed random order, so that hitting the instance cap thins polyps evenly instead of dropping one side of the coral. */
+export function shuffled(rows: Float32Array) {
+  const n = rows.length / 8, out = new Float32Array(rows.length), order = Uint32Array.from({ length: n }, (_, i) => i); let s = 99;
+  for (let i = n - 1; i > 0; i--) { s = (s * 16807) % 2147483647; const j = s % (i + 1), t = order[i]; order[i] = order[j]; order[j] = t; }
+  order.forEach((k, i) => out.set(rows.subarray(k * 8, k * 8 + 8), i * 8)); return out;
+}
+
 /** Polyps on a coral, drawn only close to the lens. They shrink into the skeleton with distance, so nothing pops. */
-export function polypField(rows: Float32Array, parent: THREE.Object3D, look: PolypLook, cap = 5000) {
-  const n = rows.length / 8, near = look.near ?? 0.40;
+export function polypField(source: Float32Array, parent: THREE.Object3D, look: PolypLook, cap = 7000) {
+  const rows = shuffled(source), n = rows.length / 8, near = look.near ?? 0.62;
   const A = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
   A.setUsage(THREE.DynamicDrawUsage); B.setUsage(THREE.DynamicDrawUsage);
   const root = instancedBufferAttribute(A) as any, axis = instancedBufferAttribute(B) as any, tPrev = uniform(0);
@@ -42,7 +49,7 @@ export function polypField(rows: Float32Array, parent: THREE.Object3D, look: Pol
       const dir = N.mul(cos(curl)).add(out.mul(sin(curl))).add(vec3(1, 0.1, 0.35).mul(sway.mul(s))); return root.xyz.add(N.mul(r.mul(-0.12))).add(out.mul(r.mul(0.42))).add(dir.mul(len.mul(s)));
     };
     const T: any = normalize(N.mul(cos(curl)).add(out.mul(sin(curl)))), side: any = normalize(cross(T, out.add(N.mul(0.01)))), up: any = cross(side, T);
-    const w = r.mul(look.thick ?? 0.13).mul(mix(float(1.15), float(0.72), s)).mul(star.w.greaterThan(1.5).select(0, star.w.greaterThan(0.5).select(0.8, 1))).mul(fade);
+    const w = r.mul(look.thick ?? 0.24).mul(mix(float(1.15), float(0.72), s)).mul(star.w.greaterThan(1.5).select(0, star.w.greaterThan(0.5).select(0.8, 1))).mul(fade);
     const rad = side.mul(cos(star.z)).add(up.mul(sin(star.z))).toVar();
     vN.assign(normalize(rad.add(T.mul(smoothstep(0.85, 1.05, s).mul(1.5))))); vS.assign(s.clamp(0, 1)); vR.assign(seed);
     positionPrevious.assign(spine(tPrev).add(rad.mul(w)));
@@ -51,15 +58,19 @@ export function polypField(rows: Float32Array, parent: THREE.Object3D, look: Pol
   m.normalNode = transformNormalToView(normalize(vN));
   const mesh: any = new THREE.Mesh(STAR.clone(), m); mesh.frustumCulled = false; mesh.count = 0; mesh.receiveShadow = true; mesh.layers.set(VIEWER_ONLY); parent.add(mesh);
 
-  const eye = new THREE.Vector3(), last = new THREE.Vector3(1e9, 0, 0), inv = new THREE.Matrix4(), scale = new THREE.Vector3(); let time = 0;
+  const eye = new THREE.Vector3(), look0 = new THREE.Vector3(), last = new THREE.Vector4(1e9, 0, 0, 0), dir = new THREE.Vector3(), key = new THREE.Vector4(), inv = new THREE.Matrix4(), scale = new THREE.Vector3(); let time = 0;
   const update = (camera: THREE.Camera) => {
     tPrev.value = time; time = flow.time.value;
     inv.copy(parent.matrixWorld).invert(); eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv);
-    if (eye.distanceTo(last) < 0.004) return; last.copy(eye);
+    const cam = camera as THREE.PerspectiveCamera; camera.getWorldDirection(dir); look0.copy(dir).transformDirection(inv);
+    key.set(eye.x + dir.x * 0.2, eye.y + dir.y * 0.2, eye.z + dir.z * 0.2, cam.fov * 0.002); if (last.sub(key).length() < 0.003) { last.add(key); return; } last.copy(key);
+    // Cone around the view, widened because water magnifies what is near its edge; the glass bends rays inwards, never out.
+    const half = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * Math.hypot(1, cam.aspect)) + 0.06, cosHalf = Math.cos(Math.min(half, 1.4));
     const reach = (near + 0.01) / scale.setFromMatrixScale(parent.matrixWorld).x, a = A.array as Float32Array, b = B.array as Float32Array; let c = 0;
     for (let i = 0; i < n && c < cap; i++) {
       const k = i * 8, dx = eye.x - rows[k], dy = eye.y - rows[k + 1], dz = eye.z - rows[k + 2], d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 > reach * reach || dx * rows[k + 4] + dy * rows[k + 5] + dz * rows[k + 6] < -0.45 * Math.sqrt(d2)) continue;
+      if (d2 > reach * reach || dx * rows[k + 4] + dy * rows[k + 5] + dz * rows[k + 6] < -0.3 * Math.sqrt(d2)) continue;
+      if (-(dx * look0.x + dy * look0.y + dz * look0.z) < cosHalf * Math.sqrt(d2) - 0.004) continue;
       a.set(rows.subarray(k, k + 4), c * 4); b.set(rows.subarray(k + 4, k + 8), c * 4); c++;
     }
     mesh.count = c; mesh.visible = c > 0; A.needsUpdate = B.needsUpdate = true;
