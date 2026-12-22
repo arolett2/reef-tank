@@ -97,7 +97,7 @@ export class Fish {
   private glide = 0; private stroke = 1; private stuck = 0; private pecHz = 2; private wave = { gain: 0, hz: 1 }; urgency = 0;
   rnd: () => number; readonly ph: number[]; readonly pace: number; readonly bold: number; readonly tint: number;
   // scratch for behaviours
-  slot: V3 = [0, 0, 0]; spot: V3 = [0, 0, 0]; normal: V3 = [0, 1, 0]; count = 0; phase = 0; fright = -1; from: V3 = [0, 0, 0]; calmAt = 0; hunger = 0; seen = -1; food = -1; chew = 0; bites = 0; nook: V3 = [0, 0, 0]; door: V3 = [0, 0, 0]; bedAt = -1; asleep = false; side = 1; shiverWant = 0; wiggle = 0; cover = 0;
+  slot: V3 = [0, 0, 0]; spot: V3 = [0, 0, 0]; normal: V3 = [0, 1, 0]; count = 0; phase = 0; fright = -1; from: V3 = [0, 0, 0]; calmAt = 0; hunger = 0; seen = -1; food = -1; chew = 0; bites = 0; nook: V3 = [0, 0, 0]; door: V3 = [0, 0, 0]; bedAt = -1; asleep = false; side = 1; shiverWant = 0; wiggle = 0; cover = 0; private mark: V3 = [0, 9, 0]; private markAt = 0; private backing = -1;
   readonly S: Species;
   constructor(readonly id: number, readonly kind: Kind, readonly TL: number, seed: number) {
     this.S = SPECIES[kind]; this.rnd = random(seed * 7919 + id * 104729 + 17); for (let i = 0; i < 4; i++) this.rnd();
@@ -120,13 +120,20 @@ export class Fish {
       const v = sub(this.p, o.p), q = len(v), want = m.spacing(this, o); if (q < want) { const k = (want - q) / want * clamp(o.TL / TL, 0.5, 1.6); for (let a = 0; a < 3; a++) away[a] += v[a] / Math.max(q, 1e-4) * k; }
     }
     if (this.hovering) {
-      this.via = null; const f = this.dir, ahead = dot(d, f), side = add(d, f, -ahead), cap = Math.min(0.3 * TL, 0.022);
+      this.markAt = t; this.via = null; const f = this.dir, ahead = dot(d, f), side = add(d, f, -ahead), cap = Math.min(0.3 * TL, 0.022);
       this.wishSpeed = I.lunge || clamp(ahead / TL * 1.1, -0.18, 0.3); const s = len(side), k = Math.min(1.1, cap / Math.max(s, 1e-5));
       const lost = smooth(0.25, 1.1, s / TL) * (I.hold ? 0 : 1);                                 // far off to one side: turn and swim there instead of sliding
       this.wishDrift = add([side[0] * k * (1 - lost * 0.7), side[1] * k, side[2] * k * (1 - lost * 0.7)], away, 0.03);
       const face = I.face ?? this.yaw + this.wob(0, t, 9) * 0.25; this.wishYaw = lost > 0.02 ? this.yaw + mix(wrap(face - this.yaw), wrap(yawOf(d) - this.yaw), lost) : face;
       if (lost > 0.3) this.wishSpeed = Math.max(this.wishSpeed, 0.35 * lost);
       this.wishPitch = I.facePitch + this.wob(1, t, 3.7) * 2 * RAD; return;
+    }
+    // Snout in a crevice and no way on: back out on the side fins and turn to open water, as fish do.
+    if (dist(this.p, this.mark) > 0.3 * TL || I.urgency > 1 || I.at === this.nook /* easing into bed is slow on purpose */) { this.mark = [...this.p]; this.markAt = t; }
+    if (t - this.markAt > 2.5 && this.kind !== 'clownfish') { this.backing = t + this.range(1.2, 2.0); this.markAt = t; this.via = null; }
+    if (t < this.backing) {
+      const h = F.at(this.p), out = unit(add(h.n, this.dir, -0.8)); this.wishSpeed = -0.35; this.wishDrift = add(add([0, 0, 0], out, 0.035), away, 0.02);
+      this.wishYaw = yawOf(add(h.n, this.dir, -0.3)); this.wishPitch = 0; return;
     }
     if (far > 1.5 * TL && !(this.S === SPECIES.clownfish && far < 0.1)) { // way blocked: go round by a point that sees both ends
       const r = S.girth * TL + S.clear * 0.6;
@@ -388,7 +395,7 @@ export class Mind {
       if (best < -1e8) { f.phase = 0; f.state = 'start'; f.left = 0; return; } f.left = f.range(4, 7.5); f.count = f.ph[2] = f.range(0, TAU);
     }
     const stand = add(f.spot, f.normal, 0.56 * f.TL), face = yawOf([-f.normal[0], 0, -f.normal[2]]), down = clamp(-Math.asin(f.normal[1]), -45 * RAD, 20 * RAD), here = dist(f.p, stand) < 0.35 * f.TL, beat = f.wob(9, t, 3.4) < -0.45 ? 0 : Math.sin(t * TAU / (0.95 + 0.2 * Math.sin(f.count)) + f.count + 1.5 * f.wob(5, t, 4)); // uneven pecks, with looks around in between
-    if (!here && f.left < 3) f.left = 3; if (dist(f.p, stand) > f.TL && (f.phase -= STEP) < -8) { f.left = 0; f.phase = 0; f.state = 'start'; return; }
+    if (!here && f.left < 3) f.left = 3; if (!here && f.phase < -6) /* cannot get there, however near it is: something is in the way */ { f.left = 0; f.phase = 0; f.state = 'start'; return; }
     if (here && beat > 0.95 && f.chew < -0.4) f.chew = 0.15; f.go(stand, 0.7, { face: Math.hypot(f.normal[0], f.normal[2]) > 0.25 ? face : f.yaw, facePitch: here ? down : 0, lunge: here && Math.abs(beat) > 0.35 ? beat * 0.42 : 0 });
   }
 

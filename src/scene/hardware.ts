@@ -7,7 +7,7 @@ import { loadPieces } from '../util/glb';
 /** Pumps, return nozzle, overflow comb and thermometer: plain things that make it somebody's tank. */
 export async function buildHardware(scene: THREE.Scene) {
   const mask = varying(attribute('mask', 'vec4'), 'vHwMask') as any, grown = smoothstep(0.6, 0.85, mask.g);
-  const m = living({ color: mix(vec3(0.040, 0.042, 0.046), vec3(0.085, 0.030, 0.052), grown), roughness: mix(float(0.38), float(0.9), grown), ao: mask.r, wrap: 0.05 });
+  const m = living({ color: mix(vec3(0.022, 0.023, 0.026), vec3(0.085, 0.030, 0.052), grown), roughness: mix(float(0.38), float(0.9), grown), ao: mask.r, wrap: 0.05 });
   const spin: THREE.Object3D[] = [], group = new THREE.Group(); scene.add(group);
   const load = async (name: string, spots: { at: [number, number, number]; turn?: [number, number, number] }[]) => {
     const pieces = await loadPieces(`/assets/hardware/${name}.glb`);

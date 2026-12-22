@@ -15,8 +15,8 @@ interface Look { wave: number; curl: number; trans: number; clear: number; rough
 // FISH.md section 4, "Surface response". sheen: facing colour, tilted colour, strength, lobe roughness.
 const LOOK: Record<Kind, Look> = {
   clownfish: { wave: 0.95, curl: 1.3, trans: 1, clear: 0.35, rough: 0.5, sheen: ['#ffd9a0', '#ffd9a0', 0.05, 0.45], tilt: 0.02, pitch: 0.0185, normal: 0.6, wrap: 0.15, fill: 0.10 },
-  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0, rough: 0.6, sheen: ['#fff3b0', '#fff3b0', 0.05, 0.55], tilt: 0.03, pitch: 1 / 130, normal: 0.4, wrap: 0.30, fill: 0.32 },
-  chromis: { wave: 0.95, curl: 1, trans: 1, clear: 0.5, rough: 0.38, sheen: ['#3FD8A8', '#3C9CF0', 0.45, 0.28], tilt: 0.16, pitch: 1 / 27, normal: 0.8, wrap: 0.1, fill: 0.08 },
+  tang: { wave: 1.0, curl: 1, trans: 1, clear: 0, rough: 0.5, sheen: ['#ffe98a', '#fff3c8', 0.07, 0.32], tilt: 0.03, pitch: 1 / 130, normal: 0.7, wrap: 0.26, fill: 0.24 },
+  chromis: { wave: 0.95, curl: 1, trans: 1, clear: 0.5, rough: 0.38, sheen: ['#22C98A', '#1F7BEA', 0.42, 0.24], tilt: 0.16, pitch: 1 / 27, normal: 1.0, wrap: 0.05, fill: 0.03 },
 };
 const ROWS = 7; // vec4 per fish and frame
 const frame = uniform(0);
@@ -37,7 +37,7 @@ class FishMaterial extends (LivingMaterial as any) {
     };
     model.indirectDiffuse = function (b: any) {
       const N = normalize(normalView.add(P.tilt)), nv = N.dot(positionViewDirection).abs();
-      b.context.reflectedLight.indirectSpecular.addAssign(mix(vec3(0.62, 0.70, 0.74), hue(nv), smoothstep(0.05, 0.5, nv)).mul(P.strength).mul(b.context.irradiance).mul(1 / Math.PI).mul(P.sparkle)); indirect.call(this, b);
+      b.context.reflectedLight.indirectSpecular.addAssign(mix(P.tilted.mul(0.8).add(0.06), hue(nv), smoothstep(0.05, 0.5, nv)).mul(P.strength).mul(b.context.irradiance).mul(1 / Math.PI).mul(P.sparkle)); indirect.call(this, b);
     };
     return model;
   }
@@ -95,13 +95,17 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
   })();
 
   const c = varying(attribute('color', 'vec4'), `vPart${kind}`) as any, fin = smoothstep(0.35, 0.65, c.x), eye = smoothstep(0.97, 0.99, c.z).mul(float(1).sub(fin)), own = rows.element(int(who.add(0.5)).mul(ROWS * 2).add(6)) as any;
-  const skin0 = texture(mats.map, uv()).rgb, body = vec2(at.x.mul(1 / K.pitch), at.y.mul(1 / K.pitch)), scaleRow = floor(body.y), cell = floor(vec2(body.x.add(scaleRow.mod(2).mul(0.5)), scaleRow)), r1 = hash(cell.x.add(cell.y.mul(57)).add(at.w.sign().mul(1301)).add(own.x.mul(97))) as any, r2 = hash(cell.x.mul(3).add(cell.y.mul(131)).add(7)) as any;
+  const skin0 = texture(mats.map, uv()).rgb, body = vec2(at.x.mul(1 / K.pitch), at.y.mul(1 / K.pitch)), scaleRow = floor(body.y), seedOf = at.w.sign().mul(1301).add(own.x.mul(97));
+  // Neighbouring scales differ a little, but the change runs smoothly across them: hard-edged cells would show as squares wherever they miss the scales of the texture.
+  const patchy = (salt: number) => { const q = body.mul(0.7), i = floor(q), f0 = fract(q), f = f0.mul(f0).mul(float(3).sub(f0.mul(2))), h = (x: number, y: number) => hash(i.x.add(x).add(i.y.add(y).mul(57)).add(seedOf).add(salt)); return mix(mix(h(0, 0), h(1, 0), f.x), mix(h(0, 1), h(1, 1), f.x), f.y); };
+  const r1 = patchy(0) as any, r2 = patchy(7001) as any;
   const vary = own.x.mul(0.05).add(r1.sub(0.5).mul(0.05).mul(fin.oneMinus())).add(1); let skin: any = skin0.mul(mix(vary, 1, eye));
   if (kind === 'tang') { const patch = smoothstep(0.24, 0.36, at.x).mul(smoothstep(0.68, 0.56, at.x)).mul(smoothstep(-0.10, -0.04, at.y)).mul(smoothstep(0.15, 0.08, at.y)), band = smoothstep(0.022, 0.002, at.y.sub(0.030).add(sin(at.x.mul(9)).mul(0.006)).abs()).mul(smoothstep(0.26, 0.42, at.x)).mul(smoothstep(0.86, 0.66, at.x)).mul(fin.oneMinus()).mul(r1.mul(0.3).add(0.7)), dim = own.w.mul(fin.mul(0.5).oneMinus()); skin = mix(mix(mix(skin, mix(skin.mul(0.7), vec3(0.24, 0.21, 0.13), 0.5), dim), vec3(0.25, 0.17, 0.05), patch.mul(dim).mul(0.8)), vec3(0.84, 0.80, 0.60), band.mul(dim).mul(0.38)); }
   else skin = skin.mul(own.w.mul(-0.25).add(1));
+  if (kind === 'tang') skin = skin.mul(mix(vec3(1.02, 1.00, 0.02), vec3(1), eye)); // lemon: the pigment takes nearly all the blue, and under full lamps it must stay clear of white
   if (kind === 'chromis') { // the colour is mostly reflected by platelets, so the pigment below is darker than the fish looks; each scale has a thin dark rim
     const q = vec2(fract(body.x.add(scaleRow.mod(2).mul(0.5))).sub(0.35), fract(body.y).sub(0.5)), rim = smoothstep(0.40, 0.56, length(q)).mul(smoothstep(0.24, 0.34, at.x)).mul(fin.oneMinus());
-    skin = skin.mul(mix(vec3(0.42, 0.62, 0.60), vec3(1), eye)).mul(rim.mul(real ? 0 : -0.35).add(1)); }
+    skin = skin.mul(mix(vec3(0.12, 0.34, 0.30), vec3(1), eye)).mul(rim.mul(real ? 0 : -0.35).add(1)); }
   const arm = mats.arm ? (texture(mats.arm, uv()) as any) : vec3(1, K.rough, 0), trans = c.w.mul(K.trans).mul(fin);
   const m: any = new (FishMaterial as any)(); m.side = THREE.DoubleSide; m.colorNode = skin; m.glowNode = skin.mul(lights.lost); m.spillNode = lights.lost; m.metalness = 0; m.ior = 1.05; m.iorNode = mix(float(1.05), float(1.22), eye);
   if (kind === 'chromis') skin = skin.mul(vec3(0.62, 1.0, 0.66)); // the lamp already adds the blue

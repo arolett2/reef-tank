@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { CH, LIMITS, Mind, STEP, type MindWorld, type Pose, type V3 } from '../src/fish/mind';
 import { insideTank } from '../src/tank';
+import reef from './reef-solids.json';
 
 const world = (): MindWorld => {
   const solids: any[] = [[-0.3, 0.12, -0.28, 0.12], [-0.12, 0.1, -0.33, 0.1], [0.36, 0.11, -0.3, 0.11], [0.06, 0.105, -0.22, 0.045]];
@@ -70,3 +71,9 @@ test('tentacles hear about the clownfish: spheres near the torch, along the body
   const m = new Mind(world(), 2); for (let i = 0; i < 600; i++) m.step(); const b = m.bodies([0.06, 0.17, -0.22], 0.2);
   expect(b.length).toBeGreaterThanOrEqual(3); for (const [x, y, z, r] of b) { expect(r).toBeGreaterThan(0.003); expect(r).toBeLessThan(0.03); expect(Math.min(...m.fish.map((f) => d3(f.p, [x, y, z])))).toBeLessThan(0.05); }
 });
+
+test.each([1, 2, 3, 7, 9])('in the real reef the tang never gets stuck (seed %i)', (seed) => {
+  const m = new Mind(reef as unknown as MindWorld, seed), f = m.fish.find((q) => q.kind === 'tang')!; let from = [...f.p] as V3, since = 0, longest = 0, left = 1, right = -1;
+  for (let i = 0; i < 900 * 60; i++) { m.step(); if (d3(f.p, from) > 0.5 * f.TL) { from = [...f.p]; since = m.time; } longest = Math.max(longest, m.time - since); left = Math.min(left, f.p[0]); right = Math.max(right, f.p[0]); }
+  expect(longest).toBeLessThan(60); expect(left).toBeLessThan(-0.3); expect(right).toBeGreaterThan(0.3);
+}, 60000);
