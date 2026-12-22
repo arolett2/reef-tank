@@ -5,11 +5,11 @@ Run it: `npm run dev`, then open http://localhost:5340 in desktop Chrome (WebGPU
 | Milestone | State |
 |---|---|
 | M0 research, plan review | Done: `docs/m0/`, 17 review findings answered |
-| M1 one corner beside photos | Cold review rounds 1 and 2 said **no-go** (round 2: coral 3.5-6.5, tank 5-6.5, fish 3.5-6.5 out of 10). Last repairs under way; round 3 is the final one, then the owner looks |
+| M1 one corner beside photos | Three cold review rounds, all **no-go** beside real photos (last: coral 4.5-7, tank 5-6.5, fish 4-6.5 out of 10), each round clearly better than the one before. Look tuning has stopped; **your verdict decides** |
 | M2 whole tank | Built: all rock, sand, glass, water, equipment. Frame-rate target **not confirmed**, see below |
-| M3 fish | Clownfish pair, yellow tang, 7 chromis. Watched live: feeding and follow-a-fish both work. Tang and chromis rebuilt; skin, eyes and fin edges in a last repair round |
+| M3 fish | Clownfish pair, yellow tang, 7 chromis. Watched live: feeding and follow-a-fish both work. The tang is the weakest: flat, one yellow |
 | M4 reef and light | All 8 corals placed. Day, evening blue and moonlight work; polyps fold at night |
-| M5 review and stability | Controls pass. Still open: final review, 20-minute run, load time, speed |
+| M5 review and stability | Final review done (same as M1 round 3), controls pass, production build works. Still open: speed, 20-minute run, load time |
 
 ## Checks
 
@@ -21,4 +21,6 @@ Run it: `npm run dev`, then open http://localhost:5340 in desktop Chrome (WebGPU
 
 ## For the owner
 
-Nothing needs your yes so far.
+Nothing needs your yes. Pictures: `artifacts/final` (current), `artifacts/m1-review3` (what the last reviewers saw, plus `evening` and `moon`).
+
+Biggest remaining gaps to a photo, from the last review: fish skin and fins look like plastic, above all the tang; torch tentacles let too little light through; the water is empty and its surface dull; light is too even; corals are cut off at the sand in a clean line.
