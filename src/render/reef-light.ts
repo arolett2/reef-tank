@@ -2,19 +2,19 @@
 import * as THREE from 'three/webgpu';
 
 /** Each lamp colour is split into what the eye sees (rgb) and what excites pigments (V violet, B blue, C cyan-green, W orange-red). */
-export interface Mix { violet: number; royal: number; blue: number; white: number; warm: number; }
-const RAW = { violet: [0.183, -0.177, 1.374], royal: [0.143, -0.176, 1.825], blue: [-0.154, 0.051, 1.307], white: [0.98, 1.0, 1.12], warm: [1.62, 0.92, 0.36] };
-const BANDS = { violet: [1, 0, 0, 0], royal: [0, 1, 0, 0], blue: [0, 0.85, 0.15, 0], white: [0.02, 0.22, 0.4, 0.36], warm: [0.01, 0.08, 0.35, 0.56] };
+export interface Mix { violet: number; royal: number; blue: number; cyan: number; white: number; warm: number; }
+const RAW = { violet: [0.183, -0.177, 1.374], royal: [0.143, -0.176, 1.825], blue: [-0.154, 0.051, 1.307], cyan: [-0.30, 0.46, 0.66], white: [0.98, 1.0, 1.12], warm: [1.62, 0.92, 0.36] };
+const BANDS = { violet: [1, 0, 0, 0], royal: [0, 1, 0, 0], blue: [0, 0.85, 0.15, 0], cyan: [0, 0.3, 0.7, 0], white: [0.02, 0.22, 0.4, 0.36], warm: [0.01, 0.08, 0.35, 0.56] };
 
 export const MIXES: Record<'day' | 'evening' | 'moon', Mix & { level: number }> = {
-  day: { violet: 0.10, royal: 0.30, blue: 0.28, white: 0.62, warm: 0.12, level: 1 },      // crisp white-blue (owner)
-  evening: { violet: 0.35, royal: 0.62, blue: 0.40, white: 0.035, warm: 0.0, level: 0.75 },
-  moon: { violet: 0.02, royal: 0.10, blue: 0.10, white: 0.012, warm: 0, level: 0.10 },
+  day: { violet: 0.04, royal: 0.18, blue: 0.34, cyan: 0.12, white: 0.72, warm: 0.03, level: 1 },      // crisp white-blue (owner)
+  evening: { violet: 0.20, royal: 0.55, blue: 0.60, cyan: 0.10, white: 0.05, warm: 0.0, level: 0.75 },
+  moon: { violet: 0.01, royal: 0.09, blue: 0.12, cyan: 0.02, white: 0.014, warm: 0, level: 0.10 },
 };
 
 export function resolveMix(m: Mix) {
   const rgb = [0, 0, 0], band = [0, 0, 0, 0];
-  for (const k of ['violet', 'royal', 'blue', 'white', 'warm'] as const) { RAW[k].forEach((v, i) => (rgb[i] += v * m[k])); BANDS[k].forEach((v, i) => (band[i] += v * m[k])); }
+  for (const k of ['violet', 'royal', 'blue', 'cyan', 'white', 'warm'] as const) { RAW[k].forEach((v, i) => (rgb[i] += v * m[k])); BANDS[k].forEach((v, i) => (band[i] += v * m[k])); }
   const low = Math.min(...rgb); // into gamut after summing, never per channel: that would shift the hue
   if (low < 0) { const y = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2], s = y / (y - low); rgb.forEach((v, i) => (rgb[i] = y + (v - y) * s)); }
   return { rgb: new THREE.Color(...(rgb.map((v) => Math.max(v, 0)) as [number, number, number])), band: new THREE.Vector4(...(band as [number, number, number, number])) };

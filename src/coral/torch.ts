@@ -50,11 +50,11 @@ export async function loadTorch(lights: ReefLights, clay = false) {
   // Pale lavender-cream fingers with green tips (owner's pick, reference V1). Colour turns over about 3 mm, never at a line.
   const along = vAlong.x, knob = vAlong.y, own = vAlong.z;
   const tip = smoothstep(0.42, 0.86, knob), base = smoothstep(0.55, 0.0, along), vary = own.sub(0.5);
-  const skin = mix(vec3(0.44, 0.36, 0.33), vec3(0.27, 0.17, 0.10), base.mul(0.9)).mul(vary.mul(0.22).add(1)), tipSkin = vec3(0.16, 0.52, 0.30);
+  const skin = mix(vec3(0.42, 0.335, 0.25), vec3(0.25, 0.155, 0.08), base.mul(0.9)).mul(vary.mul(0.22).add(1)), tipSkin = vec3(0.16, 0.52, 0.30);
   const mm = mix(float(3.0), float(3.6), tip);
   const m: any = clay ? new THREE.MeshPhysicalNodeMaterial({ color: 0xb9b4ad, roughness: 0.6 }) : living({
-    color: mix(skin, tipSkin, tip), tissue: mix(mix(vec3(0.62, 0.48, 0.42), vec3(0.50, 0.30, 0.16), base), vec3(0.18, 0.70, 0.36), tip), scatter: mix(float(0.14), float(0.40), smoothstep(0.0, 0.7, along)), softShadowMM: float(9), wrap: 0.6, thicknessMM: mm, roughness: float(0.42),
-    glow: pigment(lights, 'green').mul(tip.mul(1.5).add(along.mul(0.05))).add(pigment(lights, 'cyan').mul(along.mul(0.10))),
+    color: mix(skin, tipSkin, tip), tissue: mix(mix(vec3(0.60, 0.46, 0.31), vec3(0.50, 0.30, 0.13), base), vec3(0.18, 0.70, 0.36), tip), scatter: mix(float(0.14), float(0.40), smoothstep(0.0, 0.7, along)), softShadowMM: float(9), seep: vec3(0.36, 0.25, 0.17), wrap: 0.6, thicknessMM: mm, roughness: float(0.42),
+    glow: pigment(lights, 'green').mul(tip.mul(1.5).add(along.mul(0.05))).add(pigment(lights, 'gold').mul(0.10)),
     ao: mix(float(0.35), float(1), smoothstep(0.0, 0.6, along)),
   });
   m.positionNode = Fn(() => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { exp, float, normalView, positionWorld, uniform, vec3 } from 'three/tsl';
+import { exp, float, mix, normalView, positionWorld, uniform, vec3 } from 'three/tsl';
 import { InTank } from './glass';
 import { PIGMENT } from './reef-light';
 import type { ReefLights } from './water';
@@ -30,7 +30,7 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
     model.indirectDiffuse = function (b: any) {
       const { irradiance, reflectedLight } = b.context;
       if (glow) reflectedLight.indirectDiffuse.addAssign(glow.mul(irradiance.g).mul(1 / Math.PI));
-      if (scatter && tissue) reflectedLight.indirectDiffuse.addAssign(tissue.mul(scatter).mul(irradiance).mul(1 / Math.PI));
+      if (scatter && tissue) reflectedLight.indirectDiffuse.addAssign(tissue.mul(scatter).mul(2).mul(irradiance).mul(1 / Math.PI));
       indirect.call(this, b);
     };
     return model;
@@ -47,12 +47,14 @@ export function pigment(lights: ReefLights, name: Pigment, strength = 1) {
 /** Lets light into thin tissue instead of having the near skin shadow the far skin. */
 export const shadowInside = (mm: any) => positionWorld.add(vec3(0, 1, 0).mul(mm.mul(1e-3)));
 
-export function living(o: { color: any; glow?: any; tissue?: any; thicknessMM?: any; normal?: any; roughness?: any; ao?: any; wrap?: number; scatter?: any; softShadowMM?: any }) {
+export function living(o: { color: any; glow?: any; tissue?: any; thicknessMM?: any; normal?: any; roughness?: any; ao?: any; wrap?: number; scatter?: any; softShadowMM?: any; seep?: any }) {
   const m: any = new (LivingMaterial as any)();
   m.colorNode = o.color; m.glowNode = o.glow ?? null; m.tissueNode = o.tissue ?? null; m.thicknessMM = o.thicknessMM ?? null; m.scatterNode = o.scatter ?? null;
   if (o.wrap !== undefined) m.wrapNode = float(o.wrap);
   if (o.normal) m.normalNode = o.normal; if (o.ao) m.aoNode = o.ao;
   m.roughnessNode = o.roughness ?? float(0.5); m.metalness = 0; m.ior = 1.13; // wet skin against water, not air: anything shinier looks like plastic
   if (o.thicknessMM) m.receivedShadowPositionNode = shadowInside(o.softShadowMM ?? o.thicknessMM);
+  // Flesh in the way dims and warms the light instead of blocking it: `seep` is what still arrives in full shadow.
+  if (o.seep) m.receivedShadowNode = (shadow: any) => mix(o.seep, vec3(1), vec3(shadow));
   return m as THREE.MeshPhysicalNodeMaterial;
 }
