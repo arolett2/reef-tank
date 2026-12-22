@@ -146,7 +146,7 @@ export class Fish {
         if (c2 < soft2) { const w = clamp(1 - c2 / soft2, 0, 1.4), into = Math.min(dot(v, W.n), 0); v = add(v, W.n, (-into * w + w * w * 0.7) * keen); }
       }
     }
-    v = unit(add(v, away, 0.9)); v[1] += this.wob(2, t, 4.3) * 0.05; const w = this.wob(3, t, 5.1) * 0.10;
+    v = unit(add(v, away, 0.9)); v[1] += this.wob(2, t, 4.3) * 0.05; const w = this.wob(3, t, 5.1) * (this.kind === 'tang' ? 0.17 : 0.10);
     this.wishYaw = Math.hypot(v[0], v[2]) > 0.12 ? yawOf(v) + w : this.yaw; const up = unit(v)[1], lim = S.pitch * (1 + 0.8 * smooth(0.65, 0.95, Math.abs(d[1]) / far)); // steep only when the goal is right above or below
     this.wishPitch = clamp(Math.asin(clamp(up, -1, 1)), -lim, lim) * (I.urgency ? 1.25 : 0.85);
     const off = Math.abs(wrap(this.wishYaw - this.yaw)), arrive = I.through ? 9 : 0.25 + (far / TL) * (I.urgency ? 2.6 : 1.3);
@@ -175,7 +175,7 @@ export class Fish {
     else a = ((travelling ? wish * this.hardness : wish) - this.u) / (g > 1 ? 0.05 : g > 0.5 ? 0.14 : 0.32);
     this.accel += (clamp(a, -aMax, aMax) - this.accel) * Math.min(dt / (g > 1 ? 0.02 : 0.06), 1); this.u += this.accel * dt;
     // water moves the fish first; it answers about a third of a second later
-    const flow = water(this.p, t), k = S.surge * (this.asleep ? 0.4 : 1) * (1 - this.cover * 0.5);
+    const flow = water(this.p, t + m.waterLead), k = S.surge * (this.asleep ? 0.4 : 1) * (1 - this.cover * 0.5);
     for (let i = 0; i < 3; i++) { this.drift[i] += (this.wishDrift[i] - this.drift[i]) * dt / 0.35; this.pushed[i] += ((flow[i] - (i ? 0 : 0.03)) * k - this.pushed[i]) * dt / 0.15; }
     const f = this.dir, old = this.p; this.p = [0, 1, 2].map((i) => old[i] + (f[i] * this.u * TL + this.drift[i] + this.pushed[i]) * dt) as V3; this.p[1] += Math.cos(t * TAU / 3.3 + this.ph[8]) * 0.0012 * dt;
     m.keepOut(this);
@@ -202,12 +202,12 @@ export class Fish {
 }
 
 export class Mind {
-  time = 0; private rest = 0; private tick = 0; readonly fish: Fish[] = []; readonly flakes: Flake[] = [];
+  time = 0; /** added to the clock when asking the water, so fish and coral feel the same surge */ waterLead = 0; private rest = 0; private tick = 0; readonly fish: Fish[] = []; readonly flakes: Flake[] = [];
   private rock: Field; private rockAndHost: Field; private rnd: () => number; night = 0; private dusk = -1; private dropping: { x: number; z: number; n: number; next: number }[] = []; private fedAt = -1e9;
   school = { c: [0, 0.35, -0.24] as V3, goal: [0, 0.35, -0.24] as V3, next: 20, home: [0, 0.35, -0.24] as V3, moving: false, alarm: 0 };
   constructor(readonly world: MindWorld, readonly seed = 1, start = 0) {
     this.time = start; this.rnd = random(seed * 6151 + 3); const h = world.host, r = this.rnd;
-    this.rock = new Field(world.solids); this.rockAndHost = new Field([...world.solids, [h.at[0], h.top - h.radius * 0.55, h.at[2], h.radius]]);
+    this.rock = new Field(world.solids); this.rockAndHost = new Field([...world.solids, [h.at[0], h.top - h.radius * 0.5, h.at[2], h.radius + 0.025]]);
     const stock: [Kind, number][] = [['clownfish', 0.080], ['clownfish', 0.060], ['tang', 0.14], ...Array.from({ length: 7 }, () => ['chromis', 0.055 + 0.015 * r()] as [Kind, number])];
     stock.forEach(([k, tl], i) => this.fish.push(new Fish(i, k, tl, seed)));
     // the school's home: open midwater, away from the clownfish
@@ -234,9 +234,9 @@ export class Mind {
   }
   /** A sheltered place to sleep: close to rock, low, not shared. */
   private findNook(f: Fish): V3 {
-    if (f.kind === 'clownfish') return this.world.host.at; const F = this.rockAndHost, gap = f.kind === 'tang' ? 0.045 : 0.02; let best = -1e9, at: V3 = [f.range(-0.4, 0.4), 0.12, -0.42];
+    if (f.kind === 'clownfish') return this.world.host.at; const F = this.rockAndHost, h0 = this.world.host.at, gap = f.kind === 'tang' ? 0.045 : 0.02; let best = -1e9, at: V3 = [f.range(-0.4, 0.4), 0.12, -0.42];
     for (let i = 0; i < 900; i++) {
-      const q = this.somewhere(f, gap * 0.8), h = F.at(q); let s = -Math.abs(h.d - gap) * 30 - q[1] * 1.5 + f.rnd() * 0.15; // enclosed is better than exposed
+      const q = this.somewhere(f, gap * 0.8), h = this.rock.at(q); if (dist(q, h0) < this.world.host.radius + 0.06 + f.TL * 0.5) continue; let s = -Math.abs(h.d - gap) * 30 - q[1] * 1.5 + f.rnd() * 0.15; // enclosed is better than exposed
       for (const v of [[0.05, 0, 0], [-0.05, 0, 0], [0, 0, 0.05], [0, 0, -0.05]] as V3[]) if (F.at(add(q, v)).d < 0.03) s += 0.25;
       for (const o of this.fish) if (o.id < f.id && o.kind !== 'clownfish' && dist(o.nook, q) < 0.09) s -= 3;
       if (s <= best) continue; const r = f.S.girth * f.TL * 0.9; let door: V3 | null = null; // and there must be a way in from open water
@@ -276,7 +276,7 @@ export class Mind {
     }
     this.dropping = this.dropping.filter((d) => d.n > 0);
     for (const l of this.flakes) if (l.alive) {
-      l.age += STEP; const w = water(l.p, this.time), float = 0.6 + (l.spin % 1) * 3.5, sink = l.age < float ? 0 : (0.013 + 0.012 * ((l.spin * 7) % 1)) * smooth(float, float + 1, l.age);
+      l.age += STEP; const w = water(l.p, this.time + this.waterLead), float = 0.6 + (l.spin % 1) * 3.5, sink = l.age < float ? 0 : (0.013 + 0.012 * ((l.spin * 7) % 1)) * smooth(float, float + 1, l.age);
       if (l.settled > 0) { if ((l.settled += STEP) > 14) l.alive = false; continue; }
       const T = this.time * 3.1 + l.spin, goal: V3 = [w[0] * 0.45 + Math.sin(T) * 0.010, (l.age < float ? 0 : w[1] * 0.4) - sink * (1 + 0.5 * Math.sin(T * 2)), w[2] * 0.45 + Math.cos(T * 0.83) * 0.010];
       for (let i = 0; i < 3; i++) { l.v[i] += (goal[i] - l.v[i]) * STEP / 0.2; l.p[i] += l.v[i] * STEP; }
@@ -383,18 +383,18 @@ export class Mind {
       if (f.phase <= 0) { f.state = 'start'; return this.roam(f, t); } let best = -1e9; const S = this.world.solids;
       for (let i = 0; i < 60; i++) {
         const b = S[Math.floor(f.rnd() * S.length)], a = f.rnd() * TAU, y = f.range(-0.25, 0.8), k = Math.sqrt(1 - y * y), n: V3 = [Math.cos(a) * k, y, Math.sin(a) * k], q = add([b[0], b[1], b[2]], n, b[3]), c = add(q, n, 0.55 * f.TL); if (n[2] < -0.6 || c[1] > 0.45 || c[1] < TANK.sand + 0.05 || Math.abs(c[0]) > 0.5 || c[2] > -0.07 || c[2] < -0.43) continue;
-        if (F.at(q).d < -0.001 || F.at(c).d < 0.42 * f.TL) continue; const s = -Math.max(dist(c, f.p), 0.06) * 3 + f.rnd() * 0.5 + dot(unit(sub(q, f.p)), f.dir) * 0.3; if (s > best) { best = s; f.spot = q; f.normal = n; }
+        if (F.at(q).d < -0.001 || F.at(c).d < 0.42 * f.TL) continue; const s = -Math.max(dist(c, f.p), 0.06) * 3 + f.rnd() * 0.5 + Math.abs(n[0]) * 0.6 - Math.abs(n[2]) * 0.5 + dot(unit(sub(q, f.p)), f.dir) * 0.3; if (s > best) { best = s; f.spot = q; f.normal = n; }
       }
       if (best < -1e8) { f.phase = 0; f.state = 'start'; f.left = 0; return; } f.left = f.range(4, 7.5); f.count = f.ph[2] = f.range(0, TAU);
     }
-    const stand = add(f.spot, f.normal, 0.56 * f.TL), face = yawOf([-f.normal[0], 0, -f.normal[2]]), down = clamp(-Math.asin(f.normal[1]), -45 * RAD, 20 * RAD), here = dist(f.p, stand) < 0.35 * f.TL, beat = Math.sin(t * TAU / (0.95 + 0.2 * Math.sin(f.count)) + f.count);
+    const stand = add(f.spot, f.normal, 0.56 * f.TL), face = yawOf([-f.normal[0], 0, -f.normal[2]]), down = clamp(-Math.asin(f.normal[1]), -45 * RAD, 20 * RAD), here = dist(f.p, stand) < 0.35 * f.TL, beat = f.wob(9, t, 3.4) < -0.45 ? 0 : Math.sin(t * TAU / (0.95 + 0.2 * Math.sin(f.count)) + f.count + 1.5 * f.wob(5, t, 4)); // uneven pecks, with looks around in between
     if (!here && f.left < 3) f.left = 3; if (dist(f.p, stand) > f.TL && (f.phase -= STEP) < -8) { f.left = 0; f.phase = 0; f.state = 'start'; return; }
     if (here && beat > 0.95 && f.chew < -0.4) f.chew = 0.15; f.go(stand, 0.7, { face: Math.hypot(f.normal[0], f.normal[2]) > 0.25 ? face : f.yaw, facePitch: here ? down : 0, lunge: here && Math.abs(beat) > 0.35 ? beat * 0.42 : 0 });
   }
 
   // ---- clownfish: the torch coral is home
   private hostRing(f: Fish, up = 1): V3 { const h = this.world.host, a = f.range(0.05, 0.95) * Math.PI + (f.rnd() < 0.25 ? Math.PI : 0), r = h.radius * f.range(0.35, 1.1); f.count = a; return this.free(f, [h.at[0] + Math.cos(a) * r, h.top + (0.008 + f.range(0.004, 0.030)) * up + f.TL * 0.16, h.at[2] + Math.sin(a) * r * 0.9]); }
-  private inCoral(f: Fish, reach: number): V3 { const h = this.world.host, a = f.rnd() * TAU, r = h.radius * reach * Math.sqrt(f.rnd()); return this.free(f, [h.at[0] + Math.cos(a) * r, h.top - f.range(0.002, 0.010), h.at[2] + Math.sin(a) * r + h.radius * 0.15]); }
+  private inCoral(f: Fish, reach: number): V3 { const h = this.world.host, a = f.rnd() * TAU, r = h.radius * reach * Math.sqrt(f.rnd()); return this.free(f, [h.at[0] + Math.cos(a) * r, h.top - f.range(0.006, 0.018), h.at[2] + Math.sin(a) * r + h.radius * 0.15]); }
   private host(f: Fish, t: number) {
     const h = this.world.host, her = this.fish[0], other = this.fish[1 - f.id];
     if (f.left <= 0) {

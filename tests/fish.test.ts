@@ -65,3 +65,8 @@ test('at night they settle, and wake again', () => {
   m.feed(0, -0.2); for (let i = 0; i < 600; i++) m.step(); expect(m.fish.every((f) => f.state !== 'feed')).toBe(true);
   m.setNight(0); for (let i = 0; i < 40 * 60; i++) m.step(); expect(m.fish.some((f) => f.asleep)).toBe(false);
 });
+
+test('tentacles hear about the clownfish: spheres near the torch, along the body', () => {
+  const m = new Mind(world(), 2); for (let i = 0; i < 600; i++) m.step(); const b = m.bodies([0.06, 0.17, -0.22], 0.2);
+  expect(b.length).toBeGreaterThanOrEqual(3); for (const [x, y, z, r] of b) { expect(r).toBeGreaterThan(0.003); expect(r).toBeLessThan(0.03); expect(Math.min(...m.fish.map((f) => d3(f.p, [x, y, z])))).toBeLessThan(0.05); }
+});

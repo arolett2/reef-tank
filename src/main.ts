@@ -4,6 +4,7 @@ import { night } from './coral/polyps';
 import { loadSoft } from './coral/soft';
 import { loadStony } from './coral/stony';
 import { loadTorch } from './coral/torch';
+import { loadFish } from './fish/body';
 import { flow } from './life-flow';
 import { buildPipeline } from './render/pipeline';
 import { CORALS, TORCH, buildReef, type Ball } from './scene/aquascape';
@@ -48,6 +49,10 @@ async function start() {
   if (params.has('lineup')) { // every coral side by side in open water, for judging
     let i = 0; for (const name of ['secale', 'seriatopora', 'pavona', 'goniastrea', 'mussa']) { const c = await (await loadStony(name, lights)).place(new THREE.Vector3(-0.44 + 0.22 * i++, 0.25, -0.12)); scene.add(c.object); corals.push(c); }
   }
+  // Fish steer round rock and coral. The torch's soft crown is left out: its clownfish must be able to push in.
+  const T = torch.mesh.position, host = { at: T.clone().add(new THREE.Vector3(0, 0.075, 0)), radius: 0.07, top: T.y + 0.10 };
+  const fish = off.has('fish') ? null : await loadFish({ lights, solids, host }); if (fish) { scene.add(fish.group); if (mode === 'moon') fish.setNight(1); }
+  const partTentacles = () => { if (!fish) return; fish.bodiesNear(host.at, torch.bodies); for (const b of torch.bodies) if (b.w) { b.x -= T.x; b.y -= T.y; b.z -= T.z; } };
   const hardware = await buildHardware(scene);
   const timer = new THREE.Timer(), fixed = params.has('t') ? Number(params.get('t')) : null;
   torch.warm(renderer, fixed ?? 0);
@@ -55,12 +60,12 @@ async function start() {
 
   const lean = new LeanIn(camera, renderer.domElement); let held = params.has('t') || params.has('view');
   const crown = torch.mesh.position.clone().add(new THREE.Vector3(0, 0.085, 0));
-  lean.spots.push({ name: 'Torch coral', at: crown, radius: 0.12, close: 0.2 }, ...spots);
+  lean.spots.push({ name: 'Torch coral', at: crown, radius: 0.12, close: 0.2 }, ...spots, ...(fish?.spots ?? []));
   const focusLens = () => {
     const near = THREE.MathUtils.smoothstep(1.1 - lean.eye.z, 0, 1), d = lean.focus_;
     post.focus.distance.value = d; post.focus.range.value = d * 0.55; post.focus.blur.value = near ** 2 * 7 * (innerHeight * devicePixelRatio) / 1440;
   };
-  const setSpot = (i: number, dist = 0.42, fov = 26) => { const s = lean.spots[i]; held = true; lean.jump([s.at.x * 0.96, s.at.y + 0.05, s.at.z + dist], s.at.toArray(), fov); focusLens(); };
+  const setSpot = (i: number, dist = 0.42, fov = 26) => { const s = lean.spots[i], at = s.moving ? s.moving() : s.at; held = true; lean.jump([at.x * 0.96, at.y + 0.05, Math.max(at.z + dist, 0.06)], at.toArray(), fov); focusLens(); };
   const setView = (name: ViewName) => { const v = VIEWS[name]; held = true; lean.jump(v.eye, v.target, v.fov); focusLens(); };
   renderer.domElement.addEventListener('pointerdown', () => { held = false; }); renderer.domElement.addEventListener('wheel', () => { held = false; }); addEventListener('keydown', () => { held = false; });
   const resize = () => { renderer.setPixelRatio(devicePixelRatio); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
@@ -73,7 +78,7 @@ async function start() {
     if (advance === true) (renderer as any)._nodes.nodeFrame.update(); // outside the animation loop the pass nodes would otherwise reuse the last image
     if (!held) { lean.update(Math.min(timer.getDelta(), 0.1), t); focusLens(); }
     night.value += (nightTarget - (night.value as number)) * (fixed === null ? 1 - Math.exp(-timer.getDelta() / 5) : 1); lights.step(fixed === null ? Math.min(timer.getDelta(), 2) : 0); hardware.update(timer.getDelta());
-    flow.time.value = t; torch.update(renderer, t); for (const c of corals) c.update(camera); lights.update(renderer, t); post.render();
+    flow.time.value = t; if (fish) { fish.update(fixed === null || advance === true ? Math.min(timer.getDelta(), 0.1) : 0, t); partTentacles(); } torch.update(renderer, t); for (const c of corals) c.update(camera); lights.update(renderer, t); post.render();
     if (++frames === 2) msg.textContent = '';
   };
   // Show every close-up once behind the loading screen, so leaning in never stops to prepare anything.
@@ -81,9 +86,9 @@ async function start() {
   for (const s of lean.spots) { lean.jump([s.at.x, s.at.y + 0.02, 0.12], s.at.toArray(), 30); (renderer as any)._nodes.nodeFrame.update(); for (const c of corals) c.update(camera); lights.update(renderer, 0); post.render(); await new Promise((r) => setTimeout(r)); }
   await (renderer.backend as any).device.queue.onSubmittedWorkDone(); lean.jump(shown[1].toArray(), shown[2].toArray(), shown[3]); focusLens(); timer.reset?.();
   // After loading, so the hint is on screen when there is something to look at.
-  if (!params.has('t') && !params.has('view')) buildUI({ lean, start: mode, spots: () => lean.spots, feed: () => {}, setHour: (h) => { lights.fadeTo(h); nightTarget = h === 'moon' ? 1 : 0; } });
+  if (!params.has('t') && !params.has('view')) buildUI({ lean, start: mode, spots: () => lean.spots, feed: () => fish?.feed(THREE.MathUtils.clamp(lean.eye.x, -0.45, 0.45), -0.2), setHour: (h) => { lights.fadeTo(h); fish?.setNight(h === 'moon' ? 1 : 0); nightTarget = h === 'moon' ? 1 : 0; } });
   const pause = (on: boolean) => renderer.setAnimationLoop(on ? null : () => renderFrame());
   pause(false);
-  (window as any).__reef = { THREE, reef, solids, lean, corals, torch, flow, lights, post, renderer, scene, camera, setView, setSpot, renderFrame, pause, get frames() { return frames; } };
+  (window as any).__reef = { THREE, reef, fish, solids, lean, corals, torch, flow, lights, post, renderer, scene, camera, setView, setSpot, renderFrame, pause, get frames() { return frames; } };
 }
 start().catch((e) => { console.error(e); msg.textContent = e.message; });
