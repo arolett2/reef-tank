@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { LeanIn } from './controls';
+import { loadStony } from './coral/stony';
 import { loadTorch } from './coral/torch';
 import { flow } from './life-flow';
 import { InTank } from './render/glass';
@@ -37,13 +38,15 @@ async function start() {
   for (const [x, y, z, r] of [[-0.3, 0.12, -0.28, 0.12], [-0.12, 0.1, -0.33, 0.1], [0.36, 0.11, -0.3, 0.11]]) add(new THREE.IcosahedronGeometry(r, 5), x, y, z);
 
   const torch = await loadTorch(lights, clay); torch.mesh.position.set(0.06, 0.105, -0.22); scene.add(torch.mesh);
-  add(new THREE.CylinderGeometry(0.05, 0.05, 0.15, 40), 0.06, 0.105, -0.22);
+const hero = await loadStony('hyacinthus', lights), colony = hero.place(new THREE.Vector3(-0.13, 0.19, -0.30), new THREE.Euler(0.1, 0.4, 0)); scene.add(colony.object);
+  const corals = [colony];
 
   const timer = new THREE.Timer(), fixed = params.has('t') ? Number(params.get('t')) : null;
   torch.warm(renderer, fixed ?? 0);
   const post = buildPipeline(renderer, scene, camera, off);
 
   const lean = new LeanIn(camera, renderer.domElement); let held = params.has('t') || params.has('view');
+  lean.spots.push({ name: 'Table Acropora', at: colony.centre, radius: colony.radius, close: 0.16 });
   lean.spots.push({ name: 'Torch coral', at: new THREE.Vector3(0.06, 0.19, -0.22), radius: 0.12, close: 0.2 });
   const focusLens = () => {
     const near = THREE.MathUtils.smoothstep(1.1 - lean.eye.z, 0, 1), d = lean.focus_;
@@ -60,11 +63,11 @@ async function start() {
     timer.update(); const t = fixed ?? timer.getElapsed();
     if (advance === true) (renderer as any)._nodes.nodeFrame.update(); // outside the animation loop the pass nodes would otherwise reuse the last image
     if (!held) { lean.update(Math.min(timer.getDelta(), 0.1), t); focusLens(); }
-    flow.time.value = t; torch.update(renderer, t); lights.update(renderer, t); post.render();
+    flow.time.value = t; torch.update(renderer, t); for (const c of corals) c.update(camera); lights.update(renderer, t); post.render();
     if (++frames === 2) msg.textContent = '';
   };
   const pause = (on: boolean) => renderer.setAnimationLoop(on ? null : () => renderFrame());
   pause(false);
-  (window as any).__reef = { THREE, lean, torch, flow, lights, post, renderer, scene, camera, setView, renderFrame, pause, get frames() { return frames; } };
+  (window as any).__reef = { THREE, lean, corals, torch, flow, lights, post, renderer, scene, camera, setView, renderFrame, pause, get frames() { return frames; } };
 }
 start().catch((e) => { console.error(e); msg.textContent = e.message; });

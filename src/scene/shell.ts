@@ -34,6 +34,7 @@ export function buildShell(scene: THREE.Scene, lights: ReefLights, opts: { mirro
       // The mirror is drawn from inside the first pass, which has lighting switched off; without this it would be black.
       const inner = r.reflector, base = inner.updateBefore.bind(inner), lit = new (THREE as any).Lighting();
       inner.updateBefore = (frame: any) => { const R = frame.renderer, old = R.lighting; R.lighting = lit; try { return base(frame); } finally { R.lighting = old; } };
+      const cam0 = inner.getVirtualCamera.bind(inner); inner.getVirtualCamera = (c: any) => { const v = cam0(c); v.layers.mask = 0b101; return v; }; // 2 = light models for mirrors only
       return r;
     };
     const top = flatMirror(0.5, (t) => { t.position.set(0, Y, -D / 2); t.rotation.x = Math.PI / 2; });

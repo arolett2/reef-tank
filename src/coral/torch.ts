@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { Fn as FnTyped, If, Loop as LoopTyped, attribute, attributeArray, clamp, cos, cross, float, instanceIndex, int, length as lengthOf, max, min, mix, normalize, positionLocal, positionPrevious, select, smoothstep, sin, storage, transformNormalToView, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
+import { Fn as FnTyped, If, Loop as LoopTyped, attribute, attributeArray, clamp, cos, cross, float, instanceIndex, int, length as lengthOf, max, min, mix, normalize, positionLocal, positionPrevious, select, smoothstep, sin, storage, normalMap, texture, vec2, transformNormalToView, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
 import { waterVelocity } from '../life-flow';
 import { loadBlob } from '../util/blob';
+import { loadPieces } from '../util/glb';
 import { living, pigment } from '../render/living-material';
 import type { ReefLights } from '../render/water';
 import { KNOB, tentacleGeometry } from './tentacle';
@@ -80,6 +81,15 @@ export async function loadTorch(lights: ReefLights, clay = false) {
   m.normalNode = transformNormalToView(normalize(vNormal));
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
+  // The flesh the tentacles grow from, and the bare skeleton stalks under it.
+  const mask = varying(attribute('mask', 'vec4'), 'vMask') as any;
+  for (const [file, flesh] of [['torch-disc', true], ['torch-skeleton', false]] as const) for (const p of await loadPieces(`/assets/torch/${file}.glb`)) {
+    const d = p.map ? (texture(p.map).r as any).sub(0.5) : float(0), n = p.normalMap ? normalMap(texture(p.normalMap), vec2(1, 1)) : undefined;
+    const pm: any = clay ? m : flesh
+      ? living({ color: mix(vec3(0.30, 0.20, 0.11), vec3(0.36, 0.42, 0.26), mask.b).mul(d.mul(0.8).add(1)), tissue: vec3(0.50, 0.32, 0.15), thicknessMM: float(2.2), glow: pigment(lights, 'gold').mul(0.12), scatter: float(0.12), seep: vec3(0.26, 0.17, 0.10), normal: n, ao: mask.a, roughness: float(0.38) })
+      : living({ color: mix(vec3(0.34, 0.30, 0.25), vec3(0.24, 0.10, 0.15), smoothstep(0.45, 0.62, d.mul(0.7).add(0.5))).mul(d.mul(1.2).add(1)), normal: n, ao: mask.a, roughness: float(0.85), wrap: 0.15 });
+    const o = new THREE.Mesh(p.geometry, pm); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; mesh.add(o);
+  }
 
   let clock = 0, last = 0;
   /** Advance to time t in fixed steps, so sway is the same at any frame rate. */

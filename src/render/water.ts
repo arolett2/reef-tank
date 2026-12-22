@@ -51,7 +51,7 @@ export class ReefLights {
       const top = TANK.water + LAMP_HEIGHT * WATER_N, l = new THREE.SpotLight(0xffffff, this.intensity, 0, 1.02, 0.55, 2);
       l.position.set(x, top, -TANK.depth / 2 + 0.03); l.target.position.set(x, 0, -TANK.depth / 2 + 0.02);
       l.castShadow = true; l.shadow.mapSize.set(shadowSize, shadowSize); l.shadow.camera.near = 0.24; l.shadow.camera.far = 0.95;
-      l.shadow.bias = -0.0004; l.shadow.normalBias = 0.0006; l.shadow.radius = 2.2; l.shadow.autoUpdate = false;
+      l.shadow.bias = -0.0004; l.shadow.normalBias = 0.0006; l.shadow.radius = 2.2; l.shadow.autoUpdate = false; l.shadow.camera.layers.mask = 0b11; // full models cast shadows, never the mirrors' light versions
       (l as any).colorNode = Fn(() => this.caustic(positionWorld, i));
       this.lamps.push(l); this.group.add(l, l.target);
     });
