@@ -21,6 +21,10 @@ Run it: `npm run dev`, then open http://localhost:5340 in desktop Chrome (WebGPU
 
 ## For the owner
 
+**Learn the project:** (a private page) (private to you). Source in `docs/explainer`; after changing code it quotes, run `node docs/explainer/build.mjs`.
+
+**Known bug, not fixed:** the drifting specks never appear, which is part of why the water looks empty. The two-line fix is the last exercise on that page (decision 41).
+
 Nothing needs your yes. Pictures: `artifacts/final` (current), `artifacts/m1-review3` (what the last reviewers saw, plus `evening` and `moon`).
 
 Biggest remaining gaps to a photo, from the last review: fish skin and fins look like plastic, above all the tang; torch tentacles let too little light through; the water is empty and its surface dull; light is too even; corals are cut off at the sand in a clean line.
