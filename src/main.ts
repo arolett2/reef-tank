@@ -40,7 +40,7 @@ async function start() {
   for (const [x, y, z, r] of [[-0.3, 0.12, -0.28, 0.12], [-0.12, 0.1, -0.33, 0.1], [0.36, 0.11, -0.3, 0.11]]) add(new THREE.IcosahedronGeometry(r, 5), x, y, z);
 
   const torch = await loadTorch(lights, clay); torch.mesh.position.set(0.06, 0.105, -0.22); scene.add(torch.mesh);
-const hero = await loadStony('hyacinthus', lights), colony = hero.place(new THREE.Vector3(-0.13, 0.19, -0.30), new THREE.Euler(0.1, 0.4, 0)); scene.add(colony.object);
+const hero = await loadStony('hyacinthus', lights), colony = await hero.place(new THREE.Vector3(-0.13, 0.19, -0.30), new THREE.Euler(0.1, 0.4, 0)); scene.add(colony.object);
   const corals = [colony];
 
   const hardware = await buildHardware(scene);

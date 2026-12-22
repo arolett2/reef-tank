@@ -147,10 +147,11 @@ export class Fish {
       }
     }
     v = unit(add(v, away, 0.9)); v[1] += this.wob(2, t, 4.3) * 0.05; const w = this.wob(3, t, 5.1) * 0.10;
-    this.wishYaw = Math.hypot(v[0], v[2]) > 0.12 ? yawOf(v) + w : this.yaw; this.wishPitch = clamp(Math.asin(clamp(unit(v)[1], -1, 1)), -S.pitch, S.pitch) * (I.urgency ? 1.25 : 0.85);
+    this.wishYaw = Math.hypot(v[0], v[2]) > 0.12 ? yawOf(v) + w : this.yaw; const up = unit(v)[1], lim = S.pitch * (1 + 0.8 * smooth(0.65, 0.95, Math.abs(d[1]) / far)); // steep only when the goal is right above or below
+    this.wishPitch = clamp(Math.asin(clamp(up, -1, 1)), -lim, lim) * (I.urgency ? 1.25 : 0.85);
     const off = Math.abs(wrap(this.wishYaw - this.yaw)), arrive = I.through ? 9 : 0.25 + (far / TL) * (I.urgency ? 2.6 : 1.3);
     this.wishSpeed = Math.min(I.speed * (1 + 0.18 * this.wob(4, t, 6)), arrive) * mix(1, 0.3, smooth(0.5, 2.0, off)) * (I.urgency > 1 ? Math.max(room, 0.5) : room);
-    const rise = d[1] - f[1] * far; this.wishDrift = add([0, clamp(rise * 0.5, -0.16 * TL, 0.16 * TL), 0], away, 0.015);
+    const rise = d[1] - f[1] * far; this.wishDrift = add([0, clamp(rise * 0.6, -0.25 * TL, 0.25 * TL), 0], away, 0.015);
   }
 
   /** One 1/60 s step of the body: bend first, then turn; stroke, glide or brake; give way to the water. */

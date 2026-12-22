@@ -1,19 +1,20 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, mix, normalMap, smoothstep, texture, uv, varying, vec2, vec3 } from 'three/tsl';
+import { attribute, float, mix, normalMap, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { living, pigment } from '../render/living-material';
 import type { ReefLights } from '../render/water';
 import { loadBlob } from '../util/blob';
 import { loadPieces } from '../util/glb';
+import { cupField } from './cups';
 import { polypField, type PolypLook } from './polyps';
 
 type RGB = [number, number, number];
 export interface Skin {
   body: RGB; edge: RGB; valley: RGB; tissue: RGB;
   glowBody?: [Parameters<typeof pigment>[1], number]; glowEdge?: [Parameters<typeof pigment>[1], number]; glowValley?: [Parameters<typeof pigment>[1], number];
-  polyp?: { color: RGB; glow?: [Parameters<typeof pigment>[1], number]; reach?: number; thick?: number; open?: number }; detail?: number; rough?: number; scatter?: number;
+  polyp?: { color: RGB; glow?: [Parameters<typeof pigment>[1], number]; reach?: number; thick?: number; open?: number }; cups?: { size: number; lip: number }; detail?: number; rough?: number; scatter?: number;
 }
 export const SKINS: Record<string, Skin> = {
-  hyacinthus: { body: [0.075, 0.115, 0.045], edge: [0.30, 0.20, 0.62], valley: [0.045, 0.055, 0.02], tissue: [0.20, 0.30, 0.09], glowBody: ['green', 0.22], glowEdge: ['cyan', 0.18], polyp: { color: [0.36, 0.46, 0.20], glow: ['green', 0.9], reach: 1.5, open: 0.75 } },
+  hyacinthus: { body: [0.075, 0.115, 0.045], edge: [0.30, 0.20, 0.62], valley: [0.045, 0.055, 0.02], tissue: [0.20, 0.30, 0.09], glowBody: ['green', 0.22], glowEdge: ['cyan', 0.18], cups: { size: 1.02, lip: 0.30 }, polyp: { color: [0.36, 0.46, 0.20], glow: ['green', 0.9], reach: 1.5, open: 0.75 } },
   secale: { body: [0.30, 0.17, 0.30], edge: [0.62, 0.42, 0.60], valley: [0.18, 0.09, 0.18], tissue: [0.52, 0.26, 0.46], glowBody: ['red', 0.10], glowEdge: ['cyan', 0.25], polyp: { color: [0.50, 0.42, 0.34], glow: ['green', 0.5] } },
   seriatopora: { body: [0.52, 0.24, 0.27], edge: [0.80, 0.58, 0.55], valley: [0.34, 0.14, 0.17], tissue: [0.80, 0.34, 0.34], glowBody: ['orange', 0.10], glowEdge: ['orange', 0.10], polyp: { color: [0.62, 0.44, 0.34], open: 0.75 } },
   pavona: { body: [0.13, 0.19, 0.09], edge: [0.52, 0.60, 0.42], valley: [0.10, 0.10, 0.05], tissue: [0.30, 0.42, 0.14], glowBody: ['green', 0.26], glowEdge: ['green', 0.20], glowValley: ['gold', 0.2] },
@@ -26,8 +27,8 @@ export async function loadStony(name: string, lights: ReefLights, over: Partial<
   const base = `/assets/${name}/${name}`, skin = { ...SKINS[name], ...over };
   const [[close], [mid], blob] = await Promise.all([loadPieces(`${base}.glb`), loadPieces(`${base}-mid.glb`), loadBlob<any>(base)]);
   const spheres = (blob.meta as any).spheres as [number, number, number, number][];
-  const make = (p: typeof close) => {
-    const mask = varying(attribute('mask', 'vec4')) as any, mm = mask.r.mul(10), tip = smoothstep(0.08, 0.85, mask.g), pit = smoothstep(0.15, 0.8, mask.b), c = (v: RGB) => vec3(...v);
+  const make = (p: { map: THREE.Texture | null; normalMap: THREE.Texture | null }, given?: any) => {
+    const mask = given ?? (varying(attribute('mask', 'vec4')) as any), mm = mask.r.mul(10), tip = smoothstep(0.08, 0.85, mask.g), pit = smoothstep(0.15, 0.8, mask.b), c = (v: RGB) => vec3(...v);
     const d = p.map ? (texture(p.map).r.sub(0.5) as any) : float(0), blotch = d.mul(skin.detail ?? 1.1).add(1);
     const thin = smoothstep(2.5, 0.4, mm), glow = [skin.glowBody && pigment(lights, ...skin.glowBody), skin.glowEdge && pigment(lights, ...skin.glowEdge).mul(tip.mul(0.85).add(thin.mul(0.15))), skin.glowValley && pigment(lights, ...skin.glowValley).mul(pit)].filter(Boolean).reduce((a: any, b: any) => (a ? a.add(b) : b), null as any);
     return living({
@@ -36,7 +37,7 @@ export async function loadStony(name: string, lights: ReefLights, over: Partial<
     });
   };
   /** One colony. `at` in tank metres; polyps only where asked, because they matter within arm's length. */
-  const place = (at: THREE.Vector3, turn = new THREE.Euler(), scale = 1) => {
+  const place = async (at: THREE.Vector3, turn = new THREE.Euler(), scale = 1) => {
     const o = new THREE.Group(); o.position.copy(at); o.rotation.copy(turn); o.scale.setScalar(scale);
     const near = new THREE.Mesh(close.geometry, mats[0]), far = new THREE.Mesh(mid.geometry, mats[1]);
     for (const m of [near, far]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; o.add(m); }
@@ -46,10 +47,12 @@ export async function loadStony(name: string, lights: ReefLights, over: Partial<
       const p = skin.polyp, look: PolypLook = { color: vec3(...p.color), tissue: vec3(...p.color).mul(1.3).min(1), glow: p.glow ? pigment(lights, ...p.glow) : vec3(0), reach: p.reach, thick: p.thick, open: p.open };
       field = polypField(blob.array('polyps'), o, look);
     }
+    // On cups the "edge" mask marks lips; keep the growing-tip colour for the tube cups at branch ends and let side cups only pale at the rim.
+    const cups = skin.cups ? await cupField(blob.array('polyps'), o, (m) => make({ map: null, normalMap: null }, vec4(m.r, m.g.mul(m.r.mul(0).add(skin.cups!.lip)), m.b, m.a)), { near: 0.62, size: skin.cups.size, cap: 5200 }) : null;
     const c = new THREE.Vector3(); const box = new THREE.Box3().setFromObject(far); box.getCenter(c); const R = box.getSize(new THREE.Vector3()).length() / 2;
     return {
       object: o, centre: c, radius: R, solids: spheres.map(([x, y, z, r]) => { const v = o.localToWorld(new THREE.Vector3(x, y, z)); return [v.x, v.y, v.z, r * scale] as [number, number, number, number]; }),
-      update: (cam: THREE.Camera) => { const close = cam.position.distanceTo(c) < R + 0.75; near.visible = close; far.layers.set(close ? 2 : 0); if (close) field?.update(cam); else if (field) field.mesh.visible = false; },
+      update: (cam: THREE.Camera) => { const close = cam.position.distanceTo(c) < R + 0.75; near.visible = close; far.layers.set(close ? 2 : 0); if (close) { field?.update(cam); cups?.update(cam as THREE.PerspectiveCamera); } else { if (field) field.mesh.visible = false; cups?.hide(); } },
     };
   };
   const mats = [make(close), make(mid)];
