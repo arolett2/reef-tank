@@ -17,10 +17,10 @@ export async function cupField(source: Float32Array, parent: THREE.Object3D, mak
     if (top) tip[i] = 1;
   }
   const tex = await new THREE.TextureLoader().loadAsync('/assets/corallite/corallite-normal.png'); tex.flipY = false; tex.anisotropy = 4;
-  const names = ['radial-a', 'radial-b', 'radial-c', 'radial-d', 'axial-a', 'axial-b'];
+  const full = ['radial-a', 'radial-b', 'radial-c', 'radial-d', 'axial-a', 'axial-b'], names = [...full, ...full.map((k) => `${k}-low`)];
   const kinds = await Promise.all(names.map(async (name) => {
-    const [p] = await loadPieces(`/assets/corallite/${name}.glb`); const g = p.geometry; g.deleteAttribute('tangent');
-    const A = new THREE.InstancedBufferAttribute(new Float32Array(o.cap * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(o.cap * 4), 4); A.setUsage(THREE.DynamicDrawUsage); B.setUsage(THREE.DynamicDrawUsage);
+    const low = name.endsWith('-low'), cap = low ? o.cap : 700, [p] = await loadPieces(`/assets/corallite/${name}.glb`); const g = p.geometry; g.deleteAttribute('tangent');
+    const A = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); A.setUsage(THREE.DynamicDrawUsage); B.setUsage(THREE.DynamicDrawUsage);
     const root = instancedBufferAttribute(A) as any, turn = instancedBufferAttribute(B) as any;
     const m = makeMaterial(varying(attribute('mask', 'vec4')) as any, varying(root.w.mul(7.13).fract()) as any);
     m.positionNode = Fn(() => {
@@ -33,7 +33,7 @@ export async function cupField(source: Float32Array, parent: THREE.Object3D, mak
     })();
     m.normalNode = normalMap(texture(tex), vec2(0.8, 0.8));
     const mesh: any = new THREE.Mesh(g, m); mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.layers.set(VIEWER_ONLY); parent.add(mesh);
-    return { mesh, A, B, c: 0 };
+    return { mesh, A, B, c: 0, cap };
   }));
   // Angle of the branch direction about each normal, in the same frame the shader builds.
   const angle = new Float32Array(n), kind = new Uint8Array(n), size = new Float32Array(n);
@@ -48,10 +48,11 @@ export async function cupField(source: Float32Array, parent: THREE.Object3D, mak
     inv.copy(parent.matrixWorld).invert(); eye.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv); cam.getWorldDirection(dir).transformDirection(inv);
     key.set(eye.x + dir.x * 0.2, eye.y + dir.y * 0.2, eye.z + dir.z * 0.2, cam.fov * 0.002); if (last.sub(key).length() < 0.003) { last.add(key); return; } last.copy(key);
     const reach = o.near / sc.setFromMatrixScale(parent.matrixWorld).x, half = Math.cos(Math.min(Math.atan(Math.tan((cam.fov * Math.PI) / 360) * Math.hypot(1, cam.aspect)) + 0.06, 1.4)); for (const k of kinds) k.c = 0;
+    const big = (0.0014 * innerHeight * devicePixelRatio) / (2 * Math.tan((cam.fov * Math.PI) / 360) * 26); // full detail only where a cup is over 26 pixels
     for (let i = 0; i < n; i++) {
       const q = i * 8, dx = eye.x - rows[q], dy = eye.y - rows[q + 1], dz = eye.z - rows[q + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (d > reach || dx * rows[q + 4] + dy * rows[q + 5] + dz * rows[q + 6] < -0.55 * d || -(dx * dir.x + dy * dir.y + dz * dir.z) < half * d - 0.004) continue;
-      const k = kinds[kind[i]]; if (k.c >= o.cap) continue; const a = k.A.array as Float32Array, b = k.B.array as Float32Array, w = k.c++ * 4;
+      if (d > reach || dx * rows[q + 4] + dy * rows[q + 5] + dz * rows[q + 6] < -0.25 * d || -(dx * dir.x + dy * dir.y + dz * dir.z) < half * d - 0.004) continue;
+      let k = kinds[kind[i]]; if (d > big || k.c >= k.cap) k = kinds[kind[i] + 6]; if (k.c >= k.cap) continue; const a = k.A.array as Float32Array, b = k.B.array as Float32Array, w = k.c++ * 4;
       a[w] = rows[q]; a[w + 1] = rows[q + 1]; a[w + 2] = rows[q + 2]; a[w + 3] = size[i]; b[w] = rows[q + 4]; b[w + 1] = rows[q + 5]; b[w + 2] = rows[q + 6]; b[w + 3] = angle[i];
     }
     for (const k of kinds) { k.mesh.count = k.c; k.mesh.visible = k.c > 0; k.A.needsUpdate = k.B.needsUpdate = true; }
