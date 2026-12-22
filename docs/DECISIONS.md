@@ -35,3 +35,9 @@ Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the ow
 | 29 | 12-22 | Lead | Own second pass for lens blur (`lens-blur.ts`): average, not brightest sample | The stock one turned blurred rock into round cells |
 | 30 | 12-22 | Lead | Blue is taken out of strong yellows after the AgX curve | AgX turned the yellow tang cream |
 | 31 | 12-22 | Lead | Fish wedged for 2.5 s back out; the tang gives up on a grazing spot it cannot reach | It hung behind the purple coral for good. Tested on the real reef's shape, `tests/reef-solids.json`; refresh with `tools/fish-track.mjs 10 --save` after moving rock |
+| 32 | 12-22 | Lead | M1 review round 2: still **no-go** (coral 3.5-6.5, tank 5-6.5, fish 3.5-6.5), but clearly closer. In 6 blind before/after pairs the newer picture won all 6, 5 of them clearly. One last repair round, then a final review; no more tuning after that | Same reviewers' brief and scale as round 1. `artifacts/m1-review` and `artifacts/m1-review2` |
+| 33 | 12-22 | Lead | Fish flanks no longer take the shadow map; they fade by angle to the lamp | The map cut the sheen off along a hard line |
+| 34 | 12-22 | Lead | The tang tilts less (18 degrees cruising, more only on its way to bed) | Upright on its nose it read as a yellow cut-out |
+| 35 | 12-22 | Lead | A fish that cannot reach its bed in 25 s picks another | With one test seed a chromis circled all night |
+| 36 | 12-22 | Lead | Sand heaped up to 6 mm against the rocks, with chips and shells around them | Reviewers: rocks stood on the sand along a clean cut line |
+| 37 | 12-22 | Lead | Plain blue side panes, seen only by the mirrors | The water surface mirrored the brown room outside the tank |
