@@ -17,3 +17,4 @@ Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the ow
 | 11 | 12-21 | Lead | Lamp retuned: less violet and warm, a cyan channel added | First mix had more red than green, so whites went pink; owner asked for crisp white-blue |
 | 12 | 12-21 | Lead | M1 split into four judged steps with a cold reviewer | Plan review: one gate over eight unproven things cannot say what failed |
 | 13 | 12-21 | Lead | Acropora high, torch low, 15 cm or more apart | Torch corals sting neighbours |
+| 14 | 12-21 | Lead | Evening and moonlight include eye adaptation (blue discounted, exposure opened) and a stronger coral glow (3.2x and 2.2x day) | Without it blue light only turns everything blue; `artifacts/modes.png`. The extra glow is artistic, beyond the physical estimate |

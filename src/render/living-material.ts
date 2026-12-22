@@ -18,7 +18,7 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
     const direct = model.direct, indirect = model.indirectDiffuse;
     model.direct = function (d: any, b: any) {
       const nl = normalView.dot(d.lightDirection).toVar(), out = d.reflectedLight.directDiffuse;
-      if (glow) out.addAssign(glow.mul(d.lightColor.g).mul(nl.add(w).div(w.add(1)).saturate().add(mm ? (exp(mm.negate().div(1.0)) as any).mul(0.35) : 0)).mul(1 / Math.PI));
+      if (glow) out.addAssign(glow.mul(d.lightColor.b).mul(nl.add(w).div(w.add(1)).saturate().add(mm ? (exp(mm.negate().div(1.0)) as any).mul(0.35) : 0)).mul(1 / Math.PI));
       if (tissue && mm) { // light arriving on the far side, reddened by the depth of flesh it crossed
         const through = exp(vec3(mm).negate().div(vec3(1.5, 1.0, 0.7))), back = nl.negate().mul(0.75).add(0.4).saturate();
         out.addAssign(tissue.mul(through).mul(back).mul(d.lightColor).mul(0.55 / Math.PI));
@@ -29,7 +29,7 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
     };
     model.indirectDiffuse = function (b: any) {
       const { irradiance, reflectedLight } = b.context;
-      if (glow) reflectedLight.indirectDiffuse.addAssign(glow.mul(irradiance.g).mul(1 / Math.PI));
+      if (glow) reflectedLight.indirectDiffuse.addAssign(glow.mul(irradiance.b).mul(1 / Math.PI));
       if (scatter && tissue) reflectedLight.indirectDiffuse.addAssign(tissue.mul(scatter).mul(2).mul(irradiance).mul(1 / Math.PI));
       indirect.call(this, b);
     };
@@ -37,10 +37,10 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
   }
 }
 
-/** Pigment colour as a uniform that follows the lamp mix: emission per unit of the lamp's green channel. */
+/** Pigment colour as a uniform that follows the lamp mix: emission per unit of the lamp's blue, the one channel every setting has. */
 export function pigment(lights: ReefLights, name: Pigment, strength = 1) {
   const u = uniform(new THREE.Vector3()), p = PIGMENT[name];
-  const set = () => { const b = lights.band, k = (p.ex[0] * b.x + p.ex[1] * b.y + p.ex[2] * b.z + p.ex[3] * b.w) * EFFICIENCY * GLOW_GAIN * strength / Math.max(lights.rgb.value.g, 1e-3); u.value.set(p.em[0] * k, p.em[1] * k, p.em[2] * k); };
+  const set = () => { const b = lights.band, k = (p.ex[0] * b.x + p.ex[1] * b.y + p.ex[2] * b.z + p.ex[3] * b.w) * EFFICIENCY * GLOW_GAIN * lights.glow * strength / Math.max(lights.rgb.value.b, 1e-3); u.value.set(p.em[0] * k, p.em[1] * k, p.em[2] * k); };
   set(); lights.onMix.push(set); return u as any;
 }
 

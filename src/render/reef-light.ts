@@ -6,10 +6,12 @@ export interface Mix { violet: number; royal: number; blue: number; cyan: number
 const RAW = { violet: [0.183, -0.177, 1.374], royal: [0.143, -0.176, 1.825], blue: [-0.154, 0.051, 1.307], cyan: [-0.30, 0.46, 0.66], white: [0.98, 1.0, 1.12], warm: [1.62, 0.92, 0.36] };
 const BANDS = { violet: [1, 0, 0, 0], royal: [0, 1, 0, 0], blue: [0, 0.85, 0.15, 0], cyan: [0, 0.3, 0.7, 0], white: [0.02, 0.22, 0.4, 0.36], warm: [0.01, 0.08, 0.35, 0.56] };
 
-export const MIXES: Record<'day' | 'evening' | 'moon', Mix & { level: number }> = {
-  day: { violet: 0.04, royal: 0.18, blue: 0.34, cyan: 0.12, white: 0.72, warm: 0.03, level: 1 },      // crisp white-blue (owner)
-  evening: { violet: 0.20, royal: 0.55, blue: 0.60, cyan: 0.10, white: 0.05, warm: 0.0, level: 0.75 },
-  moon: { violet: 0.01, royal: 0.09, blue: 0.12, cyan: 0.02, white: 0.014, warm: 0, level: 0.10 },
+/** `eye` is what adaptation does to the picture: in blue light we (and cameras) discount the blue and open up. `glow` scales coral glow to match how it then stands out. */
+export type Setting = Mix & { level: number; glow: number; eyeR: number; eyeG: number; eyeB: number };
+export const MIXES: Record<'day' | 'evening' | 'moon', Setting> = {
+  day: { violet: 0.04, royal: 0.18, blue: 0.34, cyan: 0.12, white: 0.72, warm: 0.03, level: 1, glow: 1, eyeR: 1, eyeG: 1, eyeB: 1 },      // crisp white-blue (owner)
+  evening: { violet: 0.20, royal: 0.55, blue: 0.60, cyan: 0.10, white: 0.05, warm: 0.0, level: 0.75, glow: 3.2, eyeR: 1.9, eyeG: 1.75, eyeB: 0.62 },
+  moon: { violet: 0.01, royal: 0.09, blue: 0.12, cyan: 0.02, white: 0.014, warm: 0, level: 0.10, glow: 2.2, eyeR: 15, eyeG: 14, eyeB: 9 },
 };
 
 export function resolveMix(m: Mix) {

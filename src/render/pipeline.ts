@@ -7,7 +7,7 @@ import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { TankVelocityNode } from './glass';
 
 /** Shadows -> pre-pass -> AO -> main -> temporal AA -> depth of field -> bloom -> tone map (docs/m0/RENDERING.md section 7). */
-export function buildPipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, off: Set<string>) {
+export function buildPipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, off: Set<string>, eye: any) {
   const focus = { distance: uniform(1), range: uniform(0.2), blur: uniform(0) };
   const vel: any = new (TankVelocityNode as any)();
   const pre: any = pass(scene, camera);
@@ -23,7 +23,7 @@ export function buildPipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene
   if (!off.has('dof')) image = dof(image, pre.getViewZNode(), focus.distance, focus.range, focus.blur);
   if (!off.has('bloom')) image = image.add(bloom(image, 0.06, 0.35, 1.2));
   // AgX flattens colour on purpose; this puts back the saturation and contrast a camera's standard profile would add.
-  const rgb = image.rgb.toVar(), grey = luminance(rgb), rich = max(mix(vec3(grey), rgb, 1.28), 0);
+  const rgb = image.rgb.mul(eye).toVar(), grey = luminance(rgb), rich = max(mix(vec3(grey), rgb, 1.28), 0);
   image = vec4(rich.mul(1.12).pow(1.12), 1);
   const pipe = new THREE.RenderPipeline(renderer);
   pipe.outputNode = image.context({ velocity: vel });

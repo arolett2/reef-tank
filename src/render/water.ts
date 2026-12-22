@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Discard, Fn as FnT, cos, dFdx, dFdy, instanceIndex, mix, positionWorld, refract, select, sin, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { TANK } from '../tank';
 import { WATER_N } from './glass';
-import { MIXES, resolveMix, type Mix } from './reef-light';
+import { MIXES, resolveMix, type Setting } from './reef-light';
 const Fn = FnT as any;
 
 const LAMP_HEIGHT = 0.2;                 // above the water
@@ -35,6 +35,7 @@ export class ReefLights {
   readonly group = new THREE.Group();
   /** Lamp colour as delivered at unit intensity, and how strongly it drives each pigment band. */
   readonly rgb = uniform(new THREE.Color(1, 1, 1));
+  glow = 1; readonly eye = uniform(new THREE.Vector3(1, 1, 1));
   readonly band = new THREE.Vector4();
   readonly ambient = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
   readonly intensity = 2.3; // puts pale sand just under white at exposure 1
@@ -56,10 +57,11 @@ export class ReefLights {
       this.lamps.push(l); this.group.add(l, l.target);
     });
     this.group.add(this.ambient);
-    this.setMix(MIXES.day, MIXES.day.level);
+    this.setMix(MIXES.day);
   }
 
-  setMix(m: Mix, level: number) {
+  setMix(m: Setting) {
+    const { level } = m; this.now = { ...m }; this.glow = m.glow; this.eye.value.set(m.eyeR, m.eyeG, m.eyeB);
     const { rgb, band } = resolveMix(m);
     this.rgb.value.copy(rgb); this.band.copy(band);
     for (const l of this.lamps) { l.color.copy(rgb); l.intensity = this.intensity * level; }
@@ -69,6 +71,16 @@ export class ReefLights {
     const sum = part.reduce((a, c) => a.add(c), new THREE.Color(0, 0, 0));
     part.forEach((c, i) => this.ledRGB[i].set(c.r / sum.r, c.g / sum.g, c.b / sum.b, 1)); // each channel averages exactly 1
     this.onMix.forEach((f) => f());
+  }
+
+  /** Slide from the present lamp setting to another, the way tank controllers ramp. */
+  fadeTo(name: keyof typeof MIXES, seconds = 6) { this.ramp = { from: { ...this.now }, to: { ...MIXES[name] }, t: 0, seconds }; }
+  private ramp: { from: Setting; to: Setting; t: number; seconds: number } | null = null;
+  private now: Setting = { ...MIXES.day };
+  step(dt: number) {
+    const r = this.ramp; if (!r) return; r.t = Math.min(r.t + dt / r.seconds, 1); const k = r.t * r.t * (3 - 2 * r.t), o = { ...r.to };
+    for (const c of Object.keys(o) as (keyof typeof o)[]) o[c] = r.from[c] ** (1 - k) * r.to[c] ** k || r.from[c] + (r.to[c] - r.from[c]) * k; // even steps to the eye, not to a meter
+    this.setMix(o); if (r.t === 1) this.ramp = null;
   }
 
   /** Light multiplier at a point under water for one lamp; averages 1 over the tank. */

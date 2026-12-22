@@ -1,10 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { LeanIn } from './controls';
+import { night } from './coral/polyps';
 import { loadStony } from './coral/stony';
 import { loadTorch } from './coral/torch';
 import { flow } from './life-flow';
 import { InTank } from './render/glass';
 import { buildPipeline } from './render/pipeline';
+import { buildHardware } from './scene/hardware';
 import { VIEWER_ONLY, buildShell, waterVeil } from './scene/shell';
 import { MIXES } from './render/reef-light';
 import { ReefLights } from './render/water';
@@ -25,7 +27,7 @@ async function start() {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x01030a);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.02, 4); camera.layers.enable(VIEWER_ONLY);
   const lights = new ReefLights(); scene.add(lights.group);
-  const mode = (params.get('light') ?? 'day') as keyof typeof MIXES; lights.setMix(MIXES[mode], MIXES[mode].level);
+  const mode = (params.get('light') ?? 'day') as keyof typeof MIXES; lights.setMix(MIXES[mode]); night.value = mode === 'moon' ? 1 : 0;
   if (!off.has('veil')) (scene as any).fogNode = waterVeil(lights);
   buildShell(scene, lights, { mirrors: !off.has('mirrors') });
 
@@ -41,9 +43,10 @@ async function start() {
 const hero = await loadStony('hyacinthus', lights), colony = hero.place(new THREE.Vector3(-0.13, 0.19, -0.30), new THREE.Euler(0.1, 0.4, 0)); scene.add(colony.object);
   const corals = [colony];
 
+  const hardware = await buildHardware(scene);
   const timer = new THREE.Timer(), fixed = params.has('t') ? Number(params.get('t')) : null;
   torch.warm(renderer, fixed ?? 0);
-  const post = buildPipeline(renderer, scene, camera, off);
+  const post = buildPipeline(renderer, scene, camera, off, lights.eye);
 
   const lean = new LeanIn(camera, renderer.domElement); let held = params.has('t') || params.has('view');
   lean.spots.push({ name: 'Table Acropora', at: colony.centre, radius: colony.radius, close: 0.16 });
@@ -63,6 +66,7 @@ const hero = await loadStony('hyacinthus', lights), colony = hero.place(new THRE
     timer.update(); const t = fixed ?? timer.getElapsed();
     if (advance === true) (renderer as any)._nodes.nodeFrame.update(); // outside the animation loop the pass nodes would otherwise reuse the last image
     if (!held) { lean.update(Math.min(timer.getDelta(), 0.1), t); focusLens(); }
+    lights.step(fixed === null ? Math.min(timer.getDelta(), 0.1) : 0); hardware.update(timer.getDelta());
     flow.time.value = t; torch.update(renderer, t); for (const c of corals) c.update(camera); lights.update(renderer, t); post.render();
     if (++frames === 2) msg.textContent = '';
   };
