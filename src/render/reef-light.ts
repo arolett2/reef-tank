@@ -19,7 +19,11 @@ export function resolveMix(m: Mix) {
   for (const k of ['violet', 'royal', 'blue', 'cyan', 'white', 'warm'] as const) { RAW[k].forEach((v, i) => (rgb[i] += v * m[k])); BANDS[k].forEach((v, i) => (band[i] += v * m[k])); }
   const low = Math.min(...rgb); // into gamut after summing, never per channel: that would shift the hue
   if (low < 0) { const y = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2], s = y / (y - low); rgb.forEach((v, i) => (rgb[i] = y + (v - y) * s)); }
-  return { rgb: new THREE.Color(...(rgb.map((v) => Math.max(v, 0)) as [number, number, number])), band: new THREE.Vector4(...(band as [number, number, number, number])) };
+  // Squeezing a deep blue lamp into screen colours can wipe out the red and green that its white and cyan parts really carry, and a yellow
+  // fish would turn red. `lost` is that light per unit of the lamp's blue, for skins that reflect rather than glow.
+  // Half the cyan: yellow and orange pigments still absorb much of it.
+  const real = [RAW.white[0] * m.white + RAW.warm[0] * m.warm, RAW.white[1] * m.white + RAW.warm[1] * m.warm + RAW.cyan[1] * m.cyan * 0.5], lost = real.map((v, i) => Math.max(v - Math.max(rgb[i], 0), 0) / Math.max(rgb[2], 1e-3));
+  return { lost: new THREE.Vector3(lost[0], lost[1], 0), rgb: new THREE.Color(...(rgb.map((v) => Math.max(v, 0)) as [number, number, number])), band: new THREE.Vector4(...(band as [number, number, number, number])) };
 }
 
 /** Emission hue (gamut-fitted) and excitation weights over the four bands. */

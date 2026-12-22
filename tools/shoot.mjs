@@ -1,5 +1,5 @@
 // Stills and frame times from the running app, in real Chromium on Metal WebGPU.
-//   node tools/shoot.mjs [--views wide,corner,s3,s3@14 (spot 3, lens 14 degrees)] [--size 2560x1440] [--out artifacts/shots] [--bench 8] [--q "a=b"] [--port 5340]
+//   node tools/shoot.mjs [--views wide,corner,s3,s3@14 (spot 3, lens 14 degrees),eye:x_y_z:tx_ty_tz:fov] [--size 2560x1440] [--out artifacts/shots] [--bench 8] [--q "a=b"] [--port 5340]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 const args = process.argv.slice(2);
@@ -18,9 +18,9 @@ try {
   await page.goto(`http://127.0.0.1:${opt('port', '5340')}/?${opt('q', '')}`);
   await page.waitForFunction(() => window.__reef?.frames > 5, null, { timeout: 45000 });
   for (const v of opt('views', 'wide').split(',')) {
-    await page.evaluate((n) => { const m = n.match(/^s(\d+)(?:@([\d.]+))?$/); m ? window.__reef.setSpot(+m[1], undefined, m[2] ? +m[2] : undefined) : window.__reef.setView(n); }, v);
+    await page.evaluate((n) => { const e = n.split(':'); if (e[0] === 'eye') { const R = window.__reef, V = (t) => t.split('_').map(Number); R.setView('wide'); R.lean.jump(V(e[1]), V(e[2]), +e[3]); return; } const m = n.match(/^s(\d+)(?:@([\d.]+))?$/); m ? window.__reef.setSpot(+m[1], undefined, m[2] ? +m[2] : undefined) : window.__reef.setView(n); }, v);
     await page.waitForTimeout(Number(opt('settle', '0.6')) * 1000);
-    await page.screenshot({ path: `${out}/${v}.png` });
+    await page.screenshot({ path: `${out}/${v.replaceAll(':', '+')}.png` });
     if (bench) {
       // Times finished GPU frames in an off-screen target of the same size. Timing the canvas itself in headless
       // Chromium measures its frame hand-off (~96 ms at 1440p for a 0.4 ms scene), not the rendering.

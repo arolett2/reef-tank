@@ -13,24 +13,26 @@ export const GLOW_GAIN = 3; // artistic: 1 is the physical estimate, 3 is the li
 export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as any) {
   static get type() { return 'LivingMaterial'; }
   glowNode: any = null; tissueNode: any = null; thicknessMM: any = null; wrapNode: any = float(0.35); scatterNode: any = null;
+  /** Red and green of the lamp that its screen colour leaves out, per unit of blue (see resolveMix). */
+  spillNode: any = null;
   setupLightingModel(builder: any) {
-    const model = super.setupLightingModel(builder), glow = this.glowNode, tissue = this.tissueNode, mm = this.thicknessMM, w = this.wrapNode, scatter = this.scatterNode;
+    const model = super.setupLightingModel(builder), glow = this.glowNode, tissue = this.tissueNode, mm = this.thicknessMM, w = this.wrapNode, scatter = this.scatterNode, spill = this.spillNode, full = (c: any) => (spill ? c.add(spill.mul(c.b)) : c);
     const direct = model.direct, indirect = model.indirectDiffuse;
     model.direct = function (d: any, b: any) {
       const nl = normalView.dot(d.lightDirection).toVar(), out = d.reflectedLight.directDiffuse;
       if (glow) out.addAssign(glow.mul(d.lightColor.b).mul(nl.add(w).div(w.add(1)).saturate().add(mm ? (exp(mm.negate().div(1.0)) as any).mul(0.35) : 0)).mul(1 / Math.PI));
       if (tissue && mm) { // light arriving on the far side, reddened by the depth of flesh it crossed
         const through = exp(vec3(mm).negate().div(vec3(1.5, 1.0, 0.7))), back = nl.negate().mul(0.75).add(0.4).saturate();
-        out.addAssign(tissue.mul(through).mul(back).mul(d.lightColor).mul(0.55 / Math.PI));
+        out.addAssign(tissue.mul(through).mul(back).mul(full(d.lightColor)).mul(0.55 / Math.PI));
       }
       // Light that has bounced between and through neighbouring fingers arrives from all sides: soft, and coloured by the flesh.
-      if (scatter && tissue) out.addAssign(tissue.mul(scatter).mul(d.lightColor).mul(1 / Math.PI));
+      if (scatter && tissue) out.addAssign(tissue.mul(scatter).mul(full(d.lightColor)).mul(1 / Math.PI));
       direct.call(this, d, b);
     };
     model.indirectDiffuse = function (b: any) {
       const { irradiance, reflectedLight } = b.context;
       if (glow) reflectedLight.indirectDiffuse.addAssign(glow.mul(irradiance.b).mul(1 / Math.PI));
-      if (scatter && tissue) reflectedLight.indirectDiffuse.addAssign(tissue.mul(scatter).mul(2).mul(irradiance).mul(1 / Math.PI));
+      if (scatter && tissue) reflectedLight.indirectDiffuse.addAssign(tissue.mul(scatter).mul(2).mul(full(irradiance)).mul(1 / Math.PI));
       indirect.call(this, b);
     };
     return model;

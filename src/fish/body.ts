@@ -47,7 +47,7 @@ const turnBy = (v: any, k: any, a: any) => v.mul(cos(a)).add(cross(k, v).mul(sin
 const byQuat = (v: any, q: any) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 
 /** All fish of one species in one draw. Shape and motion live in the vertex stage; the CPU sends 7 vec4 per fish. */
-function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: Meta, mats: { map: THREE.Texture; normal?: THREE.Texture | null; arm?: THREE.Texture | null }, mind: Mind, real: boolean, cornea?: THREE.BufferGeometry) {
+function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: Meta, mats: { map: THREE.Texture; normal?: THREE.Texture | null; arm?: THREE.Texture | null }, mind: Mind, real: boolean, lights: ReefLights, cornea?: THREE.BufferGeometry) {
   const n = ids.length, L = meta.length, K = LOOK[kind], data = Array.from({ length: n * ROWS * 2 }, () => new THREE.Vector4()), rows = uniformArray(data, 'vec4') as any;
   const lift = foldHeights(geometry); geometry.setAttribute('lift', new THREE.BufferAttribute(lift.data, 1)); geometry.computeBoundingBox(); const nose = geometry.boundingBox!.max.x;
   const who = varying(float(0), `vWho${kind}`) as any, at = varying(vec4(0), `vAt${kind}`) as any;
@@ -103,7 +103,7 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
     const q = vec2(fract(body.x.add(scaleRow.mod(2).mul(0.5))).sub(0.35), fract(body.y).sub(0.5)), rim = smoothstep(0.40, 0.56, length(q)).mul(smoothstep(0.24, 0.34, at.x)).mul(fin.oneMinus());
     skin = skin.mul(mix(vec3(0.42, 0.62, 0.60), vec3(1), eye)).mul(rim.mul(real ? 0 : -0.35).add(1)); }
   const arm = mats.arm ? (texture(mats.arm, uv()) as any) : vec3(1, K.rough, 0), trans = c.w.mul(K.trans).mul(fin);
-  const m: any = new (FishMaterial as any)(); m.side = THREE.DoubleSide; m.colorNode = skin; m.metalness = 0; m.ior = 1.05; m.iorNode = mix(float(1.05), float(1.22), eye);
+  const m: any = new (FishMaterial as any)(); m.side = THREE.DoubleSide; m.colorNode = skin; m.glowNode = skin.mul(lights.lost); m.spillNode = lights.lost; m.metalness = 0; m.ior = 1.05; m.iorNode = mix(float(1.05), float(1.22), eye);
   if (kind === 'chromis') skin = skin.mul(vec3(0.62, 1.0, 0.66)); // the lamp already adds the blue
   m.roughnessNode = mix(mats.arm ? arm.y : float(K.rough), 0.09, eye); m.aoNode = mats.arm ? arm.x : float(1); m.wrapNode = float(K.wrap).add(fin.mul(0.35));
   m.tissueNode = skin.mul(mix(float(1), trans.mul(1.9), fin)); m.scatterNode = fin.oneMinus().mul(eye.oneMinus()).mul(K.fill); // light wandering inside the flesh lifts the shaded side
@@ -168,7 +168,7 @@ export async function loadFish(w: FishWorld): Promise<{ group: THREE.Group; upda
   const mind = new Mind({ solids: w.solids, host: { at: [w.host.at.x, w.host.at.y, w.host.at.z], radius: w.host.radius, top: w.host.top } }, 7);
   for (let i = 0; i < 1500; i++) mind.step(); // already settled in when the light comes on
   const group = new THREE.Group(), kinds: Kind[] = ['clownfish', 'tang', 'chromis'], made = await Promise.all(kinds.map(model));
-  const shoals = kinds.map((k, i) => shoal(k, mind.fish.filter((f) => f.kind === k).map((f) => f.id), made[i].geometry, made[i].meta, made[i].mats, mind, made[i].real, made[i].cornea)), food = flakes(mind);
+  const shoals = kinds.map((k, i) => shoal(k, mind.fish.filter((f) => f.kind === k).map((f) => f.id), made[i].geometry, made[i].meta, made[i].mats, mind, made[i].real, w.lights, made[i].cornea)), food = flakes(mind);
   for (const s of shoals) { group.add(s.group); s.write(); } group.add(food.mesh);
   const names: Record<Kind, string> = { clownfish: 'Ocellaris clownfish', tang: 'Yellow tang', chromis: 'Blue-green chromis' }, P = {} as Pose; let started = false;
   const spots: Spot[] = mind.fish.map((f) => { const v = new THREE.Vector3(...f.p); return { name: names[f.kind], at: v, radius: f.TL * 0.6, close: f.kind === 'tang' ? 0.24 : 0.14, moving: () => { mind.pose(f.id, P); return v.set(P.x, P.y, P.z); } }; });

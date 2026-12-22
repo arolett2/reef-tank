@@ -32,7 +32,7 @@ export async function loadStony(name: string, lights: ReefLights, over: Partial<
     const mask = given ?? (varying(attribute('mask', 'vec4')) as any), mm = mask.r.mul(10), tip = smoothstep(0.08, 0.85, mask.g), pit = smoothstep(...(skin.pit ?? [0.15, 0.8] as const), mask.b), c = (v: RGB) => vec3(...v);
     const d = p.map ? (texture(p.map).r.sub(0.5) as any) : float(0), blotch = d.mul(skin.detail ?? 1.1).add(1);
     // The foot of a colony is old skeleton under crust, not flesh.
-    const foot = given ? float(0) : (smoothstep(high * 0.30, high * 0.10, positionGeometry.y.add(d.mul(high * 0.18))) as any).mul(smoothstep(0.75, 0.45, mask.a)), crust = mix(vec3(0.20, 0.17, 0.13), vec3(0.20, 0.075, 0.12), smoothstep(-0.05, 0.10, d));
+    const foot = given ? float(0) : (smoothstep(high * 0.30, high * 0.10, positionGeometry.y.add(d.mul(high * 0.18))) as any).mul(smoothstep(0.75, 0.45, mask.a)).max(smoothstep(0.22, 0.02, mask.r.add(d.mul(0.12)))), crust = mix(vec3(0.20, 0.17, 0.13), vec3(0.20, 0.075, 0.12), smoothstep(-0.05, 0.10, d));
     const thin = smoothstep(2.5, 0.4, mm), glow = [skin.glowBody && pigment(lights, ...skin.glowBody), skin.glowEdge && pigment(lights, ...skin.glowEdge).mul(tip.mul(0.85).add(thin.mul(0.15))), skin.glowValley && pigment(lights, ...skin.glowValley).mul(pit)].filter(Boolean).reduce((a: any, b: any) => (a ? a.add(b) : b), null as any);
     return living({
       color: mix(mix(mix(c(skin.body), c(skin.valley), pit), c(skin.edge), tip), crust, foot).mul(blotch), glow: glow?.mul(blotch).mul(foot.oneMinus()), tissue: mix(c(skin.tissue), c(skin.edge), tip).mul(foot.oneMinus()), thicknessMM: mm.mul(0.55).add(0.25), ao: mask.a.pow(1.2),

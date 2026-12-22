@@ -60,9 +60,11 @@ export class ReefLights {
     this.setMix(MIXES.day);
   }
 
+  /** Red and green the screen colour of the lamp leaves out, per unit of its blue. */
+  readonly lost = uniform(new THREE.Vector3());
   setMix(m: Setting) {
     const { level } = m; this.now = { ...m }; this.glow = m.glow; this.eye.value.set(m.eyeR, m.eyeG, m.eyeB);
-    const { rgb, band } = resolveMix(m);
+    const { rgb, band, lost } = resolveMix(m); this.lost.value.copy(lost);
     this.rgb.value.copy(rgb); this.band.copy(band);
     for (const l of this.lamps) { l.color.copy(rgb); l.intensity = this.intensity * level; }
     // From above: light scattered by water and surface. From below: the lamp's light off pale sand, which is what fills the shaded side of rock.
