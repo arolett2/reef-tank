@@ -9,7 +9,7 @@ import type { TankSize } from '../tank';
 import type { ShaderNode } from './tsl';
 
 /** A uniform with one copy for the whole frame, not one for each thing drawn. */
-const frameUniform = (value: number) => (uniform(value) as any).setGroup(renderGroup);
+const frameUniform = (value: number) => (uniform(value) as ShaderNode).setGroup(renderGroup);
 
 /**
  * Every layer the tour can take away or add, with its strength in the finished picture: 1 all of it,
@@ -58,44 +58,44 @@ export function setGlassOutline(size: TankSize) {
   halfWidth.value = size.width / 2;
 }
 
+const eye = cameraPosition as ShaderNode;
+const screenX: ShaderNode = (screenUV as ShaderNode).x;
 // A mirror's own picture is stored left to right. Its camera is the one that stands outside the glass
 // outline.
-const mirrored = (cameraPosition as any).y
-  .greaterThan(waterHeight)
-  .or((cameraPosition as any).x.abs().greaterThan(halfWidth));
-const finished = select(mirrored, (screenUV as any).x.oneMinus(), (screenUV as any).x).lessThan(split) as any;
+const mirrored = eye.y.greaterThan(waterHeight).or(eye.x.abs().greaterThan(halfWidth));
+const finished = select(mirrored, screenX.oneMinus(), screenX).lessThan(split) as ShaderNode;
 
 /** Strength of a layer that belongs in the finished picture. Fragment stage only. */
-export const on = (name: Layer): any => select(finished, float(1), stage[name]);
+export const on = (name: Layer): ShaderNode => select(finished, float(1), stage[name]);
 /** Strength of a layer that does not belong in the finished picture. Fragment stage only. */
-export const extra = (name: 'facets' | 'hint'): any => select(finished, float(0), stage[name]);
+export const extra = (name: 'facets' | 'hint'): ShaderNode => select(finished, float(0), stage[name]);
 /** Any value, but 0 on the finished side of the split. Fragment stage only. */
-export const onlyHere = (value: any): any => select(finished, float(0), value);
+export const onlyHere = (value: ShaderNode): ShaderNode => select(finished, float(0), value);
 /** The same as `on` for the full-screen steps, which have no camera of their own. */
-export const onScreen = (name: Layer): any =>
-  select((screenUV as any).x.lessThan(split), float(1), stage[name]);
+export const onScreen = (name: Layer): ShaderNode => select(screenX.lessThan(split), float(1), stage[name]);
 
 /** `in` is true once the switches are built into the graphics programs. */
 export const kit = { in: false };
 
 /** Stands for one of two nodes; `kit.in` decides which when a graphics program is built. */
-class Switched extends (Node as any) {
+class Switched extends Node {
   constructor(
     type: string,
-    public plain: any,
-    public live: any,
+    public plain: ShaderNode,
+    public live: ShaderNode,
   ) {
     super(type);
   }
   setup() {
-    return kit.in ? (this as any).live : (this as any).plain;
+    return kit.in ? this.live : this.plain;
   }
 }
 /** `plain` in the normal tank, `live` (with its switch) once the tour is open. */
-export const swap = (type: string, plain: any, live: any): any =>
-  (nodeObject as any)(new Switched(type, plain, live));
+export const swap = (type: string, plain: ShaderNode, live: ShaderNode): ShaderNode =>
+  (nodeObject as ShaderNode)(new Switched(type, plain, live));
 /** A value that a switch can fade to zero. */
-export const layer = (type: string, value: any, name: Layer): any => swap(type, value, value.mul(on(name)));
+export const layer = (type: string, value: ShaderNode, name: Layer): ShaderNode =>
+  swap(type, value, value.mul(on(name)));
 
 // Programs with and without the switches need different cache keys, or three.js would reuse the old ones.
 const stockCacheKey = NodeMaterial.prototype.customProgramCacheKey;

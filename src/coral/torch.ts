@@ -77,7 +77,7 @@ function tentacleSkin(lights: ReefLights, { vAlong, vSkin }: TentacleVaryings) {
   const depthShade = smoothstep(-0.05, 0.72, along).mul(0.8).add(0.2);
   const rim = float(1).sub(normalView.dot(positionViewDirection).abs()).pow(2.2) as ShaderNode;
   const thickness = mix(float(3.0), float(3.6), tip);
-  const material: ShaderNode = living({
+  const material = living({
     color: mix(skin, tipSkin, tip)
       .mul(streak.mul(0.28).add(1))
       .mul(mix(vec3(1), vec3(0.58, 0.46, 0.36), speck.mul(0.55)))
@@ -172,7 +172,7 @@ function tentaclePosition(
 /**
  * Colours of the flesh the tentacles grow from, or of the bare skeleton stalks under it.
  */
-function baseMaterial(piece: Piece, flesh: boolean, mask: ShaderNode, lights: ReefLights): ShaderNode {
+function baseMaterial(piece: Piece, flesh: boolean, mask: ShaderNode, lights: ReefLights) {
   const detail = piece.map ? (texture(piece.map).r as ShaderNode).sub(0.5) : float(0);
   const normal = piece.normalMap ? normalMap(texture(piece.normalMap), vec2(1, 1)) : undefined;
   if (flesh)

@@ -34,6 +34,12 @@ const CLAY = vec3(0.36, 0.345, 0.33);
 /** Direction a triangle really faces, in the world: every pixel of one triangle agrees. */
 const facet = () => (positionWorld.dFdx() as ShaderNode).cross(positionWorld.dFdy()).normalize();
 
+/**
+ * Changes how much light a shadow lets through. three.js always passes the shadow, but its types say that
+ * it passes nothing, hence the question mark.
+ */
+type ShadowFilter = (shadow?: ShaderNode) => ShaderNode;
+
 /** What `LivingMaterial` adds to the stock lighting. Nodes are null where a surface lacks that part. */
 interface Tissue {
   glow: ShaderNode;
@@ -105,7 +111,7 @@ function addToIndirect(model: THREE.LightingModel, tissue: Tissue) {
  * into their own colour. Glow uses the light that really arrives (shadow, ripples, falloff), so it is
  * never painted-on brightness.
  */
-export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as any) {
+export class LivingMaterial extends InTank(THREE.MeshPhysicalNodeMaterial) {
   static get type() {
     return 'LivingMaterial';
   }
@@ -127,15 +133,15 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
    */
   hintNode: ShaderNode = null;
   bumpy = false;
-  _shadow: ((shadow: ShaderNode) => ShaderNode) | null = null;
+  private ownShadow: ShadowFilter | null = null;
   get receivedShadowNode() {
-    const own = this._shadow;
+    const own = this.ownShadow;
     return kit.in
       ? (shadow: ShaderNode) => (own ? own(shadow) : shadow).sub(1).mul(on('shadow')).add(1)
       : own;
   }
-  set receivedShadowNode(shadowFunction: ((shadow: ShaderNode) => ShaderNode) | null) {
-    this._shadow = shadowFunction;
+  set receivedShadowNode(filter: ShadowFilter | null) {
+    this.ownShadow = filter;
   }
   setupDiffuseColor(builder: any) {
     super.setupDiffuseColor(builder);
@@ -157,8 +163,8 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
       );
     });
   }
-  setupNormal(builder: any) {
-    const full = super.setupNormal(builder);
+  setupNormal() {
+    const full: ShaderNode = super.setupNormal();
     const bumpy = this.bumpy;
     if (!kit.in) return full;
     return Fn(() => {
@@ -178,8 +184,8 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
       return normal;
     })();
   }
-  setupLightingModel(builder: any) {
-    const model = super.setupLightingModel(builder);
+  setupLightingModel() {
+    const model = super.setupLightingModel();
     const glow = this.glowNode;
     const flesh = this.tissueNode;
     const spill = this.spillNode;
@@ -240,7 +246,7 @@ export function living(options: {
   seep?: ShaderNode;
   hint?: ShaderNode;
 }) {
-  const material: any = new (LivingMaterial as any)();
+  const material = new LivingMaterial();
   material.colorNode = options.color;
   material.glowNode = options.glow ?? null;
   material.tissueNode = options.tissue ?? null;
@@ -262,5 +268,5 @@ export function living(options: {
   // Flesh in the way dims and warms the light instead of blocking it.
   if (options.seep)
     material.receivedShadowNode = (shadow: ShaderNode) => mix(options.seep, vec3(1), vec3(shadow));
-  return material as THREE.MeshPhysicalNodeMaterial;
+  return material;
 }

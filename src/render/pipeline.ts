@@ -72,7 +72,7 @@ function develop(image: ShaderNode, eye: ShaderNode) {
   const rich = max(mix(vec3(grey), rgb, 1.28), 0);
   // AgX also turns strong yellow to cream. A camera profile holds it: on the finished picture, take blue
   // out where red and green both exceed it. Greys and blues are untouched.
-  const shown = (renderOutput(vec4(rich.mul(1.12).pow(1.12), 1)) as any).toVar();
+  const shown = (renderOutput(vec4(rich.mul(1.12).pow(1.12), 1)) as ShaderNode).toVar();
   const yellow = max(min(shown.r, shown.g).sub(shown.b), 0);
   return vec4(shown.rg, max(shown.b.sub(yellow.mul(0.52)), 0), 1);
 }
@@ -158,7 +158,7 @@ export function buildPipeline(
   ripples = new THREE.Texture(),
 ) {
   const focus = { distance: uniform(1), range: uniform(0.2), blur: uniform(0) };
-  const velocity: ShaderNode = new (TankVelocityNode as ShaderNode)();
+  const velocity = new TankVelocityNode();
   const { prePass, crevice, mainPass, steady } = createPasses(scene, camera, off, velocity);
 
   /** What a camera lens does: blur away from the focus, and light spilling from bright spots. */
@@ -181,7 +181,7 @@ export function buildPipeline(
   ];
 
   const pipeline = new THREE.RenderPipeline(renderer);
-  (pipeline as any).outputColorTransform = false; // `develop` has already done it
+  pipeline.outputColorTransform = false; // `develop` has already done it
   const finished = finishing.reduce((image, step) => step.apply(image), steady).context({ velocity });
   pipeline.outputNode = finished;
 

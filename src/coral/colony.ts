@@ -3,7 +3,7 @@
  * place in the tank.
  */
 import * as THREE from 'three/webgpu';
-import type { ShaderNode } from '../render/tsl';
+import type { LivingMaterial } from '../render/living-material';
 import type { Seat } from '../scene/aquascape';
 import type { Ball } from '../scene/part';
 import { toTank, twoModels } from '../scene/two-models';
@@ -31,8 +31,8 @@ interface ColonyFiles {
 
 /** The materials of the full and of the light model. */
 interface ColonyMaterials {
-  near: ShaderNode;
-  far: ShaderNode;
+  near: LivingMaterial;
+  far: LivingMaterial;
 }
 
 /** Loads assets/<folder>: the light model now, the full one later. */

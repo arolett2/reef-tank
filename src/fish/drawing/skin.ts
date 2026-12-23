@@ -56,13 +56,13 @@ interface Platelets {
  * Living skin plus the shine of the platelets under it: a coloured lobe, not a wet gloss (skin in
  * water hardly reflects). The tour looks for this material by its type.
  */
-class FishMaterial extends (LivingMaterial as any) {
+class FishMaterial extends LivingMaterial {
   static get type() {
     return 'FishMaterial';
   }
   platelets: Platelets | null = null;
-  setupLightingModel(builder: any) {
-    const model = (super.setupLightingModel as any)(builder);
+  setupLightingModel() {
+    const model = super.setupLightingModel();
     if (this.platelets) {
       shineInLamps(model, this.platelets);
       shineFromAround(model, this.platelets);
@@ -167,7 +167,7 @@ export function skinMaterial({ look, maps, lights, rows, passed }: SkinSource) {
   const flesh = look.fleshTint ? paint.mul(vec3(...look.fleshTint)) : paint;
   const shadeAndRoughness: ShaderNode = texture(maps.shadeAndRoughness, uv());
 
-  const material: any = new (FishMaterial as any)();
+  const material = new FishMaterial();
   material.side = THREE.DoubleSide;
   material.colorNode = paint;
   material.glowNode = paint.mul(lights.lost);
@@ -264,7 +264,7 @@ function plateletsOf({ sheen, plateletTilt }: Look, { fin, eye, own, random }: S
 const colourNode = (hex: string): ShaderNode => vec3(...new THREE.Color(hex).toArray());
 
 /** Keeps the fish's shadow on itself from drawing hard lines. */
-function softenShadows(material: any, flankLight: number) {
+function softenShadows(material: FishMaterial, flankLight: number) {
   // The body shadows itself in ribs where the lamp grazes it; asking for shadow a little nearer the
   // lamp clears them, and flesh lets that much light in anyway.
   material.receivedShadowPositionNode = positionWorld
@@ -302,7 +302,7 @@ function seeThrough(share: ShaderNode): ShaderNode {
 
 /** Clear dome over the eye: only the lamp's glint, added on top. */
 export function corneaMaterial() {
-  const material: any = new (InTank(THREE.MeshPhysicalNodeMaterial) as any)({
+  const material = new (InTank(THREE.MeshPhysicalNodeMaterial))({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,

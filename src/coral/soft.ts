@@ -135,7 +135,7 @@ function softMaterial(look: SoftLook, piece: Piece, lights: ReefLights) {
   const detail = piece.map ? (texture(piece.map).r as ShaderNode).sub(0.5) : float(0);
   const { color, glow, tissue } = look.colours(lights, { own, who, r, detail });
   const blotch = detail.mul(0.9).add(1);
-  const material: ShaderNode = living({
+  const material = living({
     color: color.mul(blotch),
     glow: glow.mul(blotch),
     tissue,

@@ -226,9 +226,12 @@ export interface CupSkin {
   foot: ShaderNode;
 }
 
+/** Colours a cup from its own mask and from the skin it stands on. */
+type CupMaterial = (cup: CupSkin) => THREE.NodeMaterial;
+
 /** All cups of one kind that are drawn with the same model: one instanced mesh. */
 interface Batch {
-  mesh: ShaderNode;
+  mesh: THREE.Mesh & { count?: number };
   /** Which cups to draw, as row numbers. */
   picks: THREE.InstancedBufferAttribute;
   shown: number;
@@ -236,7 +239,7 @@ interface Batch {
 }
 
 /** The batch for one of `cups.models`. */
-function cupBatch(cups: Cups, model: number, makeMaterial: (cup: CupSkin) => ShaderNode): Batch {
+function cupBatch(cups: Cups, model: number, makeMaterial: CupMaterial): Batch {
   const light = model >= KINDS.length;
   const axial = model % KINDS.length >= FIRST_AXIAL;
   const cap = Math.min(light ? LIGHT_CAP : FULL_CAP, cups.count);
@@ -253,7 +256,7 @@ function cupBatch(cups: Cups, model: number, makeMaterial: (cup: CupSkin) => Sha
   material.positionNode = cupPosition(cups, axial, row, { seed, foot, under });
   material.normalNode = normalMap(texture(cups.normals), vec2(1, 1).mul(foot.oneMinus()) as ShaderNode);
 
-  const mesh: ShaderNode = new THREE.Mesh(cups.models[model].clone(), material);
+  const mesh: Batch['mesh'] = new THREE.Mesh(cups.models[model].clone(), material);
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
@@ -263,9 +266,9 @@ function cupBatch(cups: Cups, model: number, makeMaterial: (cup: CupSkin) => Sha
 
 /**
  * Draws the cups of one colony near the lens. The scan is too coarse to hold them: its triangles are
- * wider than a cup. `makeMaterial` colours a cup from its own mask and from the skin it stands on.
+ * wider than a cup.
  */
-export function cupField(cups: Cups, colony: THREE.Object3D, makeMaterial: (cup: CupSkin) => ShaderNode) {
+export function cupField(cups: Cups, colony: THREE.Object3D, makeMaterial: CupMaterial) {
   const { rows, count } = cups;
   const batches = cups.models.map((_, model) => cupBatch(cups, model, makeMaterial));
   for (const { mesh } of batches) colony.add(mesh);

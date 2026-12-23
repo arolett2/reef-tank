@@ -221,7 +221,7 @@ function polypPosition(look: PolypLook, inputs: PolypInputs, varyings: PolypVary
 function polypMaterial(look: PolypLook, inputs: PolypInputs) {
   const normal = varying(vec3(0, 1, 0), 'vPolypN');
   const along = varying(float(0), 'vPolypS');
-  const material: ShaderNode = living({
+  const material = living({
     color: mix(look.color.mul(0.8), look.color.mul(1.25).add(0.05), along),
     glow: look.glow.mul(along.mul(0.7).add(0.3)),
     tissue: look.tissue,
@@ -255,7 +255,7 @@ export function polypField(source: Float32Array, colony: THREE.Object3D, look: P
   const root = instancedBufferAttribute(roots) as ShaderNode;
   const axis = instancedBufferAttribute(axes) as ShaderNode;
   const material = polypMaterial(look, { root, axis, limit });
-  const mesh: ShaderNode = new THREE.Mesh(STAR.clone(), material);
+  const mesh: THREE.Mesh & { count?: number } = new THREE.Mesh(STAR.clone(), material);
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.receiveShadow = true;
