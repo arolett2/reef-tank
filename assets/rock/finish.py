@@ -6,7 +6,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from lib import *
 
 H = pathlib.Path(__file__).parent
-R = [json.load(open(H / f'cache/rock-{i}.json')) for i in range(1, 6)]
+R = [json.load(open(CACHE / f'rock-{i}.json')) for i in range(1, 6)]
 json.dump(
     dict(
         units='metres, y up, origin at centre of the footprint, y = 0 at the lowest point',

@@ -1,5 +1,8 @@
-"""Close-up evidence from the exported GLB: camera a fixed distance from surface points, as a viewer leaning in.
-... -P assets/rock/macro.py -- <1..5> <out.png> [dist mm=130] [--clay] [--n 6] [--pick x,y,z;x,y,z (glb metres)]"""
+"""Close-up evidence from the exported GLB: camera a fixed distance from surface points, as a viewer
+leaning in.
+
+  Blender -b --factory-startup --python-exit-code 1 -P assets/rock/macro.py -- <1..5> <out.png>
+      [distance in mm, 130] [--clay] [--n 6] [--pick x,y,z;x,y,z] (GLB metres)"""
 
 import sys, pathlib
 
@@ -50,7 +53,7 @@ else:  # spots spread over the front, each seen from the front, nudged to face t
     dirs = [np.array([0.1, -1, 0.25]) + 0.5 * N[j] for j in pk]
 T = []
 for i, (c, d) in enumerate(zip(C, dirs)):
-    t = str(pathlib.Path(__file__).parent / f'cache/mac_{ID}_{i}.png')
+    t = str(CACHE / f'mac_{ID}_{i}.png')
     shot(t, c, d, dist / 1000, lens=38, light=(-0.45, -0.8, 1.2))
     T.append(t)
     print('[mac', i, 'glb', round(c[0], 3), round(c[2], 3), round(-c[1], 3))

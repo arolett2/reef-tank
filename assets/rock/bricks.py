@@ -1,13 +1,15 @@
-"""Stage 1. Cuts rock-like 'bricks' out of the museum scans (undersides, broken bases), in mm, outer face towards +z, each with a colour volume.
-Blender -b --factory-startup --python-exit-code 1 -P assets/rock/bricks.py [-- preview.png]"""
+"""Stage 1. Cuts rock-like 'bricks' out of the museum scans (undersides, broken bases), in mm, outer face
+towards +z, each with a colour volume.
+
+  Blender -b --factory-startup --python-exit-code 1 -P assets/rock/bricks.py [-- preview.png]"""
 
 import sys, pathlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from lib import *
 
-OUT = pathlib.Path(__file__).parent / 'cache'
-# scan: file, mm per unit. bricks: (name, outward axis in scan, keep(P-lo in mm) as box lo/hi, depth kept behind the outermost face)
+# scan: file, mm per unit. bricks: (name, outward axis in scan, keep(P-lo in mm) as box lo/hi, depth kept
+# behind the outermost face)
 SCANS = dict(
     gon=('USNM_91201-150k-4096-high.glb', 1, 0.3),
     hya=('USNM_251-150k-4096-high.glb', 1, 0.5),
@@ -130,7 +132,7 @@ for scan, (f, unit, H) in SCANS.items():
         i1 = np.ceil(p.max(0) / H).astype(int) - V.lo + 4
         sl = tuple(slice(u, v) for u, v in zip(i0, i1))
         np.savez(
-            OUT / f'brick_{name}.npz',
+            CACHE / f'brick_{name}.npz',
             P=g.astype(np.float32),
             F=f.astype(np.int32),
             R=R,
@@ -164,13 +166,13 @@ if '--' in sys.argv:
     m.node_tree.links.new(at.outputs[0], m.node_tree.nodes['Principled BSDF'].inputs[0])
     for mm in (clay, m):
         for name in out:
-            b = np.load(OUT / f'brick_{name}.npz')
+            b = np.load(CACHE / f'brick_{name}.npz')
             g = b['P']
             q = (g + b['org']) @ b['R']
             col = Vol(b['C'].astype(np.float32) / 255, b['lo'], float(b['h'])).sample(q)
             o = to_mesh(name, g, b['F'], dict(col=col))
             o.data.materials.append(mm)
-            t = str(OUT / f'prev_{len(tmp)}.png')
+            t = str(CACHE / f'prev_{len(tmp)}.png')
             r = np.abs(g[:, :2]).max()
             shot(t, (0, 0, -5), (0.25, -0.35, 1), r * 4.2, light=(-0.8, 0.5, 0.8))
             tmp.append(t)

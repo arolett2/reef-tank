@@ -1,15 +1,16 @@
 """Stage 2. Builds one rock as a signed distance volume out of scan bricks, carved (cache/raw-N.npz).
+
 Blender -b --factory-startup --python-exit-code 1 -P assets/rock/shape.py -- <1..5>"""
 
-import sys, pathlib
+import sys, pathlib, math
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from lib import *
+from carve import *
 
-CACHE = pathlib.Path(__file__).parent / 'cache'
 ID = int(sys.argv[sys.argv.index('--') + 1])
 rng = np.random.default_rng(100 + ID)
-# Armature only: capsules (a, b, ra, rb, flatten z) in mm, z up, front -y. It fixes arches and ledges; what you see is the scan bricks laid over it.
+# Armature only: capsules (a, b, ra, rb, flatten z) in mm, z up, front -y. It fixes arches and ledges; what
+# you see is the scan bricks laid over it.
 # holes: polylines with radii. ledge: Montipora plates (position, outward yaw deg, tilt, scale).
 ROCKS = {
     1: dict(
@@ -121,38 +122,12 @@ shp = np.ceil((dim + 2 * pad) / h).astype(int)
 log('rock', ID, 'grid', shp, f'{shp.prod() / 1e6:.0f}M')
 
 
-def capsule(p, a, b, ra, rb, fl):
-    a, b = np.array(a, np.float32), np.array(b, np.float32)
-    s = np.array([1, 1, 1 / fl], np.float32)
-    p, a, b = p * s, a * s, b * s
-    d = b - a
-    t = np.clip((p - a) @ d / max(d @ d, 1e-6), 0, 1)
-    return (np.linalg.norm(p - a - t[:, None] * d, axis=1) - (ra + (rb - ra) * t)) * (fl if fl < 1 else 1)
-
-
-def smin(a, b, k):
-    t = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
-    return b + (a - b) * t - k * t * (1 - t)
-
-
-def box_pts(l, n):
-    return (
-        np.stack(np.meshgrid(*[(np.arange(m) + o) * h for m, o in zip(n, l)], indexing='ij'), -1)
-        .reshape(-1, 3)
-        .astype(np.float32)
-    )
-
-
 scale = float(np.clip(dim[0] / 300, 0.45, 1))
 # --- armature at 4 mm, then resampled
 k = 4.0
 cl = np.floor(lo * h / k).astype(int) - 1
 cn = np.ceil(shp * h / k).astype(int) + 3
-X = (
-    np.stack(np.meshgrid(*[(np.arange(m) + o) * k for m, o in zip(cn, cl)], indexing='ij'), -1)
-    .reshape(-1, 3)
-    .astype(np.float32)
-)
+X = box_points(cl, cn, k)
 warp = (
     np.stack([vnoise(X, 55, 10 * ID + i) - 0.5 for i in range(3)], 1) * 34
     + np.stack([vnoise(X, 24, 10 * ID + 5 + i) - 0.5 for i in range(3)], 1) * 14
@@ -160,17 +135,17 @@ warp = (
 inset = 9 * np.mean(R['s'])
 core = None
 for c in R['core']:
-    d = capsule(X + warp, *c) + 0
+    d = capsule(X + warp, *c)
     core = d if core is None else smin(core, d, 14)
 core = Vol(core.reshape(cn).astype(np.float32), cl, k)
 CP, CF = polys(core, 1e3)
 CN = normals(CP, CF)
-D = core.sample(box_pts(lo, shp)).reshape(shp)
+D = core.sample(box_points(lo, shp, h)).reshape(shp)
 own = np.zeros(shp, np.uint8)
 log('armature')
 # --- bricks
 B = {f.stem[6:]: np.load(f) for f in sorted(CACHE.glob('brick_*.npz'))}
-B = {n: dict(P=b['P'], F=b['F'][:, ::1]) for n, b in B.items()}
+B = {n: dict(P=b['P'], F=b['F']) for n, b in B.items()}
 
 
 def add(name, T, idx, k=2.2):
@@ -269,58 +244,11 @@ log('bricks', len(inst))
 
 
 # --- carving
-def tube(pts, rad, warp_a=0.35, seed=0, k=1.5, carve=True, idx=250):
-    """smooth curve through pts, wandering radius; subtract (or add) it"""
-    pts = np.array(pts, float)
-    rad = np.array(rad, float)
-    m = pad + 4
-    l = np.maximum(np.floor((pts.min(0) - rad.max() * 1.8) / h).astype(int) - lo, 0)
-    u = np.minimum(np.ceil((pts.max(0) + rad.max() * 1.8) / h).astype(int) - lo, shp)
-    if (u - l < 2).any():
-        return
-    s = tuple(slice(a, b) for a, b in zip(l, u))
-    X = box_pts(l + lo, u - l)
-    near = np.abs(D[s]).ravel() < 1e9
-    d = np.full(len(X), 1e3, np.float32)
-    if warp_a:
-        X = X + (
-            np.stack([vnoise(X, rad.max() * 1.6, seed + i) - 0.5 for i in range(3)], 1)
-            * rad.max()
-            * 2
-            * warp_a
-        ).astype(np.float32)
-    for a, b, ra, rb in zip(pts[:-1], pts[1:], rad[:-1], rad[1:]):
-        d = np.minimum(d, capsule(X, a, b, ra, rb, 1))
-    d = d.reshape(u - l)
-    e = D[s]
-    if carve:
-        own[s] = np.where(-d > e, idx, own[s])
-        D[s] = -smin(-e, d, k)
-    else:
-        own[s] = np.where(d < e, idx, own[s])
-        D[s] = smin(e, d, k)
-
-
-def curve(p, r, n=8):
-    p = np.array(p, float)
-    t = np.linspace(0, len(p) - 1, n)
-    i = np.arange(len(p))
-    a = np.stack([np.interp(t, i, p[:, k]) for k in range(3)], 1)
-    return a, np.interp(t, i, r)
-
-
 for q, (p, r) in enumerate(R['holes']):
-    tube(*curve(p, r), warp_a=0.55, seed=700 + q, k=7)
+    tube(D, own, lo, h, *curve(p, r), wander=0.55, seed=700 + q, k=7)
 
 
-def surface(step=3):
-    v = Vol(down(np.clip(D, -4, 4), step), lo / step, h * step)
-    v = Vol(v.a, np.round(lo / step), h * step)
-    P, F = polys(v, 4)
-    return P, normals(P, F)
-
-
-SP, SN = surface()
+SP, SN = surface(D, lo, h)
 area = len(SP) * (3 * h) ** 2
 log('area m2', round(area / 1e6, 3))
 
@@ -334,7 +262,7 @@ def burrow(j, r, L):
         d = d / np.linalg.norm(d) + rng.normal(0, 0.3, 3)
         pts.append(pts[-1] + d * L / 4)
         rs.append(r * rng.uniform(0.75, 1.15))
-    tube(pts, rs, 0.35, int(rng.integers(1e6)), k=float(np.clip(r * 0.6, 0.5, 4)))
+    tube(D, own, lo, h, pts, rs, 0.35, int(rng.integers(1e6)), k=float(np.clip(r * 0.6, 0.5, 4)))
 
 
 for _ in range(int(area / 2600)):
@@ -347,47 +275,11 @@ for _ in range(int(area / 6500)):  # clusters of bored holes
         r = rng.uniform(0.8, 2.3) * scale**0.3
         burrow(int(q), r, r * rng.uniform(3, 5))
 log('carved')
-# --- fine relief from the Goniastrea underside, laid on the bare armature and tunnel walls (scan detail, not noise)
-b = np.load(CACHE / 'brick_gon_under.npz')
-P = b['P']
-n = 512
-ext = 46.0
-g = np.full((n, n), -30, np.float32)
-ij = np.clip(((P[:, :2] + [8, 0]) / ext + 0.5) * n, 0, n - 1).astype(int)
-np.maximum.at(g, (ij[:, 1], ij[:, 0]), P[:, 2])
-for _ in range(6):
-    q = g < -9
-    m = blur((~q)[None].astype(np.float32), 1, 1)[0]
-    w = blur(np.where(q, 0, g)[None], 1, 1)[0]
-    g[q] = np.where(m[q] > 1e-3, w[q] / np.maximum(m[q], 1e-3), -30)
-g = np.maximum(g, -9)
-w = np.minimum(1, np.minimum(np.arange(n), np.arange(n)[::-1]) / 90.0)
-W = np.minimum(w[:, None], w[None])
-g = g - g.mean()
-T = sum(W2 * np.roll(g, s, (0, 1)) for W2, s in ((W, (0, 0)), (1 - W, (n // 2, n // 2))))
-T -= blur(T[None], 80, 2)[0]
-T = np.clip(T, -6, 5)
-T3 = np.repeat(T[..., None], 1, 2)
+# --- fine relief from the Goniastrea underside, laid on the bare armature and tunnel walls (scan detail, not
+# noise)
 zone = blur((own == 0).astype(np.float32) + (own >= 250), 3, 1)
 sel = np.flatnonzero((np.abs(D) < 7).ravel() & (zone.ravel() > 0.02))
-I = np.stack(np.unravel_index(sel, shp), 1)
-X = ((I + lo) * h).astype(np.float32)
-sm = Vol(blur(down(np.clip(D, -6, 6), 2), 4, 2), np.round(lo / 2), h * 2)
-eps = 2 * h
-N = np.stack(
-    [
-        sm.sample(X + np.eye(3, dtype=np.float32)[i] * eps)
-        - sm.sample(X - np.eye(3, dtype=np.float32)[i] * eps)
-        for i in range(3)
-    ],
-    1,
-)
-N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
-w = np.abs(N) ** 4
-w /= w.sum(1, keepdims=True)
-rel = sum(
-    w[:, i] * sample_uv(T, X[:, [(i + 1) % 3, (i + 2) % 3]] / (ext * 1.25) + 0.31 * i) for i in range(3)
-)
+_, rel = relief_at(sel, D, lo, h, 1.25, 0.31)
 D.ravel()[sel] -= rel * 0.95 * zone.ravel()[sel] * scale**0.5
 log('relief on', len(sel))
 np.savez(

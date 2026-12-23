@@ -1,4 +1,6 @@
-"""Evidence: loads the exported GLB back and renders it (clay above, textured below).  ... -P assets/rock/view.py -- <1..5> <out.png> [--mid] [--ledges]"""
+"""Evidence: loads the exported GLB back and renders it, clay above, textured below.
+
+Blender -b --factory-startup --python-exit-code 1 -P assets/rock/view.py -- <1..5> <out.png> [--mid] [--ledges]"""
 
 import sys, pathlib, json
 
@@ -53,7 +55,7 @@ if '--ledges' in a:
     m = bpy.data.materials.new('r')
     m.use_nodes = True
     m.node_tree.nodes['Principled BSDF'].inputs[0].default_value = (1, 0.1, 0, 1)
-    for l in json.load(open(pathlib.Path(__file__).parent / f'cache/rock-{ID}.json'))['ledges']:
+    for l in json.load(open(CACHE / f'rock-{ID}.json'))['ledges']:
         q = mathutils.Vector((l[0], -l[2], l[1]))
         nn = mathutils.Vector((l[3], -l[5], l[4]))
         bpy.ops.mesh.primitive_cylinder_add(
@@ -83,8 +85,7 @@ for clay in (1, 0):
     else:
         nt.links.new(base, p.inputs['Base Color'])
     for i, (d, z) in enumerate(V):
-        t = str(pathlib.Path(__file__).parent / f'cache/view_{ID}_{clay}{i}.png')
+        t = str(CACHE / f'view_{ID}_{clay}{i}.png')
         shot(t, c + (np.array([0.12, -0.3, 0.1]) * r if i == 5 else 0), d, r * z, light=(-0.45, -0.7, 1.3))
         tmp.append(t)
 montage(tmp, 6 if '--ledges' not in a else 3, out)
-montage([tmp[-6], tmp[-1]], 2, out.replace('.png', '-big.png')) if 'scratchpad' in out else None

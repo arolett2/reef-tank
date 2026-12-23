@@ -1,12 +1,14 @@
 """Stage 4. Colours the bake source, unwraps, bakes 4096 maps, writes rock-N.glb and rock-N-mid.glb.
-Blender -b --factory-startup --python-exit-code 1 -P assets/rock/paint.py -- <1..5> [close|mid]   (both levels by default)"""
 
-import sys, pathlib, json
+  Blender -b --factory-startup --python-exit-code 1 -P assets/rock/paint.py -- <1..5> [close|mid]
+
+Both levels are written when neither is named."""
+
+import sys, pathlib, math
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from lib import *
 
-CACHE = pathlib.Path(__file__).parent / 'cache'
 PUB = ROOT / 'public/assets/rock'
 ID = int(sys.argv[sys.argv.index('--') + 1])
 QUICK = '--quick' in sys.argv
@@ -181,7 +183,8 @@ cc = mix(
 cc = mix(cc, cc * 0.88 + np.float32([0.045, 0.03, 0.035]), age * 0.5)
 cc *= 0.85 + 0.15 * np.clip(lum, 0.5, 1.3)
 cc = mix(cc, cc * np.float32([0.40, 0.31, 0.35]), crev * 0.8)
-# thickness carried by the mesh itself: pits below are filled, the colony stands proud, one plate rides over its neighbour
+# thickness carried by the mesh itself: pits below are filled, the colony stands proud, one plate rides over
+# its neighbour
 S = P.copy()
 for _ in range(max(3, round(1.1 / h) ** 2)):
     S = (
@@ -340,7 +343,8 @@ def sepc(v):
     return x.outputs
 
 
-# scan windows (tiles.py), laid on from three sides, each turned and shifted so no two rocks and no two tiles line up
+# scan windows (tiles.py), laid on from three sides, each turned and shifted so no two rocks and no two tiles
+# line up
 TL = np.load(CACHE / 'tiles.npz')
 tc = new('ShaderNodeTexCoord').outputs['Object']
 TS = 0.88 * scale**0.3
@@ -364,7 +368,8 @@ def box(name, k, rot):
     mp.inputs['Rotation'].default_value = rot
     mp.inputs['Location'].default_value = tuple(rng.random(3))
     lk(tc, mp.inputs[0])
-    # own three-way projection: the side is chosen in the turned frame, from the smoothed normal, so nothing smears
+    # own three-way projection: the side is chosen in the turned frame, from the smoothed normal, so nothing
+    # smears
     mn = new('ShaderNodeMapping')
     mn.vector_type = 'VECTOR'
     mn.inputs['Rotation'].default_value = rot
@@ -488,18 +493,18 @@ high = ss(0.12, 0.55, knob)
 rimb = ss(0.25, 0.8, hb)
 bare = mulc(at['col'].outputs[0], cb)
 bare = scl(bare, mth('ADD', mth('MULTIPLY_ADD', n03, 0.7, 0.65), mth('MULTIPLY', hG, 0.55)))
-bare = mixc(bare, mulc(bare, mixc((0.30, 0.22, 0.15), (0.30, 0.22, 0.15), 0.0)), pit)
+bare = mixc(bare, mulc(bare, (0.30, 0.22, 0.15)), pit)
 bare = mixc(bare, (0.60, 0.53, 0.42), mth('MULTIPLY', rimb, 0.28))
 bare = mixc(bare, (0.070, 0.050, 0.035), mth('MULTIPLY', contact, 0.55))
 cr = scl(
     scl(at['colc'].outputs[0], mth('MULTIPLY_ADD', n07, 0.55, 0.725)), mth('MULTIPLY_ADD', n03, 0.7, 0.65)
 )
-cr = mixc(cr, mulc(cr, mixc((0.52, 0.34, 0.42), (0.52, 0.34, 0.42), 0.0)), mth('MULTIPLY', low, 0.7))
+cr = mixc(cr, mulc(cr, (0.52, 0.34, 0.42)), mth('MULTIPLY', low, 0.7))
 cr = mixc(cr, (0.60, 0.42, 0.45), mth('MULTIPLY', high, 0.38))
 cr = mulc(cr, mixc((1.0, 1.0, 1.0), cK, 0.6))
 marg = mth('MULTIPLY', ss(1.15, 0.35, EE), ss(0.0, 0.25, EE))
 cr = mixc(cr, (0.60, 0.43, 0.47), mth('MULTIPLY', marg, ss(0.35, 0.7, n2_, 0.12, 0.62)))
-cr = mixc(cr, mulc(cr, mixc((0.40, 0.26, 0.30), (0.40, 0.26, 0.30), 0.0)), mth('MULTIPLY', seam, 0.75))
+cr = mixc(cr, mulc(cr, (0.40, 0.26, 0.30)), mth('MULTIPLY', seam, 0.75))
 cr = mixc(cr, (0.58, 0.42, 0.46), mth('MULTIPLY', ridge, mth('MULTIPLY', upper, 0.3)))
 wv = new('ShaderNodeTexWave')
 wv.inputs['Scale'].default_value = 0.55
@@ -859,7 +864,8 @@ if 'mid' not in sys.argv:
 if 'close' in sys.argv:
     log('done')
     sys.exit(0)
-# mid level: small pores closed in the volume first, so the few triangles go to the form and the maps carry the pits
+# mid level: small pores closed in the volume first, so the few triangles go to the form and the maps carry
+# the pits
 b = blur(occ, max(1, round(1.7 * scale**0.5 / H)), 2)
 mP, mF = largest(*polys(Vol((0.40 - b).astype(np.float32), Z['occ_lo'].astype(int), H), 0.40))
 mP = mP + h * 0.5

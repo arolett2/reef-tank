@@ -1,9 +1,12 @@
-"""Shared helpers for rock and sand: SDF volumes (openvdb), noise, image IO, Cycles set-up. Units here are mm, z up, front = -y."""
+"""Shared helpers for rock and sand: SDF volumes (openvdb), noise, image IO, Cycles set-up. Units here are
+mm, z up, front = -y."""
 
-import bpy, numpy as np, openvdb as vdb, pathlib, time, math, mathutils
+import bpy, numpy as np, openvdb as vdb, pathlib, time, mathutils
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / 'assets/src-cache'
+CACHE = ROOT / 'assets/rock/cache'  # what one step leaves for the next; build.sh makes it all again
+CACHE.mkdir(exist_ok=True)
 np.seterr(all='ignore')
 T0 = time.time()
 
@@ -207,7 +210,6 @@ def blur2(a, r, passes=2):
     for _ in range(passes):
         for ax in (0, 1):
             b = np.moveaxis(a, ax, 0)
-            n = b.shape[0]
             c = np.cumsum(np.concatenate([b[-(r + 1) :], b, b[:r]]), 0, dtype=np.float64)
             a = np.moveaxis(((c[2 * r + 1 :] - c[: -2 * r - 1]) / (2 * r + 1)).astype(np.float32), 0, ax)
     return a
@@ -253,7 +255,8 @@ def normals(P, F):
 
 
 def visible(P, F, D, lo, h, scale):
-    """0-1: how much a viewer at the front glass sees of each vertex. Front, top and open rims high; underside, back and tunnels low"""
+    """0-1: how much a viewer at the front glass sees of each vertex. Front, top and open rims high;
+    underside, back and tunnels low"""
     k = 4
     o = blur(down(np.clip(0.5 - D / (4 * h), 0, 1), k), max(1, round(9 * scale**0.5 / (k * h))), 2)
     N = normals(P, F)

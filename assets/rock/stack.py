@@ -1,4 +1,5 @@
-"""Evidence: the five rocks on the sand bed, whole and leaning in -> stack.png, stack-close.png.  ... -P assets/rock/stack.py"""
+"""Evidence: the five rocks on the sand bed, whole and leaning in -> stack.png, stack-close.png.  ... -P
+assets/rock/stack.py"""
 
 import sys, pathlib, json
 

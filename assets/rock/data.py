@@ -1,12 +1,13 @@
-"""Stage 5. Collision spheres and coral attachment points for one rock -> cache/rock-N.json. Fails if the seats are not good enough.
-Blender -b --factory-startup --python-exit-code 1 -P assets/rock/data.py -- <1..5>"""
+"""Stage 5. Collision spheres and coral attachment points for one rock -> cache/rock-N.json. Fails if the
+seats are not good enough.
 
-import sys, pathlib, json, struct
+  Blender -b --factory-startup --python-exit-code 1 -P assets/rock/data.py -- <1..5>"""
+
+import sys, pathlib, math, json, struct
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from lib import *
 
-CACHE = pathlib.Path(__file__).parent / 'cache'
 ID = int(sys.argv[sys.argv.index('--') + 1])
 rng = np.random.default_rng(500 + ID)
 Z = np.load(CACHE / f'rock-{ID}.npz')

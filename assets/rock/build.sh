@@ -1,8 +1,37 @@
 #!/bin/zsh
-# Rebuild every rock from assets/src-cache. Each step takes 1 to 3 minutes on a quiet machine.  usage: build.sh [ids...]
-cd "$(dirname "$0")/../.."; B=(/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P); set -e; mkdir -p assets/rock/cache
-[ -f assets/rock/cache/brick_mus_side.npz ] || $B assets/rock/bricks.py
-[ -f assets/rock/cache/tiles.npz ] || $B assets/rock/tiles.py
-for i in ${@:-1 2 3 4 5}; do $B assets/rock/shape.py -- $i; $B assets/rock/wear.py -- $i; $B assets/rock/paint.py -- $i close; $B assets/rock/paint.py -- $i mid; $B assets/rock/data.py -- $i; $B assets/rock/view.py -- $i assets/rock/turntable-$i.png; $B assets/rock/macro.py -- $i assets/rock/macro-$i.png $([ $i = 5 ] && echo 90 || echo 130); done
-$B assets/rock/finish.py; $B assets/rock/stack.py   # stack needs the sand built too
-python3 -I tools/shrink-glb.py 2048 public/assets/rock/rock-4.glb public/assets/rock/rock-5.glb   # 0.12-0.18 mm per texel is enough for the two small rocks
+# Rebuilds the rocks from assets/src-cache and stops at the first failure.
+# Each step takes 1 to 3 minutes on a quiet machine.
+#   usage: build.sh [rock number...]     without numbers: all five
+set -e
+cd "$(dirname "$0")/../.."
+
+blender=${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}
+ids=(1 2 3 4 5)
+[ $# -gt 0 ] && ids=("$@")
+
+step() {
+  local script=$1
+  shift
+  "$blender" -b --factory-startup --python-exit-code 1 -P "assets/rock/$script.py" ${1:+--} "$@"
+}
+
+[ -f assets/rock/cache/brick_mus_side.npz ] || step bricks
+[ -f assets/rock/cache/tiles.npz ] || step tiles
+
+for id in $ids; do
+  step shape $id
+  step wear $id
+  step paint $id close
+  step paint $id mid
+  step data $id
+  step view $id assets/rock/turntable-$id.png
+  macro_mm=130
+  [ $id = 5 ] && macro_mm=90
+  step macro $id assets/rock/macro-$id.png $macro_mm
+done
+
+step finish
+step stack # needs the sand built too
+
+# 0.12-0.18 mm per texel is enough for the two small rocks.
+python3 -I tools/shrink-glb.py 2048 public/assets/rock/rock-4.glb public/assets/rock/rock-5.glb

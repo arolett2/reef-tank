@@ -1,12 +1,13 @@
-"""Stage 3. Wears the raw rock: opening, thickening, level pads, fine relief, worm tubes; writes the close and bake-source meshes (cache/rock-N.npz).
-Blender -b --factory-startup --python-exit-code 1 -P assets/rock/wear.py -- <1..5> [preview.png]"""
+"""Stage 3. Wears the raw rock: opening, thickening, level pads, fine relief, worm tubes; writes the close
+and bake-source meshes (cache/rock-N.npz).
 
-import sys, pathlib
+  Blender -b --factory-startup --python-exit-code 1 -P assets/rock/wear.py -- <1..5> [preview.png]"""
+
+import sys, pathlib, math
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from lib import *
+from carve import *
 
-CACHE = pathlib.Path(__file__).parent / 'cache'
 ID = int(sys.argv[sys.argv.index('--') + 1])
 rng = np.random.default_rng(150 + ID)
 R = np.load(CACHE / f'raw-{ID}.npz')
@@ -18,81 +19,11 @@ dim = R['dim']
 scale = float(R['scale'])
 area = float(R['area'])
 shp = np.array(D.shape)
-pad = 30
 log('loaded')
-eps = 2 * h
 
 
-def smin(a, b, k):
-    t = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
-    return b + (a - b) * t - k * t * (1 - t)
-
-
-def capsule(p, a, b, ra, rb, fl):
-    a, b = np.array(a, np.float32), np.array(b, np.float32)
-    s = np.array([1, 1, 1 / fl], np.float32)
-    p, a, b = p * s, a * s, b * s
-    d = b - a
-    t = np.clip((p - a) @ d / max(d @ d, 1e-6), 0, 1)
-    return (np.linalg.norm(p - a - t[:, None] * d, axis=1) - (ra + (rb - ra) * t)) * (fl if fl < 1 else 1)
-
-
-def box_pts(l, n):
-    return (
-        np.stack(np.meshgrid(*[(np.arange(m) + o) * h for m, o in zip(n, l)], indexing='ij'), -1)
-        .reshape(-1, 3)
-        .astype(np.float32)
-    )
-
-
-def tube(pts, rad, warp_a=0.35, seed=0, k=1.5, carve=True, idx=250):
-    """smooth curve through pts, wandering radius; subtract (or add) it"""
-    pts = np.array(pts, float)
-    rad = np.array(rad, float)
-    m = pad + 4
-    l = np.maximum(np.floor((pts.min(0) - rad.max() * 1.8) / h).astype(int) - lo, 0)
-    u = np.minimum(np.ceil((pts.max(0) + rad.max() * 1.8) / h).astype(int) - lo, shp)
-    if (u - l < 2).any():
-        return
-    s = tuple(slice(a, b) for a, b in zip(l, u))
-    X = box_pts(l + lo, u - l)
-    near = np.abs(D[s]).ravel() < 1e9
-    d = np.full(len(X), 1e3, np.float32)
-    if warp_a:
-        X = X + (
-            np.stack([vnoise(X, rad.max() * 1.6, seed + i) - 0.5 for i in range(3)], 1)
-            * rad.max()
-            * 2
-            * warp_a
-        ).astype(np.float32)
-    for a, b, ra, rb in zip(pts[:-1], pts[1:], rad[:-1], rad[1:]):
-        d = np.minimum(d, capsule(X, a, b, ra, rb, 1))
-    d = d.reshape(u - l)
-    e = D[s]
-    if carve:
-        own[s] = np.where(-d > e, idx, own[s])
-        D[s] = -smin(-e, d, k)
-    else:
-        own[s] = np.where(d < e, idx, own[s])
-        D[s] = smin(e, d, k)
-
-
-def curve(p, r, n=8):
-    p = np.array(p, float)
-    t = np.linspace(0, len(p) - 1, n)
-    i = np.arange(len(p))
-    a = np.stack([np.interp(t, i, p[:, k]) for k in range(3)], 1)
-    return a, np.interp(t, i, r)
-
-
-def surface(step=3):
-    v = Vol(down(np.clip(D, -4, 4), step), lo / step, h * step)
-    v = Vol(v.a, np.round(lo / step), h * step)
-    P, F = polys(v, 4)
-    return P, normals(P, F)
-
-
-# --- wear: a true morphological opening. Spikes, knife edges and lobes on thin necks go; what survives thin is thickened; pits are kept
+# --- wear: a true morphological opening. Spikes, knife edges and lobes on thin necks go; what survives thin
+# is thickened; pits are kept
 hv = lambda r: int(r / h) + 4
 
 
@@ -124,7 +55,8 @@ C = closing(D, 1.8 * scale**0.5)
 S = resdf(C, 0, hv(ro * 1.8))
 O = resdf(S, -ro, hv(ro), True) - ro
 O5 = resdf(S, -ro * 1.75, hv(ro * 1.75)) - ro * 1.75
-# lobes joined by a neck under ~8 mm break off, and plates reach only 8-20 mm past solid body: old reef has no fingers
+# lobes joined by a neck under ~8 mm break off, and plates reach only 8-20 mm past solid body: old reef has no
+# fingers
 h2 = 2 * h
 S2 = down(S, 2)
 q = polys(Vol(S2, np.round(lo / 2), h2), 9.0, -ro * 1.45)
@@ -165,16 +97,14 @@ for i, (c, r) in enumerate({1: [((-112, -49, 13), 14.0)], 3: [((-31, -89, 76), 2
     l = np.maximum(np.floor((np.array(c) - r - 5) / h).astype(int) - lo, 0)
     u = np.minimum(np.ceil((np.array(c) + r + 5) / h).astype(int) - lo, shp)
     s = tuple(slice(a, b) for a, b in zip(l, u))
-    X = box_pts(l + lo, u - l)
+    X = box_points(l + lo, u - l, h)
     b = (r - np.linalg.norm(X - np.array(c, np.float32), axis=1) + (vnoise(X, 7, 60 + i) - 0.5) * 5).reshape(
         u - l
     )
     D[s] = -smin(-D[s], -b, 2.0)
 # --- worn pads: near-level seats where a coral base can sit
-SP, SN = surface()
+SP, SN = surface(D, lo, h)
 dn = Vol(np.clip(D, -6, 6), lo, h)
-sN = SN.copy()
-cellv = SP[:, 2]
 cand = np.flatnonzero(SN[:, 2] > 0.3)
 cand = rng.choice(cand, min(1600, len(cand)), replace=False)
 sc_ = []
@@ -229,7 +159,7 @@ for i, (c, nn) in enumerate(pads):
     l = np.maximum(np.floor((c - 24) / h).astype(int) - lo, 0)
     u = np.minimum(np.ceil((c + 24) / h).astype(int) - lo, shp)
     s = tuple(slice(a, b) for a, b in zip(l, u))
-    X = box_pts(l + lo, u - l)
+    X = box_points(l + lo, u - l, h)
     e = X - c.astype(np.float32)
     q = e @ nn.astype(np.float32)
     lat = np.sqrt(np.maximum((e * e).sum(1) - q * q, 0)) + (vnoise(X, 9, 40 + i) - 0.5) * 5
@@ -242,56 +172,19 @@ for i, (c, nn) in enumerate(pads):
     D[s] = D[s] * (1 - m.reshape(u - l)) + (pl * m).reshape(u - l)
     padm[s] = np.maximum(padm[s], m.reshape(u - l))
 log('pads', len(pads))
-b = np.load(CACHE / 'brick_gon_under.npz')
-P = b['P']
-n = 512
-ext = 46.0
-g = np.full((n, n), -30, np.float32)
-ij = np.clip(((P[:, :2] + [8, 0]) / ext + 0.5) * n, 0, n - 1).astype(int)
-np.maximum.at(g, (ij[:, 1], ij[:, 0]), P[:, 2])
-for _ in range(6):
-    q = g < -9
-    m = blur((~q)[None].astype(np.float32), 1, 1)[0]
-    w = blur(np.where(q, 0, g)[None], 1, 1)[0]
-    g[q] = np.where(m[q] > 1e-3, w[q] / np.maximum(m[q], 1e-3), -30)
-g = np.maximum(g, -9)
-w = np.minimum(1, np.minimum(np.arange(n), np.arange(n)[::-1]) / 90.0)
-W = np.minimum(w[:, None], w[None])
-g = g - g.mean()
-T = sum(W2 * np.roll(g, s, (0, 1)) for W2, s in ((W, (0, 0)), (1 - W, (n // 2, n // 2))))
-T -= blur(T[None], 80, 2)[0]
-T = np.clip(T, -6, 5)
-T3 = np.repeat(T[..., None], 1, 2)
-sm = Vol(blur(down(np.clip(D, -6, 6), 2), 4, 2), np.round(lo / 2), h * 2)
 sel = np.flatnonzero((np.abs(D) < 2.4).ravel())
-I = np.stack(np.unravel_index(sel, shp), 1)
-X = ((I + lo) * h).astype(
-    np.float32
-)  # the same relief again, small, everywhere: old reef is porous at every scale
-N = np.stack(
-    [
-        sm.sample(X + np.eye(3, dtype=np.float32)[i] * eps)
-        - sm.sample(X - np.eye(3, dtype=np.float32)[i] * eps)
-        for i in range(3)
-    ],
-    1,
-)
-N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
-w = np.abs(N) ** 4
-w /= w.sum(1, keepdims=True)
+# the same relief again, small, everywhere: old reef is porous at every scale
+X, rel = relief_at(sel, D, lo, h, 0.36, 0.17)
 amt = (0.35 + 0.9 * sstep(0.35, 0.65, fbm(X, 22 * scale, 2, 77))) * (
     1 - 0.6 * padm.ravel()[sel]
 ) + 0.55 * scale * thin.ravel()[sel]
-rel = sum(
-    w[:, i] * sample_uv(T, X[:, [(i + 1) % 3, (i + 2) % 3]] / (ext * 0.36) + 0.17 * i) for i in range(3)
-)
 D.ravel()[sel] -= np.clip(rel, -3.5, 2) * 0.30 * amt
 log('fine relief on', len(sel))
 occ = blur(np.clip(0.5 - D / (2 * h), 0, 1), max(1, round(1.7 * scale**0.5 / h)), 2)
 D = np.maximum(D, np.clip((0.31 - occ) * 9, -4, 1.5))
 del occ, thin  # slivers left by the relief
 # --- worm tubes: calcareous tubes that crawl over the surface and lift at the mouth
-SP, SN = surface()
+SP, SN = surface(D, lo, h)
 fine = Vol(D, lo, h)
 
 
@@ -331,8 +224,8 @@ for _ in range(int(area / 7000)):
         pts.append(p.copy())
     pts = np.array(pts)
     rs = r * np.linspace(0.6, 1, len(pts)) * (1 + 0.08 * np.sin(np.arange(len(pts)) * 2.1))
-    tube(pts, rs, 0, k=0.7, carve=False, idx=251)
-    tube(pts[-4:] + (pts[-1] - pts[-2]) * 0.6, np.full(4, r * 0.62), 0, k=0.2, idx=252)
+    tube(D, own, lo, h, pts, rs, 0, k=0.7, carve=False, idx=251)
+    tube(D, own, lo, h, pts[-4:] + (pts[-1] - pts[-2]) * 0.6, np.full(4, r * 0.62), 0, k=0.2, idx=252)
 log('worm tubes')
 # --- meshes
 D = np.clip(D, -3 * h, 3 * h)
