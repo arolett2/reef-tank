@@ -18,13 +18,16 @@ export async function loadScene(url: string) {
   }
 }
 
-/** One mesh of a model, with its pictures as plain, unconverted data. */
+/**
+ * One mesh of a model, with its pictures as plain, unconverted data. There is no roughness picture: only
+ * fish have one, and they are loaded by src/fish/drawing/model.ts. All else is given its roughness as a
+ * number in the shader, and tools/pack.mjs does not send the pictures.
+ */
 export interface Piece {
   name: string;
   geometry: THREE.BufferGeometry;
   map: THREE.Texture | null;
   normalMap: THREE.Texture | null;
-  roughnessMap: THREE.Texture | null;
 }
 
 /**
@@ -37,7 +40,7 @@ export async function loadPieces(url: string): Promise<Piece[]> {
   scene.updateMatrixWorld(true);
   scene.traverse((object: any) => {
     if (!object.isMesh) return;
-    const { map, normalMap, roughnessMap } = object.material;
+    const { map, normalMap } = object.material;
     const geo = object.geometry as THREE.BufferGeometry;
     geo.applyMatrix4(object.matrixWorld);
     // Under its own name three would multiply it into the base colour.
@@ -45,12 +48,12 @@ export async function loadPieces(url: string): Promise<Piece[]> {
       geo.setAttribute('mask', geo.getAttribute('color'));
       geo.deleteAttribute('color');
     }
-    for (const picture of [map, normalMap, roughnessMap]) {
+    for (const picture of [map, normalMap]) {
       if (!picture) continue;
       picture.anisotropy = 8;
       picture.colorSpace = THREE.NoColorSpace;
     }
-    pieces.push({ name: object.name, geometry: geo, map, normalMap, roughnessMap });
+    pieces.push({ name: object.name, geometry: geo, map, normalMap });
   });
   if (!pieces.length) throw new Error(`${url}: no mesh`);
   return pieces;

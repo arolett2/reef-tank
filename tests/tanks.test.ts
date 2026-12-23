@@ -57,7 +57,6 @@ vi.mock('../src/util/glb', () => {
     geometry: withShaderData(geometry),
     map: null,
     normalMap: null,
-    roughnessMap: null,
   });
   return {
     // The sand has a second piece, its cut faces against the glass.

@@ -44,7 +44,7 @@ function slab() {
 
 // Models and pictures need a browser to be unpacked, so a slab stands for each of them here.
 vi.mock('../src/util/glb', () => {
-  const piece = () => ({ name: '', geometry: slab(), map: null, normalMap: null, roughnessMap: null });
+  const piece = () => ({ name: '', geometry: slab(), map: null, normalMap: null });
   return {
     loadPieces: async (url: string) => {
       ask(url);

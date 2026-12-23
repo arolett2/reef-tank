@@ -2,57 +2,44 @@
 //   node tools/pack.mjs [dist folder]
 // Shapes: meshopt. Whole numbers and colours are kept exactly; positions and uvs to 1 part in
 // 65,000, normals to about 0.03 degrees.
-// Pictures: AVIF at their full size. Finished pictures are kept in artifacts/pack-cache, so only
-// new ones take time. Needs an ffmpeg with libaom-av1 (see ffmpeg.mjs).
+// Pictures: AVIF at their full size (see pack-pictures.mjs). Needs an ffmpeg with libaom-av1 (see
+// ffmpeg.mjs).
 // public/ is never touched: the dev server and the tests use the original files.
-import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
-import { promisify } from 'node:util';
 import { MeshoptEncoder } from 'meshoptimizer';
-import { ffmpeg, requireFfmpeg } from './ffmpeg.mjs';
+import { requireFfmpeg } from './ffmpeg.mjs';
+import { packPicture, PICTURE_RECIPE } from './pack-pictures.mjs';
+import {
+  ATTRIBUTE_BITS,
+  binOf,
+  COMPONENTS,
+  listFiles,
+  readGlb,
+  tablesAmong,
+  TABLE_BITS,
+} from './packed-format.mjs';
 
-const run = promisify(execFile);
 const root = join(process.argv[2] ?? 'dist', 'assets');
-const cache = 'artifacts/pack-cache';
 
-/** Part of every cached picture's name: change it when the ffmpeg arguments change. */
-const RECIPE = 'v2';
-/** AVIF quality: 0 is lossless, 63 is worst. */
-const CRF = 12;
-/** ffmpeg processes at once, each with 3 threads. */
-const MAX_ENCODERS = 5;
 /** Pictures inside a GLB smaller than this many bytes stay as they are. */
 const MIN_PICTURE_BYTES = 20000;
 
 // glTF's numbers for types, and the two chunk names of a GLB file
-const COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 const COMPONENT_BYTES = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 };
 const FLOAT = 5126;
 const TRIANGLES = 4;
 const CHUNK_JSON = 0x4e4f534a;
 const CHUNK_BIN = 0x004e4942;
 
-/** Bits kept of each float attribute. Attributes not listed are kept exactly. */
-const MANTISSA_BITS = { POSITION: 17, TEXCOORD_0: 17, NORMAL: 12, TANGENT: 12 };
+/**
+ * Folders whose models are sent with their roughness and shade pictures. Nothing in src/ reads those of
+ * other models: corals, rock, sand and equipment get their roughness from the shader.
+ */
+const FOLDERS_WITH_ROUGHNESS = ['fish'];
 
 /** Files the packed build no longer needs, deleted at the end. */
 const obsolete = new Set();
-
-const listFiles = (folder) =>
-  readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory() ? listFiles(join(folder, entry.name)) : [join(folder, entry.name)],
-  );
 
 /** Fills up with zeros to a multiple of 4 bytes. */
 const pad4 = (bytes) =>
@@ -60,93 +47,11 @@ const pad4 = (bytes) =>
 
 const addOne = (counts, key) => counts.set(key, (counts.get(key) ?? 0) + 1);
 
-// --- pictures (8-bit: Chrome rounds 10-bit ones down, which shifts every colour and tilts every
-// normal a little)
-
-let encoding = 0;
-const waiting = [];
-
-/** Runs `task` once fewer than MAX_ENCODERS others are running. */
-async function takeTurn(task) {
-  if (encoding >= MAX_ENCODERS) await new Promise((resolve) => waiting.push(resolve));
-  encoding++;
-  try {
-    return await task();
-  } finally {
-    encoding--;
-    waiting.shift()?.();
-  }
-}
-
-/** JPEGs that store colour at half size keep doing so; everything else keeps full colour. */
-function chromaFormat(image) {
-  if (image[0] === 0x89) return '444'; // PNG
-  // walk the JPEG's segments to its frame header (SOF0 to SOF2)
-  for (let i = 2; ;) {
-    const marker = image[i + 1];
-    const length = image.readUInt16BE(i + 2);
-    if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) return image[i + 11] === 0x22 ? '420' : '444';
-    i += 2 + length;
-  }
-}
-
-/**
- * Runs ffmpeg at low priority to turn `source` into an AVIF still with sRGB colours in full range.
- */
-function encodeAvif(source, target, chroma) {
-  const scale =
-    'scale=out_range=pc:out_color_matrix=bt601:flags=accurate_rnd+full_chroma_int+full_chroma_inp';
-  const codec = ['-c:v', 'libaom-av1', '-still-picture', '1', '-crf', String(CRF), '-b:v', '0'];
-  const effort = ['-cpu-used', '5', '-row-mt', '1', '-threads', '3'];
-  const colour = ['-color_range', 'pc', '-colorspace', 'smpte170m'];
-  const primaries = ['-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1'];
-  return run('nice', [
-    ...['-n', '15', ffmpeg, '-y', '-v', 'error', '-i', source],
-    ...['-vf', `${scale},format=yuv${chroma}p`],
-    ...codec,
-    ...effort,
-    ...colour,
-    ...primaries,
-    target,
-  ]);
-}
-
-/** The picture as AVIF, from the cache if it is there; null if that saves less than 5%. */
-async function packPicture(image) {
-  const key = createHash('sha256')
-    .update(RECIPE + CRF)
-    .update(image)
-    .digest('hex')
-    .slice(0, 24);
-  const cached = join(cache, `${key}.avif`);
-  if (!existsSync(cached))
-    await takeTurn(async () => {
-      const source = `${cached}.src`;
-      const unfinished = `${cached}.part.avif`;
-      writeFileSync(source, image);
-      await encodeAvif(source, unfinished, chromaFormat(image));
-      renameSync(unfinished, cached);
-      rmSync(source);
-    });
-  const avif = readFileSync(cached);
-  return avif.length < image.length * 0.95 ? avif : null;
-}
-
 // --- shapes
 
-/** A GLB's JSON, its buffer views, and the bytes of each view. */
-function readGlb(file) {
-  const bytes = readFileSync(file);
-  const jsonLength = bytes.readUInt32LE(12);
-  const gltf = JSON.parse(bytes.subarray(20, 20 + jsonLength));
-  const binStart = 28 + jsonLength;
-  const views = gltf.bufferViews ?? [];
-  const viewBytes = views.map((view) => {
-    const start = binStart + (view.byteOffset ?? 0);
-    return bytes.subarray(start, start + view.byteLength);
-  });
-  return { gltf, views, viewBytes };
-}
+/** The bytes of each buffer view. */
+const bytesOfViews = (views, bin) =>
+  views.map(({ byteOffset = 0, byteLength }) => bin.subarray(byteOffset, byteOffset + byteLength));
 
 /** All accessors a primitive reads: its indices, then its attributes. */
 const accessorsOf = (primitive) => [primitive.indices, ...Object.values(primitive.attributes)];
@@ -186,7 +91,7 @@ function packPrimitive(file, primitive, accessors, viewBytes, packed) {
     for (let i = 0; i < accessor.count; i++)
       if (inUse[i]) to.set(from.subarray(i * stride, (i + 1) * stride), remap[i] * stride);
 
-    const bits = accessor.componentType === FLOAT && MANTISSA_BITS[name];
+    const bits = accessor.componentType === FLOAT && ATTRIBUTE_BITS[name];
     const exponents = name === 'POSITION' ? 'SharedComponent' : 'Separate';
     const values = bits
       ? MeshoptEncoder.encodeFilterExp(new Float32Array(to.buffer), count, stride, bits, exponents)
@@ -233,13 +138,20 @@ function packShapes(file, gltf, views, viewBytes, packed) {
   }
 }
 
-/** Removes the roughness and shade pictures, and every picture no material uses any more. */
-function dropUnusedPictures(file, gltf, viewBytes) {
+/**
+ * Removes the roughness and shade pictures, and every picture no material uses any more. Says so, because
+ * a material that asked for one would find nothing.
+ */
+function dropRoughness(file, gltf, viewBytes) {
   const materials = gltf.materials ?? [];
+  let dropped = false;
   for (const material of materials) {
-    delete material.pbrMetallicRoughness?.metallicRoughnessTexture;
+    const { pbrMetallicRoughness: surface, occlusionTexture } = material;
+    dropped ||= Boolean(surface?.metallicRoughnessTexture || occlusionTexture);
+    delete surface?.metallicRoughnessTexture;
     delete material.occlusionTexture;
   }
+  if (dropped) console.log(`pack: ${basename(file)} is sent without its roughness and shade pictures`);
   const slots = materials.flatMap((material) =>
     [
       material.pbrMetallicRoughness?.baseColorTexture,
@@ -368,13 +280,13 @@ function writeGlb(file, gltf, chunks, binLength) {
 }
 
 async function packModel(file) {
-  const { gltf, views, viewBytes } = readGlb(file);
+  const { gltf, bin } = readGlb(file);
+  const views = gltf.bufferViews ?? [];
+  const viewBytes = bytesOfViews(views, bin);
   const packed = new Map(); // buffer view number -> its packed shape or picture
   const extensions = new Set(gltf.extensionsUsed ?? []);
   packShapes(file, gltf, views, viewBytes, packed);
-  // Only the fish use their roughness and shade pictures; nothing else in src/ reads them, so they
-  // are not sent.
-  if (basename(dirname(file)) !== 'fish') dropUnusedPictures(file, gltf, viewBytes);
+  if (!FOLDERS_WITH_ROUGHNESS.includes(basename(dirname(file)))) dropRoughness(file, gltf, viewBytes);
   await packPictures(file, gltf, viewBytes, packed, extensions);
   const { chunks, length } = layOutViews(gltf, views, viewBytes, packed, extensions);
   if (extensions.size) {
@@ -386,12 +298,9 @@ async function packModel(file) {
 
 // --- tables
 
-/**
- * Packs <name>.json + <name>.bin tables of floats. Cup placements are rounded to 1 part in 65,000,
- * everything else is kept exactly.
- */
-function packTable(jsonFile) {
-  const binFile = jsonFile.replace(/json$/, 'bin');
+/** Packs the tables of floats that a .json file describes, rounding those in TABLE_BITS. */
+function packTables(jsonFile) {
+  const binFile = binOf(jsonFile);
   const meta = JSON.parse(readFileSync(jsonFile));
   const bytes = readFileSync(binFile);
   const chunks = [];
@@ -404,9 +313,9 @@ function packTable(jsonFile) {
     const stride = rowBytes <= 256 ? rowBytes : 16; // 256 is the widest meshopt can pack
     const count = (floats * 4) / stride;
     const data = new Uint8Array(bytes.subarray(offset, offset + floats * 4));
-    const rounded = name === 'cups';
-    const values = rounded
-      ? MeshoptEncoder.encodeFilterExp(new Float32Array(data.buffer), count, stride, 17, 'Separate')
+    const bits = TABLE_BITS[name];
+    const values = bits
+      ? MeshoptEncoder.encodeFilterExp(new Float32Array(data.buffer), count, stride, bits, 'Separate')
       : data;
     const encoded = MeshoptEncoder.encodeVertexBuffer(values, count, stride);
     meta.packed[name] = {
@@ -414,7 +323,7 @@ function packTable(jsonFile) {
       size: encoded.length,
       count,
       stride,
-      ...(rounded ? { filter: 'EXPONENTIAL' } : {}),
+      ...(bits ? { filter: 'EXPONENTIAL' } : {}),
     };
     const chunk = pad4(Buffer.from(encoded));
     chunks.push(chunk);
@@ -436,7 +345,6 @@ const isCloseUp = (file) =>
   existsSync(file.replace(/\.glb$/, '-mid.glb')) && file.endsWith('.glb') && !dirname(file).endsWith('fish');
 
 requireFfmpeg('pack');
-mkdirSync(cache, { recursive: true });
 await MeshoptEncoder.ready;
 
 const files = listFiles(root);
@@ -452,10 +360,9 @@ if (files.some((file) => extname(file) === '.avif')) {
   process.exit(1);
 }
 await Promise.all(files.filter((file) => file.endsWith('.glb')).map(packModel));
-for (const file of files)
-  if (file.endsWith('.json') && existsSync(file.replace(/json$/, 'bin'))) packTable(file);
+tablesAmong(files).forEach(packTables);
 for (const file of obsolete) rmSync(file);
-writeFileSync(marker, JSON.stringify({ recipe: RECIPE, crf: CRF }));
+writeFileSync(marker, JSON.stringify(PICTURE_RECIPE));
 
 const packedFiles = listFiles(root);
 const closeUps = packedFiles.filter(isCloseUp);
