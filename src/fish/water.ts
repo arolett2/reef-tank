@@ -1,8 +1,14 @@
 // The moving water, as the fish feel it.
 import type { Vec3 } from '../tank';
 
-/** Water velocity in m/s: the water of src/life-flow.ts on the CPU. Keep the two in step. */
-export function water(place: Vec3, time: number): Vec3 {
+/** Speed of the steady drift along the tank, in m/s. */
+export const DRIFT = 0.03;
+
+/**
+ * Water velocity in m/s: the water of src/life-flow.ts on the CPU. Keep the two in step. `current` is the
+ * way of the steady drift: 1 to the right, -1 to the left.
+ */
+export function water(place: Vec3, time: number, current: number): Vec3 {
   const x = place[0] * 38;
   const y = place[1] * 31;
   const z = place[2] * 43;
@@ -11,5 +17,5 @@ export function water(place: Vec3, time: number): Vec3 {
   const a = sin(x + time * 1.9 + sin(z + time * 0.8) * 1.4);
   const b = sin(z - time * 1.5 + sin(y + time * 1.1) * 1.3);
   const c = sin(y + x * 0.6 - time * 2.3);
-  return [0.03 + swell + a * 0.022, c * 0.014, swell * 0.35 + b * 0.024];
+  return [DRIFT * current + swell + a * 0.022, c * 0.014, swell * 0.35 + b * 0.024];
 }

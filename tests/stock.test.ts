@@ -36,7 +36,7 @@ function worldOf(tankId: string, stock?: StockGroup[]): MindWorld {
       `The shape of the reef in tank "${tankId}" is not saved yet. ` +
         `With "npm run dev" running: node tools/fish-track.mjs 10 --save --tank ${tankId}`,
     );
-  return { ...reef, size: tank.size, stock: stock ?? stockFor(tank.fish) };
+  return { ...reef, size: tank.size, current: tank.current, stock: stock ?? stockFor(tank.fish) };
 }
 
 /** What happens, by the number of the step before which it does. */
@@ -172,4 +172,24 @@ test('a second species that schools lives as a school of its own', () => {
   expectOwnKind(mind);
   expect(withSchool / looks).toBeGreaterThan(0.9);
   expect(atHost / looks).toBeLessThan(0.02);
+});
+
+test.each<[1 | -1, string]>([
+  [1, 'left'],
+  [-1, 'right'],
+])('in a current of %i a school that rests looks to the %s', (current) => {
+  const mind = new Mind({ ...worldOf('home', stockFor([school])), current }, 7);
+  let looks = 0;
+  let upstream = 0;
+  for (let i = 0; i < 2 * MINUTE; i++) {
+    mind.step();
+    if (mind.schools[0].moving) continue;
+    for (const { activity, position, intent, length, direction } of mind.fish) {
+      const isInPlace = dist(position, intent.at) < 0.4 * length;
+      if (activity.name !== 'hold' || !isInPlace) continue;
+      looks++;
+      if (direction[0] * current < 0) upstream++;
+    }
+  }
+  expect(upstream / looks).toBeGreaterThan(0.7);
 });

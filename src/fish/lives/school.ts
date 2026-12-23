@@ -218,8 +218,7 @@ function amble(mind: Mind, fish: Fish, place: Vec3, { size }: Doing<'amble'>) {
 function hold(mind: Mind, fish: Fish, school: School, place: Vec3) {
   const { time } = mind;
   const { angle, turn } = fish.bearing;
-  // upstream is -x
-  const heading = school.moving ? yawOf(sub(school.goal, school.centre)) : Math.PI + turn * Math.PI;
+  const heading = school.moving ? yawOf(sub(school.goal, school.centre)) : mind.upstream + turn * Math.PI;
   const speed = school.alarm > 0.3 ? 2.4 : clamp(0.55 + dist(fish.position, place) * 7, 0.55, 1.7);
   fish.go(place, speed, {
     urgency: school.alarm > 0.5 ? 1 : 0,

@@ -8,6 +8,8 @@ import { add, clamp, len, sub } from './vec';
 /** The tank as the fish find it, and who is in it. */
 export interface MindWorld {
   size: TankSize;
+  /** Which way the water drifts along the tank: 1 to the right, -1 to the left. */
+  current: 1 | -1;
   /** Order matters: it decides the random numbers each fish gets. */
   stock: readonly StockGroup[];
   solids: readonly Ball[];

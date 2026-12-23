@@ -90,6 +90,7 @@ async function buildAquarium(renderer: THREE.WebGPURenderer, params: URLSearchPa
   const torch = await torchModel.plant({ at: TORCH_AT, turn: new THREE.Euler() }, 1, () => 0);
   if (!torch.host) throw new Error('Fish cannot live in this coral.');
   const fish = await loadFish(context, {
+    current: homeReef.current,
     stock: stockFor(homeReef.fish),
     solids: ROCKS,
     host: torch.host,

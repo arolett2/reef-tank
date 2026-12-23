@@ -8,6 +8,8 @@ export const nano: TankDefinition = {
   start: 'day',
   // One lamp is enough: it hangs nearer the sand than the two of the home reef and lights it as brightly.
   lamp: { xs: [0], bar: 0.4 },
+  // away from the only pump, which hangs on the left
+  current: 1,
 
   rocks: [
     { id: 3, x: 0.14, z: -0.32, turn: -0.35, sink: 0.022 },
@@ -26,8 +28,8 @@ export const nano: TankDefinition = {
 
   fish: [{ species: 'clownfish', lengths: [0.08, 0.06] }],
 
-  // The pump hangs on the left, because the current in src/life-flow.ts comes from there. Fish do not
-  // steer round equipment, so it hangs in the back corner, behind the water the clownfish use.
+  // Fish do not steer round equipment, so the pump hangs in the back corner, behind the water the
+  // clownfish use.
   equipment: [
     { model: 'wavemaker', wall: 'left', along: -0.4, height: 0.33 },
     { model: 'nozzle', wall: 'back', along: -0.19, height: 0.45 },

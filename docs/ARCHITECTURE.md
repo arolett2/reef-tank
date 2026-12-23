@@ -224,6 +224,8 @@ export interface TankDefinition {
   /** Lamp setting to start with. */
   start: Hour;                    // 'day' | 'evening' | 'moon'
   lamp: LampSetup;
+  /** Which way the water drifts along the tank: 1 to the right, -1 to the left. */
+  current: 1 | -1;
   /** Order matters: a later rock may lie on an earlier one. */
   rocks: RockPlace[];
   /** The coral the clownfish live in. Every tank needs one. */
@@ -466,6 +468,8 @@ The torch coral always stands upright at its natural size, because the simulatio
 2. Open `http://localhost:5340/?tank=<name>`.
 3. Save the shape of its reef for the fish tests, with `npm run dev` running: `node tools/fish-track.mjs 10 --save --tank <name>`. Repeat this when you move a rock or a coral.
 4. Run `npm test`. It checks that every rock and coral is under water and inside the glass, that the host can hold fish, and that ten minutes of fish life stay in the water.
+
+The current is `1` or `-1`: the way the water drifts along x. Tentacles and soft corals lean with it, and a school faces it. A single pump on a side pane pushes the water away from it, and a test checks that.
 
 Lights, glass, mirrors, sand, camera limits and fish all follow from `size`. These are the limits:
 

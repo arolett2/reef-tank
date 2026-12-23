@@ -56,6 +56,7 @@ export async function buildTank(renderer: THREE.WebGPURenderer, options: Options
   night.value = nightAt(light);
   setGlassOutline(definition.size);
   flow.time.value = stillAt ?? 0;
+  flow.current.value = definition.current;
   const context: TankContext = { size: definition.size, renderer, lights, startTime: flow.time.value };
 
   const shell = buildShell(context, definition.lamp, { mirrors: !off.has('mirrors') });
@@ -67,7 +68,12 @@ export async function buildTank(renderer: THREE.WebGPURenderer, options: Options
   const solids = [...reef.solids, ...planted.solids];
   const fish = off.has('fish')
     ? null
-    : await loadFish(context, { stock: stockFor(definition.fish), solids, host: host.host });
+    : await loadFish(context, {
+        current: definition.current,
+        stock: stockFor(definition.fish),
+        solids,
+        host: host.host,
+      });
   fish?.setNight(nightAt(light));
   const hardware = await buildHardware(context, definition.equipment);
 

@@ -135,6 +135,15 @@ describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) =
     }
   });
 
+  test('the current flows away from the pumps, if they all hang on one side', () => {
+    const sides = new Set(
+      tank.equipment.filter(({ model }) => model === 'wavemaker').map(({ wall }) => wall),
+    );
+    if (sides.size !== 1) return;
+    if (sides.has('left')) expect(tank.current).toBe(1);
+    if (sides.has('right')) expect(tank.current).toBe(-1);
+  });
+
   test('fish can live in the host coral', () => {
     const { host } = built.planted.colonies[0];
     expect(host).toBeDefined();

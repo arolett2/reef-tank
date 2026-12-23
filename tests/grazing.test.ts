@@ -10,6 +10,7 @@ const { size, stock } = frozenWorld;
 /** A tank with a tang and the host coral, but without any rock. */
 const bareWorld: MindWorld = {
   size,
+  current: 1,
   stock: stock.filter(({ kind }) => kind === 'tang'),
   solids: [],
   host: { at: [0.06, 0.17, -0.22], radius: 0.07, top: 0.2 },

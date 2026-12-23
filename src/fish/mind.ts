@@ -17,6 +17,7 @@ import { findBed, sleep } from './night';
 import { POSE_CHANNELS, type Pose } from './pose';
 import type { Lengths } from './species/species';
 import { TAU, add, clamp, dist, dot, forward, randomNumbers } from './vec';
+import { water } from './water';
 
 /** Longest frame simulated in full, in seconds; anything beyond it is dropped. */
 const MAX_FRAME = 0.25;
@@ -112,7 +113,7 @@ export class Mind {
     if (fish.school) {
       fish.slot = findSlot(this, fish, fish.school);
       fish.position = add(fish.school.centre, fish.slot);
-      fish.yaw = Math.PI + fish.range(-0.6, 0.6);
+      fish.yaw = this.upstream + fish.range(-0.6, 0.6);
     } else if (fish.species.habits.home === 'rock') {
       fish.position = this.somewhere(fish, 0.05);
     } else {
@@ -139,6 +140,16 @@ export class Mind {
   /** What this fish must swim around. Only those at home in the host coral go into it. */
   fieldFor(fish: Fish) {
     return fish.livesInCoral ? this.rock : this.rockAndHost;
+  }
+
+  /** Velocity of the water at a place just now, in m/s. */
+  waterAt(place: Vec3) {
+    return water(place, this.time + this.waterLead, this.world.current);
+  }
+
+  /** The yaw of a fish that faces into the current. */
+  get upstream() {
+    return this.world.current > 0 ? Math.PI : 0;
   }
 
   /** Distance that a likes to keep from b, in metres. */

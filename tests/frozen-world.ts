@@ -5,10 +5,11 @@ import type { MindWorld } from '../src/fish/field';
 import { stockFor, type FishGroup } from '../src/fish/species';
 import frozen from './frozen-world.json';
 
-const { size, fish, solids, host } = frozen;
+const { size, current, fish, solids, host } = frozen;
 
 export const frozenWorld = {
   size,
+  current,
   stock: stockFor(fish as FishGroup[]),
   solids,
   host,

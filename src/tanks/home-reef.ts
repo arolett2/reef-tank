@@ -12,6 +12,7 @@ export const homeReef: TankDefinition = {
   size: { width: 1.2, depth: 0.5, height: 0.6, water: 0.55, glass: 0.012 },
   start: 'day',
   lamp: { xs: [-0.29, 0.29], bar: 0.98 },
+  current: 1,
 
   rocks: [
     { id: 1, x: -0.3, z: -0.31, turn: 0.15, sink: 0.022 },

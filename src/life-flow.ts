@@ -1,13 +1,19 @@
 // What the living things in the tank feel, for the shaders: the moving water and the night.
 import type { Node } from 'three/webgpu';
-import { Fn, float, sin, uniform, vec3 } from 'three/tsl';
+import { Fn, sin, uniform, vec3 } from 'three/tsl';
 
 /**
  * One clock (seconds) and one overall strength for everything that moves with the water.
  * `previousTime` is the clock of the frame before: shaders work out from it where a point was then,
  * which tells the edge smoothing how it moved.
  */
-export const flow = { time: uniform(0), previousTime: uniform(0), strength: uniform(1) };
+export const flow = {
+  time: uniform(0),
+  previousTime: uniform(0),
+  strength: uniform(1),
+  /** Which way the steady drift goes along the tank: 1 to the right, -1 to the left. */
+  current: uniform(1),
+};
 
 /**
  * Sets the water's clock for the next picture. Call it once for every frame, also while time stands
@@ -36,7 +42,7 @@ export const waterVelocity = Fn(([p, t]: [Node<'vec3'>, Node<'float'>]) => {
   const patchZ = sin(z.sub(t.mul(1.5)).add(sin(y.add(t.mul(1.1))).mul(1.3)));
   const patchY = sin(y.add(x.mul(0.6)).sub(t.mul(2.3)));
   return vec3(
-    float(0.03).add(swell).add(patchX.mul(0.022)),
+    flow.current.mul(0.03).add(swell).add(patchX.mul(0.022)),
     patchY.mul(0.014),
     swell.mul(0.35).add(patchZ.mul(0.024)),
   ).mul(flow.strength);

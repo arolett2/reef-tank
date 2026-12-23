@@ -6,7 +6,7 @@ import type { Fish } from './fish';
 import type { Mind } from './mind';
 import type { Steering } from './steering';
 import { RAD, TAU, clamp, dist, follow, mix, smooth, wrap } from './vec';
-import { water } from './water';
+import { DRIFT } from './water';
 
 /**
  * What no fish exceeds, by urgency: 0 calm, 1 hurry, 2 escape. Turn rates (radians per second) are
@@ -154,12 +154,13 @@ export class Moving {
     const { wish, hovering } = this.steering;
     const { time } = mind;
     // water moves the fish first; it answers about a third of a second later
-    const flow = water(fish.position, time + mind.waterLead);
+    const flow = mind.waterAt(fish.position);
+    // the steady drift is left out: the fish swims against that all the time
+    flow[0] -= DRIFT * mind.world.current;
     const yielding = body.surge * (fish.asleep ? 0.4 : 1) * (1 - fish.cover * 0.5);
     for (let i = 0; i < 3; i++) {
       this.drift[i] = follow(this.drift[i], wish.drift[i], STEP, 0.35);
-      // the steady 0.03 m/s along x drift is left out: the fish swims against that all the time
-      this.pushed[i] = follow(this.pushed[i], (flow[i] - (i ? 0 : 0.03)) * yielding, STEP, 0.15);
+      this.pushed[i] = follow(this.pushed[i], flow[i] * yielding, STEP, 0.15);
     }
     const nose = fish.direction;
     const old = fish.position;

@@ -6,7 +6,6 @@ import type { Fish } from './fish';
 import { aboveHost } from './lives/coral';
 import type { Mind } from './mind';
 import { TAU, add, clamp, dist, dot, follow, len, mix, smooth, sub, unit } from './vec';
-import { water } from './water';
 
 /** Most flakes that can be in the tank at once. */
 export const MAX_FLAKES = 128;
@@ -87,7 +86,7 @@ function drift(mind: Mind, flake: Flake) {
     if (flake.settled > SETTLED_SECONDS) flake.alive = false;
     return;
   }
-  const flow = water(flake.position, mind.time + mind.waterLead);
+  const flow = mind.waterAt(flake.position);
   const floatSeconds = 0.6 + (flake.spin % 1) * 3.5;
   const floating = flake.age < floatSeconds;
   const sinkSpeed = floating

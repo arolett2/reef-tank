@@ -34,7 +34,7 @@ const world = (): MindWorld => {
       0.022,
     ]);
   }
-  return { size, stock, solids, host: { at: [0.06, 0.17, -0.22], radius: 0.07, top: 0.2 } };
+  return { size, current: 1, stock, solids, host: { at: [0.06, 0.17, -0.22], radius: 0.07, top: 0.2 } };
 };
 
 const blankPose = () => Object.fromEntries(POSE_CHANNELS.map((channel) => [channel, 0])) as Pose;

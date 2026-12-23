@@ -19,6 +19,7 @@ import { moveGrain } from './skin';
 
 /** What the fish live among, and who they are. */
 interface FishWorld {
+  current: 1 | -1;
   stock: readonly StockGroup[];
   solids: readonly Ball[];
   /** The coral that some of them live in. */
@@ -54,10 +55,11 @@ const BEDTIME_STEPS = 5400; // 90 s, enough to find their places when the tank o
 /** Loads the models, lets the fish settle, and returns what the tank needs to show and disturb them. */
 export async function loadFish(
   { size, lights }: TankContext,
-  { stock, solids, host }: FishWorld,
+  { current, stock, solids, host }: FishWorld,
 ): Promise<FishPart> {
   const at = host.at.toArray();
-  const mind = new Mind({ size, stock, solids, host: { at, radius: host.radius, top: host.top } }, SEED);
+  const home = { at, radius: host.radius, top: host.top };
+  const mind = new Mind({ size, current, stock, solids, host: home }, SEED);
   const swimUnseen = (steps: number) => {
     for (let i = 0; i < steps; i++) mind.step();
   };
