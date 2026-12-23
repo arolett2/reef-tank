@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Fn as FnT, attribute, float, mix, modelWorldMatrix, normalMap, positionGeometry, positionPrevious, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { flow, waterVelocity } from '../life-flow';
 import { living, pigment } from '../render/living-material';
+import { tune } from '../render/stage';
 import type { ReefLights } from '../render/water';
 import { loadBlob } from '../util/blob';
 import { loadPair, type Piece } from '../util/glb';
@@ -83,7 +84,7 @@ export async function loadSoft(name: SoftKind, lights: ReefLights, renderer: THR
     const box = new THREE.Box3().setFromObject(far), c = box.getCenter(new THREE.Vector3()), R = box.getSize(new THREE.Vector3()).length() / 2;
     return {
       object: o, centre: c, radius: R, solids: ((blob.meta as any).spheres as number[][]).map(([x, y, z, r]) => { const v = o.localToWorld(new THREE.Vector3(x, y, z)); return [v.x, v.y, v.z, r * scale] as [number, number, number, number]; }),
-      update: (cam: THREE.Camera) => { tick(); const near_ = cam.position.distanceTo(c) < R + 0.75; near.visible = near_; far.layers.set(near_ ? 2 : 0); },
+      update: (cam: THREE.Camera) => { tick(); const near_ = !tune.light && cam.position.distanceTo(c) < R + 0.75; near.visible = near_; far.layers.set(near_ ? 2 : 0); },
     };
   };
   return { place };

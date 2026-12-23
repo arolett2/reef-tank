@@ -4,6 +4,7 @@ import { loader } from '../util/glb';
 import type { Spot } from '../controls';
 import { InTank } from '../render/glass';
 import { LivingMaterial } from '../render/living-material';
+import { layer, tune } from '../render/stage';
 import type { ReefLights } from '../render/water';
 import { CH, Mind, type Ball, type Kind, type Pose } from './mind';
 import { standIn } from './standin';
@@ -117,9 +118,9 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
   m.receivedShadowPositionNode = positionWorld.add(normalWorldGeometry.mul(0.0012)).add(vec3(0, 0.0022, 0));
   // Where the flank turns away from the lamp the light fades by angle alone; the shadow map would cut it off along a hard line.
   m.receivedShadowNode = (sh: any) => mix(float(kind === 'tang' ? 0.42 : 0.72), sh, smoothstep(0.02, 0.60, normalWorldGeometry.y.abs()));
-  if (mats.normal) m.normalNode = normalMap(texture(mats.normal, uv()), vec2(K.normal));
+  if (mats.normal) { m.normalNode = normalMap(texture(mats.normal, uv()), vec2(K.normal)); m.bumpy = true; }
   const col = (h: string) => { const q = new THREE.Color(h); return vec3(q.r, q.g, q.b); };
-  m.platelet = { front: col(K.sheen[0]), tilted: col(K.sheen[1]), strength: float(K.sheen[2]).mul(mix(1, 0.35, fin)).mul(eye.oneMinus()), rough: float(K.sheen[3]), shift: own.z.mul(0.12).add(r2.sub(0.5).mul(0.14)), tilt: vec3(r1.sub(0.5), r2.sub(0.5), 0).mul(2 * K.tilt).mul(fin.oneMinus()), sparkle: r1.mul(0.5).add(0.75) };
+  m.platelet = { front: col(K.sheen[0]), tilted: col(K.sheen[1]), strength: layer('float', float(K.sheen[2]), 'paint').mul(mix(1, 0.35, fin)).mul(eye.oneMinus()), rough: float(K.sheen[3]), shift: own.z.mul(0.12).add(r2.sub(0.5).mul(0.14)), tilt: vec3(r1.sub(0.5), r2.sub(0.5), 0).mul(2 * K.tilt).mul(fin.oneMinus()), sparkle: r1.mul(0.5).add(0.75) };
   // Clear membrane: a different set of pixels each frame lets the background through; temporal anti-aliasing turns that into real transparency.
   const px = screenCoordinate.xy, shift = px.add(frame.mod(64).mul(5.588238)), grain = fract(fract(shift.x.mul(0.06711056).add(shift.y.mul(0.00583715))).mul(52.9829189));
   // Over a bright, moving background the averaging fails and grain shows, so only the chromis has it, and only near the lens; from afar its fins just darken towards the water behind (above).
@@ -133,8 +134,8 @@ function shoal(kind: Kind, ids: number[], geometry: THREE.BufferGeometry, meta: 
   const write = () => ids.forEach((id, i) => {
     const o = i * ROWS * 2; mind.pose(id, P); const f = mind.fish[id]; if (!fresh) for (let k = 0; k < ROWS; k++) data[o + ROWS + k].copy(data[o + k]);
     q.setFromEuler(e.set(P.roll, P.yaw, P.pitch, 'YZX')); const fr = (x: number) => x - Math.floor(x);
-    data[o].set(P.x, P.y, P.z, f.TL / L); data[o + 1].set(q.x, q.y, q.z, q.w); data[o + 2].set(fr(P.tailPhase), P.tailGain, fr(P.pecL), fr(P.pecR));
-    data[o + 3].set(P.bendFront, P.bendRear, P.bendPitch, P.spread); data[o + 4].set(P.sweepL, P.sweepR, P.flareL, P.flareR); data[o + 5].set(P.ripple % 10, P.shiver, P.eyeYaw, P.shiverPhase % 10); data[o + 6].set(f.tint, P.mouth, P.alarm - 0.3 + 0.3 * f.tint, P.night);
+    data[o].set(P.x, P.y, P.z, f.TL / L); data[o + 1].set(q.x, q.y, q.z, q.w); data[o + 2].set(fr(P.tailPhase), P.tailGain * tune.swim, fr(P.pecL), fr(P.pecR));
+    data[o + 3].set(P.bendFront * tune.swim, P.bendRear * tune.swim, P.bendPitch, P.spread); data[o + 4].set(P.sweepL, P.sweepR, P.flareL, P.flareR); data[o + 5].set(P.ripple % 10, P.shiver, P.eyeYaw, P.shiverPhase % 10); data[o + 6].set(f.tint, P.mouth, P.alarm - 0.3 + 0.3 * f.tint, P.night);
     if (fresh) for (let k = 0; k < ROWS; k++) data[o + ROWS + k].copy(data[o + k]);
   });
   return { group, material: m, write: () => { write(); fresh = false; }, triangles: geometry.index!.count / 3 * n };

@@ -4,6 +4,7 @@ import { waterVelocity } from '../life-flow';
 import { loadBlob } from '../util/blob';
 import { loadPieces } from '../util/glb';
 import { living, pigment } from '../render/living-material';
+import { stage, swap } from '../render/stage';
 import type { ReefLights } from '../render/water';
 import { KNOB, tentacleGeometry } from './tentacle';
 
@@ -83,7 +84,7 @@ export async function loadTorch(lights: ReefLights, clay = false) {
     vSkin.assign(vec3(positionLocal.x.mul(1.6), positionLocal.y.mul(1.6), z.mul(1000)).add(shape.z.mul(311)));
     vAlong.assign(vec3(s, select(isKnob, prof.y.div(KNOB.length).oneMinus(), 0), shape.z));
     const swell = sin(z.mul(210).add(shape.z.mul(97))).mul(0.055).add(sin(z.mul(95).add(shape.z.mul(41))).mul(0.06)).add(1);
-    const p = centre.add(radial.mul(prof.z.mul(size).mul(swell))).toVar(), move = (o: number): any => chain.element(id(o)).xyz.sub(older.element(id(o)).xyz);
+    const p = centre.add(radial.mul(swap('float', prof.z.mul(size).mul(swell), prof.z.mul(size).mul(swell).mul(stage.tentacles)))).toVar(), move = (o: number): any => chain.element(id(o)).xyz.sub(older.element(id(o)).xyz);
     positionPrevious.assign(p.sub(mix(move(0), move(1), t).mul(frameSteps)));
     return p;
   })();
@@ -110,5 +111,5 @@ export async function loadTorch(lights: ReefLights, clay = false) {
     blend.value = Math.min((t - clock) / STEP, 1); // draw between steps, so motion is smooth above 60 Hz
   };
   const warm = (renderer: THREE.WebGPURenderer, t: number, steps = 240) => { origin.value.copy(mesh.position); for (let i = steps; i--; ) { stepTime.value = t - i * STEP; renderer.compute(step); } clock = last = t; };
-  return { mesh, material: m, along: vAlong, bodies, update, warm, count: N, triangles: (N * g.index!.count) / 3 };
+  return { mesh, chain, points: K, material: m, along: vAlong, bodies, update, warm, count: N, triangles: (N * g.index!.count) / 3 };
 }

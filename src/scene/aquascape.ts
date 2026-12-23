@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cross, dot, float, hash, instanceIndex, mix, normalLocal, normalMap, normalView, normalize, positionLocal, positionView, positionWorld, smoothstep, texture, triplanarTexture, varying, vec2, vec3 } from 'three/tsl';
 import { living, pigment } from '../render/living-material';
+import { tune } from '../render/stage';
 import type { ReefLights } from '../render/water';
 import { TANK } from '../tank';
 import { exists, loadPair, loadPieces, type Piece } from '../util/glb';
@@ -132,5 +133,5 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights, renderer
     const g = ground(x, z), up = new THREE.Vector3(0, 1, 0), n = up.clone().lerp(g.normal, lean).normalize(), q = new THREE.Quaternion().setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, turn));
     return { at: new THREE.Vector3(x, g.y, z).addScaledVector(n, -sink), turn: new THREE.Euler().setFromQuaternion(q) };
   };
-  return { root, solids, ground, seat, under, bank, missing, update(cam: THREE.Camera) { for (const s of swaps) { const n = cam.position.distanceTo(s.c) < s.r + 0.7; s.near.visible = n; s.far.layers.set(n ? 2 : 0); } } };
+  return { root, solids, ground, seat, under, bank, missing, rocks: swaps.map((s) => s.near.parent!), get bed() { return root.children.filter((o) => (o as any).isMesh); }, update(cam: THREE.Camera) { for (const s of swaps) { const n = !tune.light && cam.position.distanceTo(s.c) < s.r + 0.7; s.near.visible = n; s.far.layers.set(n ? 2 : 0); } } };
 }

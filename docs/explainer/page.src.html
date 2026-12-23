@@ -30,7 +30,8 @@
 <p>It is a web page showing a reef tank in a dim room: 120 cm wide, 50 deep, 60 high. You can watch it, lean in on a coral, follow a fish, drop in food, or change the light from day to evening blue to moonlight.</p>
 <p>A few names you will meet. A coral is a colony of small animals called <strong>polyps</strong>, and each sits in a stony <strong>cup</strong>. The <strong>torch coral</strong> is the one with long waving tentacles; the <strong>table Acropora</strong> is flat and branching. The fish are one yellow <strong>tang</strong>, two orange <strong>clownfish</strong> and seven small blue-green <strong>chromis</strong>.</p>
 <p>No video or photograph is playing. The page holds a 3D description of the tank: where every surface is, what it is made of, where the lamps hang. Many times a second a program works out what a camera in front of the glass would see and paints it. The buttons above stop that work at six points along the way.</p>
-<div class="facts"><div><b>2,098</b>lines of TypeScript in 26 files</div><div><b>9</b>coral colonies, one with 729 moving tentacles</div><div><b>10</b>fish of 3 species, each making its own decisions</div><div><b>117,640</b>tiny coral cups, placed one by one</div><div><b>40</b>automated tests, all passing</div></div>
+<p>The tank also has its own <strong>Behind the scenes</strong> button. It takes the live tank apart in nine steps, with switches you can flip while it runs. If you learn best by touching things, do that first and come back here for the code.</p>
+<div class="facts"><div><b>2,653</b>lines of TypeScript in 34 files</div><div><b>9</b>coral colonies, one with 729 moving tentacles</div><div><b>10</b>fish of 3 species, each making its own decisions</div><div><b>117,640</b>tiny coral cups, placed one by one</div><div><b>40</b>automated tests, all passing</div></div>
 <h3>Three ideas carry the whole project</h3>
 <ul>
 <li><strong>Work out slow things once, beforehand.</strong> How thick is this flesh? Is this spot shaded? Scripts answer that ahead of time and save the answers inside the model files.</li>
@@ -138,7 +139,7 @@ const reef = await buildReef(scene, lights, renderer); ¦ Rock and sand. <code>a
 …
 const { c } = p, s = reef.seat(c.x, c.z, c.turn, c.lean, c.sink * c.scale), ¦ Nobody types in a height. The list gives each coral a place, a turn, how far to lean with the rock and how deep to bury its foot. <code>seat</code> drops nine test rays onto the finished rock to find the height and slope there, so nothing floats.
 …
-const post = buildPipeline(renderer, scene, camera, off, lights.eye); ¦ The chain of passes that turns all this into a picture.
+const post = buildPipeline(renderer, scene, camera, off, lights.eye, lights.atlasTexture); ¦ The chain of passes that turns all this into a picture.
 </x-code>
 <h3>The trick behind the loading screen</h3>
 <p>The first time the GPU draws a new kind of object, it must prepare a program for it, and that causes a visible hitch. So before showing you anything, the page visits every coral and fish, 19 stops in all, draws each once behind the “Filling the tank…” message, then returns to the opening view. You wait once, at the start, and leaning in never stalls.</p>
@@ -149,15 +150,16 @@ const post = buildPipeline(renderer, scene, camera, off, lights.eye); ¦ The cha
 <div class="b">
 <p>Learn this order and the rest of the code has somewhere to hang. The processor (CPU) decides what has changed, then the GPU draws it.</p>
 <x-code file="src/main.ts" cap="The heartbeat: renderFrame()">
-if (!held) { lean.update(Math.min(timer.getDelta(), 0.1), t); focusLens(); } ¦ Glide the camera toward where you asked to look, and refocus. Time per frame is capped, so one long pause cannot fling anything.
+if (!held && !backstage?.camera(real)) { lean.update(real, t); focusLens(); } ¦ Glide the camera toward where you asked to look, and refocus, unless the behind-the-scenes tour is holding it. Time per frame is capped, so one long pause cannot fling anything.
 …
 flow.time.value = t; ¦ One shared clock for the moving water. Corals and fish feel the same current.
 if (fish) {
-  fish.update(fixed === null || advance === true ? Math.min(timer.getDelta(), 0.1) : 0, t); ¦ Fish decide and move.
+  fish.update(fixed === null || advance === true ? real * pace : 0, t); ¦ Fish decide and move.
   partTentacles(); } ¦ Tell the torch coral where nearby fish are, so its tentacles make room.
 torch.update(renderer, t); ¦ Move the tentacles, on the GPU.
 for (const c of corals) c.update(camera); ¦ Choose the detailed or simple model of each coral, by distance.
 lights.update(renderer, t); ¦ Redraw the ripple light and ask for fresh shadows.
+backstage?.before(real); ¦ Behind-the-scenes tour only: slide its switches toward where you set them.
 post.render(); ¦ Draw. Everything below happens in here.
 </x-code>
 <h3>Inside that last line</h3>
@@ -235,7 +237,7 @@ red: { em: [2.12, 0.22, 0.05], ex: [0.1, 0.12, 0.8, 0.2] }, ¦ Red needs cyan-gr
 <h3>Flesh lets light through</h3>
 <p>Hold a torch behind your fingers and they turn red. Living coral does the same, and it is the main difference between flesh and plastic. For each lamp, the material adds three terms to the normal lighting sum. Two are shown here: glow, and light coming through from the far side. The third is a soft fill for light that has bounced between neighbouring fingers.</p>
 <x-code file="src/render/living-material.ts" cap="What living tissue adds to each lamp">
-if (glow) out.addAssign(glow.mul(d.lightColor.b) ¦ <code>glow</code> already holds the four-band answer: the pigment's colour, times how well this lamp's mix excites it. Here it is multiplied by the blue that reached this spot. <code>lightColor</code> already includes shadow and ripples.
+if (glow) out.addAssign(G.mul(d.lightColor.b) ¦ <code>G</code> is the coral's <code>glow</code>, with an on/off switch for the behind-the-scenes tour. It already holds the four-band answer: the pigment's colour, times how well this lamp's mix excites it. Here it is multiplied by the blue that reached this spot. <code>lightColor</code> already includes shadow and ripples.
   .mul(nl.add(w).div(w.add(1)).saturate() ¦ <code>nl</code> is the dot product from the ball demo. Adding <code>w</code> lets light wrap a little past the edge, as it does in soft things.
 …
 if (tissue && mm) {
@@ -358,7 +360,7 @@ ph = T.x.sub(X.div(K.wave)).sub(lag).mul(TAU).toVar(); ¦ Timing of the swing. T
 <tr><td>2</td><td>No</td><td>Yes</td><td>Light models of near corals, and plain blue stand-in panes</td></tr></tbody></table>
 <p>So when you lean in on a coral you get 150,000 triangles while its reflection makes do with 32,000. The whole rule is one line:</p>
 <x-code file="src/coral/stony.ts" cap="Swapping models by distance">
-const close = cam.position.distanceTo(c) < R + 0.75; ¦ Within 75 cm of the coral's edge?
+const close = !tune.light && cam.position.distanceTo(c) < R + 0.75; ¦ Within 75 cm of the coral's edge?
 near.visible = close; ¦ Then show the detailed model…
 far.layers.set(close ? 2 : 0); ¦ …and leave the light one to the mirrors. Otherwise everyone shares the light one.
 </x-code>
@@ -375,13 +377,14 @@ far.layers.set(close ? 2 : 0); ¦ …and leave the light one to the mirrors. Oth
 <p>A pixel on an edge is either coral or water, which gives stair-steps. <strong>Temporal anti-aliasing</strong> shifts the camera by less than a pixel each frame and averages many frames. For anything that moves, it must know how far, which is why every vertex shader here also works out last frame's position. Get that wrong and the fish smear.</p>
 <h3>Focus, bleed and film</h3>
 <x-code file="src/render/pipeline.ts" cap="The end of the chain">
-let image: any = off.has('aa') ? main : traa(main, depth, pre.getTextureNode('velocity'), camera); ¦ Smooth the edges over time. Each stage wraps the one before.
+const steady: any = off.has('aa') ? main : traa(main, depth, pre.getTextureNode('velocity'), camera); ¦ Smooth the edges over time. Each stage wraps the one before.
+let image: any = steady;
 if (!off.has('dof')) image = lensBlur(image, pre.getViewZNode(), focus.distance, focus.range, focus.blur); ¦ Blur by distance from the focus point, as a close-up lens would. It grows as you lean in.
 if (!off.has('bloom')) image = image.add(bloom(image, 0.06, 0.35, 1.2)); ¦ Let only the very brightest spots bleed a little.
 …
 const shown = (renderOutput(vec4(rich.mul(1.12).pow(1.12), 1)) as any).toVar(), ¦ Tone mapping. Real light has no upper limit but a screen does, so a curve called AgX squeezes it in, as film does.
   yellow = max(min(shown.r, shown.g).sub(shown.b), 0);
-image = vec4(shown.rg, max(shown.b.sub(yellow.mul(0.52)), 0), 1); ¦ A repair. AgX turned the yellow tang cream, so this takes blue back out of strong yellows. Greys and blues are untouched.
+return vec4(shown.rg, max(shown.b.sub(yellow.mul(0.52)), 0), 1); ¦ A repair. AgX turned the yellow tang cream, so this takes blue back out of strong yellows. Greys and blues are untouched.
 </x-code>
 </div></div></section>
 

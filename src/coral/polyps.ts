@@ -3,6 +3,7 @@ import { Fn as FnT, attribute, cameraPosition, cos, cross, float, hash, instance
 import { flow } from '../life-flow';
 import { living } from '../render/living-material';
 import { density } from '../render/density';
+import { stage, swap } from '../render/stage';
 import { VIEWER_ONLY } from '../scene/shell';
 const Fn = FnT as any;
 
@@ -41,7 +42,7 @@ export function polypField(source: Float32Array, parent: THREE.Object3D, look: P
     const star = attribute('star', 'vec4') as any, s = star.y, seed = axis.w, r = root.w, N: any = normalize(axis.xyz);
     const U: any = normalize(cross(N, vec3(0.31, 0.17, 0.93))), V: any = cross(N, U);
     const ph = star.x.mul(Math.PI * 2 / 12).add(seed.mul(6.28)), rnd = hash(star.x.add(seed.mul(9973).floor())) as any;
-    const world = (modelWorldMatrix as any).mul(vec4(root.xyz, 1)).xyz, fade = smoothstep(limit, limit.mul(0.7), world.sub(cameraPosition).length());
+    const world = (modelWorldMatrix as any).mul(vec4(root.xyz, 1)).xyz, near = smoothstep(limit, limit.mul(0.7), world.sub(cameraPosition).length()), fade = swap('float', near, near.mul(stage.polyps));
     const open = mix(float(look.open ?? 0.55), float(1), night).add(sin(flow.time.mul(0.11).add(seed.mul(40))).mul(0.18)).mul(hash(seed.mul(7919).floor()).mul(0.7).add(0.5)).clamp(0.12, 1).mul(fade);
     const len = r.mul(look.reach ?? 1.15).mul(open).mul(rnd.mul(0.35).add(0.8)).mul(star.x.equal(0).select(1.35, 1)), splay = mix(float(0.25), float(1.15), open).add(rnd.sub(0.5).mul(0.35));
     const out = U.mul(cos(ph)).add(V.mul(sin(ph))).toVar(), curl = splay.add(s.mul(0.55));

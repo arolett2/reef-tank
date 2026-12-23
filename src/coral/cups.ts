@@ -3,6 +3,7 @@ import { Fn as FnT, attribute, cameraPosition, cross, float, instancedBufferAttr
 import { VIEWER_ONLY } from '../scene/shell';
 import { loadBlob } from '../util/blob';
 import { density } from '../render/density';
+import { stage, swap } from '../render/stage';
 import { loadPieces } from '../util/glb';
 const Fn = FnT as any, ROW = 20;
 const KINDS = ['radial-a', 'radial-b', 'radial-c', 'radial-d', 'axial-a', 'axial-b'];
@@ -29,7 +30,7 @@ export function cupField(data: Cups, parent: THREE.Object3D, makeMaterial: (mask
       const h0 = x.mul(x).add(z.mul(z).mul(ax)).mul(-k), q = h.sub(SK).sub(h0).toVar(), w = smoothstep(0, 0.5, q).oneMinus().toVar();
       const hs = D.x.mul(x).add(D.y.mul(z)).add(D.z.mul(x).mul(x)).add(D.w.mul(x).mul(z)).add(E.x.mul(z).mul(z)).add(E.y), gx = D.x.add(D.z.mul(x).mul(2)).add(D.w.mul(z)).toVar(), gz = D.y.add(D.w.mul(x)).add(E.x.mul(z).mul(2)).toVar();
       const N = normalGeometry as any, bent = normalize(vec3(N.x.sub(N.y.mul(w).mul(gx.add(x.mul(2 * k)))), N.y, N.z.sub(N.y.mul(w).mul(gz.add(z.mul(2 * k * ax)))))), skin = normalize(vec3(gx.negate(), 1, gz.negate())), nn = normalize(mix(bent, skin, smoothstep(0, 0.2, q).oneMinus())) as any;
-      const world = (modelWorldMatrix as any).mul(vec4(A.xyz, 1)).xyz, s = A.w.mul(smoothstep(o.near, o.near * 0.7, world.sub(cameraPosition).length())).mul(1e-3);
+      const world = (modelWorldMatrix as any).mul(vec4(A.xyz, 1)).xyz, big = A.w.mul(smoothstep(o.near, o.near * 0.7, world.sub(cameraPosition).length())), s = swap('float', big, big.mul(stage.cups)).mul(1e-3);
       under.assign(vec2(E.z.floor().div(255), E.w.floor().div(255))); seed.assign(E.z.fract()); foot.assign(smoothstep(0.05, 0.45, q).oneMinus());
       (normalLocal as any).assign(normalize(X.mul(nn.x).add(Y.mul(nn.y)).add(Z.mul(nn.z))));
       const out = A.xyz.add(X.mul(x).add(Y.mul(h.add(w.mul(hs.sub(h0))).sub(SK))).add(Z.mul(z)).mul(s)); positionPrevious.assign(out); return out;

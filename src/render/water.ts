@@ -3,6 +3,7 @@ import { Discard, Fn as FnT, cos, dFdx, dFdy, instanceIndex, mix, positionWorld,
 import { TANK } from '../tank';
 import { WATER_N } from './glass';
 import { MIXES, resolveMix, type Setting } from './reef-light';
+import { layer } from './stage';
 const Fn = FnT as any;
 
 const LAMP_HEIGHT = 0.2;                 // above the water
@@ -97,7 +98,7 @@ export class ReefLights {
     const [a, b, c] = LAYERS;
     const near = mix(vec3(1), tile(0), h.div(a).clamp(0, 1)), mid = mix(tile(0), tile(1), h.sub(a).div(b - a).clamp(0, 1)), deep = mix(tile(1), tile(2), h.sub(b).div(c - b).clamp(0, 1));
     const c1 = select(h.lessThan(a), near, select(h.lessThan(b), mid, deep)) as any;
-    return mix(vec3(1), c1, smoothstep(0.004, 0.03, P.z.add(TANK.depth)).mul(0.88).add(0.12)); // on the upright back pane the pattern would smear into long streaks; photos show almost none
+    return mix(vec3(1), c1, layer('float', smoothstep(0.004, 0.03, P.z.add(TANK.depth)).mul(0.88).add(0.12), 'ripples')); // on the upright back pane the pattern would smear into long streaks; photos show almost none
   }
 
   private buildCaustics() {

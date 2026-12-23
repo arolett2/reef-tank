@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
-import { float, Fn as FnT, cameraPosition, cameraViewMatrix, modelWorldMatrix, positionLocal, positionPrevious, positionWorld, renderGroup, select, sub, uniform, varying, vec3, vec4 } from 'three/tsl';
+import { float, Fn as FnT, cameraPosition, cameraViewMatrix, mix, modelWorldMatrix, positionLocal, positionPrevious, positionWorld, renderGroup, select, sub, uniform, varying, vec3, vec4 } from 'three/tsl';
+import { stage, swap } from './stage';
 const Fn = FnT as any;
 
 export const WATER_N = 1.339;
 
 /** Where a point P under water appears to be, seen by an eye E in air through the flat front pane at z = 0.
  *  Solves Snell's law by Newton steps; derivation and error table in docs/m0/RENDERING.md section 5. */
-export const apparentWorld: any = Fn(([P, E]: any) => {
+const seen: any = Fn(([P, E]: any) => {
   const n2 = WATER_N * WATER_N, k = n2 - 1;
   const d = P.z.negate().max(0).toVar(), e = E.z.max(1e-3).toVar(), r = P.xy.sub(E.xy).length().toVar();
   const t = r.div(e.add(d.div(WATER_N))).toVar();
@@ -17,6 +18,7 @@ export const apparentWorld: any = Fn(([P, E]: any) => {
   const g = t.mul(t).mul(k).add(n2).inverseSqrt();
   return vec3(P.xy, select(P.z.lessThan(0), d.mul(g).negate(), P.z));
 }, { P: 'vec3', E: 'vec3', return: 'vec3' });
+export const apparentWorld = (P: any, E: any): any => { const at = seen(P, E); return swap('vec3', at, mix(P, at, stage.bend)); };
 
 /** The same solve on the CPU, for tests and picking. */
 export function apparentDepth(d: number, r: number, e: number) {

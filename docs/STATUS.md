@@ -1,4 +1,4 @@
-# Status, 2026-12-22 (midday)
+# Status, 2026-12-23
 
 Run it: `npm run dev`, then open http://localhost:5340 in desktop Chrome (WebGPU).
 
@@ -28,7 +28,11 @@ Run it: `npm run dev`, then open http://localhost:5340 in desktop Chrome (WebGPU
 
 - Also a private artifact since 12-23: (a private page) . To update it: `npm run build`, then upload `dist/` without `packed.json` in parts under 64 MB, removing the old `assets/index-*.js`. A public link would not work: claude.ai does not give `.glb` and `.bin` files to public visitors
 
+- Behind-the-scenes tour, 12-23: all nine steps and their controls run without errors at 1440x810; opening, three steps and layout checked at 390x844. Three reviewers and three skeptics: 18 findings, all fixed but one (the explainer link in the last step opens only for the owner). `controls` and `vitest` pass. Other test browsers were using the GPU, so `gate` was not repeated; old and new were timed in turns instead (decision 50)
+
 ## For the owner
+
+**Behind the scenes:** the button in the tank, or add `#behind-the-scenes` to the address (`#behind-the-scenes-fish` for one step: set, shapes, paint, light, coral, fish, water, darkroom, build).
 
 **Learn the project:** (a private page) (private to you). Source in `docs/explainer`; after changing code it quotes, run `node docs/explainer/build.mjs`.
 

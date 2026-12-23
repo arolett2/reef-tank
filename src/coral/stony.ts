@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, float, mix, normalMap, positionGeometry, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { living, pigment } from '../render/living-material';
+import { tune } from '../render/stage';
 import type { ReefLights } from '../render/water';
 import { loadBlob } from '../util/blob';
 import { loadPair } from '../util/glb';
@@ -43,7 +44,7 @@ export async function loadStony(name: string, lights: ReefLights, renderer: THRE
     const thin = smoothstep(2.5, 0.4, mm), glow = [skin.glowBody && pigment(lights, ...skin.glowBody), skin.glowEdge && pigment(lights, ...skin.glowEdge).mul(tip.mul(0.85).add(thin.mul(0.15))), skin.glowValley && pigment(lights, ...skin.glowValley).mul(pit)].filter(Boolean).reduce((a: any, b: any) => (a ? a.add(b) : b), null as any);
     return living({
       color: mix(mix(mix(mix(c(skin.body), vec3(0.15, 0.012, 0.016), wine), c(skin.valley), pit), c(skin.edge), edge).mul(blotch), crust, foot).mul(hollow), glow: glow?.mul(blotch).mul(foot.oneMinus()).mul(hollow), tissue: mix(mix(c(skin.tissue), vec3(0.22, 0.022, 0.024), wine), c(skin.edge), edge).mul(foot.oneMinus()).mul(hollow), thicknessMM: mm.mul(0.55).add(0.25), ao: mask.a.pow(1.2),
-      scatter: float(skin.scatter ?? 0.16).mul(mask.a.mul(0.8).add(0.2)), seep: vec3(0.10, 0.075, 0.05), softShadowMM: given ? float(2.6) : undefined /* a cup is thin, but the finger it stands on lets light in as far as its own skin does */, roughness: float(skin.rough ?? 0.5), normal: p.normalMap ? normalMap(texture(p.normalMap), vec2(1, 1)) : undefined, wrap: 0.4,
+      scatter: float(skin.scatter ?? 0.16).mul(mask.a.mul(0.8).add(0.2)), seep: vec3(0.10, 0.075, 0.05), softShadowMM: given ? float(2.6) : undefined /* a cup is thin, but the finger it stands on lets light in as far as its own skin does */, roughness: float(skin.rough ?? 0.5), normal: p.normalMap ? normalMap(texture(p.normalMap), vec2(1, 1)) : undefined, wrap: 0.4, hint: vec3(mask.r, tip, pit),
     });
   };
   /** One colony. `at` in tank metres; polyps only where asked, because they matter within arm's length. */
@@ -62,7 +63,7 @@ export async function loadStony(name: string, lights: ReefLights, renderer: THRE
     const c = new THREE.Vector3(); const box = new THREE.Box3().setFromObject(far); box.getCenter(c); const R = box.getSize(new THREE.Vector3()).length() / 2;
     return {
       object: o, centre: c, radius: R, solids: spheres.map(([x, y, z, r]) => { const v = o.localToWorld(new THREE.Vector3(x, y, z)); return [v.x, v.y, v.z, r * scale] as [number, number, number, number]; }),
-      update: (cam: THREE.Camera) => { const close = cam.position.distanceTo(c) < R + 0.75; near.visible = close; far.layers.set(close ? 2 : 0); if (close) { field?.update(cam); cups?.update(cam as THREE.PerspectiveCamera); } else { if (field) field.mesh.visible = false; cups?.hide(); } },
+      update: (cam: THREE.Camera) => { const close = !tune.light && cam.position.distanceTo(c) < R + 0.75; near.visible = close; far.layers.set(close ? 2 : 0); if (close) { field?.update(cam); cups?.update(cam as THREE.PerspectiveCamera); } else { if (field) field.mesh.visible = false; cups?.hide(); } },
     };
   };
   const mats = [make(close), make(mid)];

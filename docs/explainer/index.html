@@ -30,7 +30,8 @@
 <p>It is a web page showing a reef tank in a dim room: 120 cm wide, 50 deep, 60 high. You can watch it, lean in on a coral, follow a fish, drop in food, or change the light from day to evening blue to moonlight.</p>
 <p>A few names you will meet. A coral is a colony of small animals called <strong>polyps</strong>, and each sits in a stony <strong>cup</strong>. The <strong>torch coral</strong> is the one with long waving tentacles; the <strong>table Acropora</strong> is flat and branching. The fish are one yellow <strong>tang</strong>, two orange <strong>clownfish</strong> and seven small blue-green <strong>chromis</strong>.</p>
 <p>No video or photograph is playing. The page holds a 3D description of the tank: where every surface is, what it is made of, where the lamps hang. Many times a second a program works out what a camera in front of the glass would see and paints it. The buttons above stop that work at six points along the way.</p>
-<div class="facts"><div><b>2,098</b>lines of TypeScript in 26 files</div><div><b>9</b>coral colonies, one with 729 moving tentacles</div><div><b>10</b>fish of 3 species, each making its own decisions</div><div><b>117,640</b>tiny coral cups, placed one by one</div><div><b>40</b>automated tests, all passing</div></div>
+<p>The tank also has its own <strong>Behind the scenes</strong> button. It takes the live tank apart in nine steps, with switches you can flip while it runs. If you learn best by touching things, do that first and come back here for the code.</p>
+<div class="facts"><div><b>2,653</b>lines of TypeScript in 34 files</div><div><b>9</b>coral colonies, one with 729 moving tentacles</div><div><b>10</b>fish of 3 species, each making its own decisions</div><div><b>117,640</b>tiny coral cups, placed one by one</div><div><b>40</b>automated tests, all passing</div></div>
 <h3>Three ideas carry the whole project</h3>
 <ul>
 <li><strong>Work out slow things once, beforehand.</strong> How thick is this flesh? Is this spot shaded? Scripts answer that ahead of time and save the answers inside the model files.</li>
@@ -126,7 +127,7 @@
 <section id="boot"><div class="w">
 <div class="h"><h2>From blank page to full tank</h2><p>What <code>start()</code> does before you see anything.</p></div>
 <div class="b">
-<figure class="code"><figcaption><b>Start-up, in the order it runs</b><span>src/main.ts, lines 27 to 63</span></figcaption><div><pre tabindex="0"><code><b>const</b> renderer = <b>new</b> THREE.WebGPURenderer({
+<figure class="code"><figcaption><b>Start-up, in the order it runs</b><span>src/main.ts, lines 29 to 65</span></figcaption><div><pre tabindex="0"><code><b>const</b> renderer = <b>new</b> THREE.WebGPURenderer({
   antialias: false, powerPreference: <q>'high-performance'</q> }); <s>1</s>
 <b>await</b> renderer.init();
 …
@@ -137,7 +138,7 @@ buildShell(scene, lights, { mirrors: !off.has(<q>'mirrors'</q>) }); <s>3</s>
 …
 <b>const</b> { c } = p, s = reef.seat(c.x, c.z, c.turn, c.lean, c.sink * c.scale), <s>5</s>
 …
-<b>const</b> post = buildPipeline(renderer, scene, camera, off, lights.eye); <s>6</s></code></pre><ol><li>The object that gives work to the GPU. The built-in edge smoothing is off because the pipeline has a better one.</li><li>Lamps come first. Every material built later needs to know about them.</li><li>Glass, water surface, back wall, room. <code>off</code> comes from the address bar: open the page with <code>?off=mirrors</code> to go without.</li><li>Rock and sand. <code>await</code> means wait here until the files have arrived.</li><li>Nobody types in a height. The list gives each coral a place, a turn, how far to lean with the rock and how deep to bury its foot. <code>seat</code> drops nine test rays onto the finished rock to find the height and slope there, so nothing floats.</li><li>The chain of passes that turns all this into a picture.</li></ol></div></figure>
+<b>const</b> post = buildPipeline(renderer, scene, camera, off, lights.eye, lights.atlasTexture); <s>6</s></code></pre><ol><li>The object that gives work to the GPU. The built-in edge smoothing is off because the pipeline has a better one.</li><li>Lamps come first. Every material built later needs to know about them.</li><li>Glass, water surface, back wall, room. <code>off</code> comes from the address bar: open the page with <code>?off=mirrors</code> to go without.</li><li>Rock and sand. <code>await</code> means wait here until the files have arrived.</li><li>Nobody types in a height. The list gives each coral a place, a turn, how far to lean with the rock and how deep to bury its foot. <code>seat</code> drops nine test rays onto the finished rock to find the height and slope there, so nothing floats.</li><li>The chain of passes that turns all this into a picture.</li></ol></div></figure>
 <h3>The trick behind the loading screen</h3>
 <p>The first time the GPU draws a new kind of object, it must prepare a program for it, and that causes a visible hitch. So before showing you anything, the page visits every coral and fish, 19 stops in all, draws each once behind the “Filling the tank…” message, then returns to the opening view. You wait once, at the start, and leaning in never stalls.</p>
 </div></div></section>
@@ -146,16 +147,17 @@ buildShell(scene, lights, { mirrors: !off.has(<q>'mirrors'</q>) }); <s>3</s>
 <div class="h"><h2>The life of one frame</h2><p>What happens between two pictures.</p></div>
 <div class="b">
 <p>Learn this order and the rest of the code has somewhere to hang. The processor (CPU) decides what has changed, then the GPU draws it.</p>
-<figure class="code"><figcaption><b>The heartbeat: renderFrame()</b><span>src/main.ts, lines 83 to 85</span></figcaption><div><pre tabindex="0"><code><b>if</b> (!held) { lean.update(Math.min(timer.getDelta(), <u>0.1</u>), t); focusLens(); } <s>1</s>
+<figure class="code"><figcaption><b>The heartbeat: renderFrame()</b><span>src/main.ts, lines 87 to 89</span></figcaption><div><pre tabindex="0"><code><b>if</b> (!held &amp;&amp; !backstage?.camera(real)) { lean.update(real, t); focusLens(); } <s>1</s>
 …
 flow.time.value = t; <s>2</s>
 <b>if</b> (fish) {
-  fish.update(fixed === null || advance === true ? Math.min(timer.getDelta(), <u>0.1</u>) : <u>0</u>, t); <s>3</s>
+  fish.update(fixed === null || advance === true ? real * pace : <u>0</u>, t); <s>3</s>
   partTentacles(); } <s>4</s>
 torch.update(renderer, t); <s>5</s>
 <b>for</b> (<b>const</b> c <b>of</b> corals) c.update(camera); <s>6</s>
 lights.update(renderer, t); <s>7</s>
-post.render(); <s>8</s></code></pre><ol><li>Glide the camera toward where you asked to look, and refocus. Time per frame is capped, so one long pause cannot fling anything.</li><li>One shared clock for the moving water. Corals and fish feel the same current.</li><li>Fish decide and move.</li><li>Tell the torch coral where nearby fish are, so its tentacles make room.</li><li>Move the tentacles, on the GPU.</li><li>Choose the detailed or simple model of each coral, by distance.</li><li>Redraw the ripple light and ask for fresh shadows.</li><li>Draw. Everything below happens in here.</li></ol></div></figure>
+backstage?.before(real); <s>8</s>
+post.render(); <s>9</s></code></pre><ol><li>Glide the camera toward where you asked to look, and refocus, unless the behind-the-scenes tour is holding it. Time per frame is capped, so one long pause cannot fling anything.</li><li>One shared clock for the moving water. Corals and fish feel the same current.</li><li>Fish decide and move.</li><li>Tell the torch coral where nearby fish are, so its tentacles make room.</li><li>Move the tentacles, on the GPU.</li><li>Choose the detailed or simple model of each coral, by distance.</li><li>Redraw the ripple light and ask for fresh shadows.</li><li>Behind-the-scenes tour only: slide its switches toward where you set them.</li><li>Draw. Everything below happens in here.</li></ol></div></figure>
 <h3>Inside that last line</h3>
 <p>The picture is built in <strong>passes</strong>. Each draws the scene, or part of it, into a hidden image that later passes read.</p>
 <ol class="steps">
@@ -176,10 +178,10 @@ post.render(); <s>8</s></code></pre><ol><li>Glide the camera toward where you as
 <figure class="win" id="d-caustic"><h4>Ripples gathering light</h4><canvas data-h="380" role="img" aria-label="Side view: rays from a lamp bend at a wavy surface and bunch together on the sand"></canvas><div class="ctl"><label for="ca-r"><span>Ripple strength <output id="ca-r-o" data-u="">1</output></span><input type="range" id="ca-r" min="0" max="2" step="0.05" value="1"></label><label for="ca-d"><span>Water depth <output id="ca-d-o" data-u=" m">0.3 m</output></span><input type="range" id="ca-d" min="0.05" max="0.5" step="0.01" value="0.3"></label><label class="chk" for="ca-play"><input type="checkbox" id="ca-play" checked>Let time run</label></div><figcaption>A flat slice using the app's own rules: 22 waves of 3 to 29 cm, and light that travels 1.339 times slower in water than in air, which is what makes it bend. That number is the <b>refractive index</b>. Where each ray lands is worked out exactly, but the drawing is stretched and the waves are far too tall, so that you can see them. Set ripples to 0 and the light turns even.</figcaption></figure>
 <h3>The surface is 22 waves added together</h3>
 <p>Each has its own length, direction and slope. Its speed follows from its length, using gravity and surface tension as in real water. So long waves outrun short ones in the right proportion; with invented speeds, water looks like jelly. The code then plays them all at three quarters of true speed, which looks calmer.</p>
-<figure class="code"><figcaption><b>How wave speed depends on length</b><span>src/render/water.ts, line 20</span></figcaption><div><pre tabindex="0"><code>w: Math.sqrt(<u>9.81</u> * k + <u>7.2e-5</u> * k ** <u>3</u>), <s>1</s></code></pre><ol><li>How fast a wave cycles. <code>k</code> is large for short waves. The first part is gravity, the second surface tension, which only matters for tiny ripples.</li></ol></div></figure>
+<figure class="code"><figcaption><b>How wave speed depends on length</b><span>src/render/water.ts, line 21</span></figcaption><div><pre tabindex="0"><code>w: Math.sqrt(<u>9.81</u> * k + <u>7.2e-5</u> * k ** <u>3</u>), <s>1</s></code></pre><ol><li>How fast a wave cycles. <code>k</code> is large for short waves. The first part is gravity, the second surface tension, which only matters for tiny ripples.</li></ol></div></figure>
 <h3>How the lines are found without tracing rays</h3>
 <p>Lay a fine net on the water. For each corner, work out where its ray lands on the bed. Then draw the net <em>as it lands</em>. Where a square of net has shrunk, the same light falls on less sand, so it is brighter by exactly that ratio.</p>
-<figure class="code"><figcaption><b>Brightness from the shrinking of a net</b><span>src/render/water.ts, lines 116 to 124</span></figcaption><div><pre tabindex="0"><code><b>const</b> moved = drift(refract(ray(L.add(leds.element(led).xy)), nrm, eta)) <s>1</s>
+<figure class="code"><figcaption><b>Brightness from the shrinking of a net</b><span>src/render/water.ts, lines 117 to 125</span></figcaption><div><pre tabindex="0"><code><b>const</b> moved = drift(refract(ray(L.add(leds.element(led).xy)), nrm, eta)) <s>1</s>
   .sub(drift(refract(ray(L), flat, eta))) <s>2</s>
 …
 <b>const</b> gain = area(p0).div(area(p1).max(<u>1e-9</u>)).min(<u>24</u>).toVar(); <s>3</s></code></pre><ol><li>Where the ray lands after bending at the tilted, wavy surface…</li><li>…minus where it would land if the water were flat.</li><li>Net square before, divided by net square after. That ratio is the brightness, limited to 24 times.</li></ol></div></figure>
@@ -195,7 +197,7 @@ post.render(); <s>8</s></code></pre><ol><li>Glide the camera toward where you as
 <figure class="win" id="d-glass"><h4>Where the coral is, and where you see it</h4><canvas data-h="330" role="img" aria-label="Top view of an eye, a glass pane and a coral, with its real and apparent positions"></canvas><div class="out" id="gl-out"></div><div class="ctl"><label for="gl-d"><span>Depth behind the glass <output id="gl-d-o" data-u=" cm">34 cm</output></span><input type="range" id="gl-d" min="2" max="50" step="1" value="34"></label><label for="gl-r"><span>Offset sideways <output id="gl-r-o" data-u=" cm">24 cm</output></span><input type="range" id="gl-r" min="0" max="60" step="1" value="24"></label><label for="gl-e"><span>Your distance <output id="gl-e-o" data-u=" cm">45 cm</output></span><input type="range" id="gl-e" min="5" max="120" step="1" value="45"></label></div><figcaption>You are on the left, the water on the right. This runs the app's own <code>apparentDepth</code> function. Slide the coral sideways and it looks shallower still.</figcaption></figure>
 <h3>Bend the scene, not the light</h3>
 <p>Following bent light for every pixel would be slow. The code turns the problem round: move each vertex to where it <em>appears</em> to be, then draw normally with straight lines. The answer has no tidy formula, so the code makes a good guess and improves it three times. That method is called Newton's.</p>
-<figure class="code"><figcaption><b>Finding the bent path in three steps</b><span>src/render/glass.ts, lines 12 to 18</span></figcaption><div><pre tabindex="0"><code><b>const</b> t = r.div(e.add(d.div(WATER_N))).toVar(); <s>1</s>
+<figure class="code"><figcaption><b>Finding the bent path in three steps</b><span>src/render/glass.ts, lines 13 to 19</span></figcaption><div><pre tabindex="0"><code><b>const</b> t = r.div(e.add(d.div(WATER_N))).toVar(); <s>1</s>
 <b>for</b> (<b>let</b> i = <u>0</u>; i &lt; <u>3</u>; i++) { <s>2</s>
   <b>const</b> g = t.mul(t).mul(k).add(n2).inverseSqrt(); <s>3</s>
   t.subAssign(e.mul(t).add(d.mul(t).mul(g)).sub(r) <s>4</s>
@@ -222,13 +224,13 @@ green: { em: [<u>0.04</u>, <u>1.16</u>, <u>0.40</u>], ex: [<u>0.1</u>, <u>0.4</u
 red: { em: [<u>2.12</u>, <u>0.22</u>, <u>0.05</u>], ex: [<u>0.1</u>, <u>0.12</u>, <u>0.8</u>, <u>0.2</u>] }, <s>2</s></code></pre><ol><li><code>em</code> is the colour given off, as red, green, blue. <code>ex</code> is how strongly each band excites it.</li><li>Red needs cyan-green light, so it is weak under pure royal blue.</li></ol></div></figure>
 <h3>Flesh lets light through</h3>
 <p>Hold a torch behind your fingers and they turn red. Living coral does the same, and it is the main difference between flesh and plastic. For each lamp, the material adds three terms to the normal lighting sum. Two are shown here: glow, and light coming through from the far side. The third is a soft fill for light that has bounced between neighbouring fingers.</p>
-<figure class="code"><figcaption><b>What living tissue adds to each lamp</b><span>src/render/living-material.ts, lines 23 to 25</span></figcaption><div><pre tabindex="0"><code><b>if</b> (glow) out.addAssign(glow.mul(d.lightColor.b) <s>1</s>
+<figure class="code"><figcaption><b>What living tissue adds to each lamp</b><span>src/render/living-material.ts, lines 47 to 49</span></figcaption><div><pre tabindex="0"><code><b>if</b> (glow) out.addAssign(G.mul(d.lightColor.b) <s>1</s>
   .mul(nl.add(w).div(w.add(<u>1</u>)).saturate() <s>2</s>
 …
 <b>if</b> (tissue &amp;&amp; mm) {
 …
   <b>const</b> through = exp(vec3(mm).negate().div(vec3(<u>1.5</u>, <u>1.0</u>, <u>0.7</u>))), <s>3</s>
-    back = nl.negate().mul(<u>0.75</u>).add(<u>0.4</u>).saturate(); <s>4</s></code></pre><ol><li><code>glow</code> already holds the four-band answer: the pigment's colour, times how well this lamp's mix excites it. Here it is multiplied by the blue that reached this spot. <code>lightColor</code> already includes shadow and ripples.</li><li><code>nl</code> is the dot product from the ball demo. Adding <code>w</code> lets light wrap a little past the edge, as it does in soft things.</li><li>How much survives the trip through <code>mm</code> millimetres of flesh. Red gets furthest (1.5), blue least (0.7), so thin parts look warm.</li><li>Strongest where the lamp is on the far side.</li></ol></div></figure>
+    back = nl.negate().mul(<u>0.75</u>).add(<u>0.4</u>).saturate(); <s>4</s></code></pre><ol><li><code>G</code> is the coral's <code>glow</code>, with an on/off switch for the behind-the-scenes tour. It already holds the four-band answer: the pigment's colour, times how well this lamp's mix excites it. Here it is multiplied by the blue that reached this spot. <code>lightColor</code> already includes shadow and ripples.</li><li><code>nl</code> is the dot product from the ball demo. Adding <code>w</code> lets light wrap a little past the edge, as it does in soft things.</li><li>How much survives the trip through <code>mm</code> millimetres of flesh. Red gets furthest (1.5), blue least (0.7), so thin parts look warm.</li><li>Strongest where the lamp is on the far side.</li></ol></div></figure>
 <div class="note"><p><strong>Where we cheated.</strong> The physical estimate for the glow looked too weak on a screen, so the code triples it (<code>GLOW_GAIN = 3</code>), and the evening setting multiplies it by 3.2 again. Evening and moonlight also change the overall colour balance, imitating how your eyes adapt to blue light. All three are artistic choices and are recorded as such.</p></div>
 </div></div></section>
 
@@ -254,7 +256,7 @@ red: { em: [<u>2.12</u>, <u>0.22</u>, <u>0.05</u>], ex: [<u>0.1</u>, <u>0.12</u>
 <figure class="win" id="d-cup"><h4>One cup, any branch</h4><canvas data-h="300" role="img" aria-label="Side view of a coral cup standing on a sloped skin"></canvas><div class="ctl"><label for="cu-a"><span>Slope <output id="cu-a-o" data-u="">0.45</output></span><input type="range" id="cu-a" min="-0.5" max="0.5" step="0.01" value="0.45"></label><label for="cu-c"><span>Curve <output id="cu-c-o" data-u="">-0.1</output></span><input type="range" id="cu-c" min="-0.6" max="0.3" step="0.01" value="-0.1"></label><label for="cu-s"><span>Size <output id="cu-s-o" data-u="">1</output></span><input type="range" id="cu-s" min="0.3" max="1.6" step="0.01" value="1"></label><label class="chk" for="cu-on"><input type="checkbox" id="cu-on" checked>Bend the foot to fit</label></div><figcaption>Same formula as <code>cups.ts</code>; the outline is simplified and stretched upward, since most real cups are only about 0.6 mm tall. Only the lowest half millimetre bends (orange). Untick the box: one side of the foot now hangs in the air and the other sinks into the skin.</figcaption></figure>
 <h3>Layer 3: polyps, only when they matter</h3>
 <p>Each cup can hold a polyp: twelve tiny tentacles that sway, and open wider at night. Drawing one that covers three pixels gives you only flicker, so the code asks how big it would be on screen.</p>
-<figure class="code"><figcaption><b>Is this polyp worth drawing?</b><span>src/coral/polyps.ts, lines 70 to 75</span></figcaption><div><pre tabindex="0"><code><b>const</b> seen = (<u>0.0012</u> * innerHeight * density())
+<figure class="code"><figcaption><b>Is this polyp worth drawing?</b><span>src/coral/polyps.ts, lines 71 to 76</span></figcaption><div><pre tabindex="0"><code><b>const</b> seen = (<u>0.0012</u> * innerHeight * density())
   / (<u>2</u> * Math.tan((cam.fov * Math.PI) / <u>360</u>) * <u>9</u>); <s>1</s>
 …
 <b>if</b> (d2 &gt; reach * reach
@@ -269,7 +271,7 @@ red: { em: [<u>2.12</u>, <u>0.22</u>, <u>0.05</u>], ex: [<u>0.1</u>, <u>0.12</u>
 <div class="b">
 <p>The torch coral's 729 tentacles are chains of 14 points. Sixty times a second each point is nudged by the current, pulled back toward its resting place, and pushed aside by fish. Then the links are put back to their proper length. Move your pointer through the tentacles.</p>
 <figure class="win" id="d-torch"><h4>You are the clownfish</h4><canvas data-h="380" data-r="0.56" style="touch-action:pan-y" role="img" aria-label="A fan of tentacles swaying in a current, pushed aside by a round fish"></canvas><div class="ctl"><label for="to-f"><span>Current <output id="to-f-o" data-u="×">0.4×</output></span><input type="range" id="to-f" min="0" max="4" step="0.1" value="0.4"></label><label for="to-s"><span>Pull back to rest <output id="to-s-o" data-u="×">1×</output></span><input type="range" id="to-s" min="0" max="2" step="0.05" value="1"></label><label class="chk" for="to-len"><input type="checkbox" id="to-len" checked>Keep links their proper length</label></div><figcaption>The app's own step, cut down to two dimensions. Turn the current up to 1, the app's value, to see the whole fan lean with each surge. Untick the box and the flesh stretches like chewing gum. When your pointer is away, a fish swims through by itself.</figcaption></figure>
-<figure class="code"><figcaption><b>One point, one step</b><span>src/coral/torch.ts, lines 36 to 46</span></figcaption><div><pre tabindex="0"><code><b>const</b> vel = here.sub(old).toVar(), <s>1</s>
+<figure class="code"><figcaption><b>One point, one step</b><span>src/coral/torch.ts, lines 37 to 47</span></figcaption><div><pre tabindex="0"><code><b>const</b> vel = here.sub(old).toVar(), <s>1</s>
   water = (waterVelocity as any)(here.add(origin), stepTime).mul(STEP);
 <b>const</b> goal = prevNew.add(link); <s>2</s>
 <b>const</b> next = here.add(vel.mul(<u>0.9</u>)) <s>3</s>
@@ -280,7 +282,7 @@ heading.assign(dir); next.assign(prevNew.add(dir.mul(len))); <s>6</s></code></pr
 <p>Links must be settled in order, root to tip, because each depends on the one before. A GPU prefers independent jobs. So one job handles <em>one whole tentacle</em>, and the 729 tentacles run side by side.</p>
 <h3>Fixed steps, smooth pictures</h3>
 <p>If a step were as long as a frame, the coral would sway differently on a slow computer. So physics always advances by exactly 1/60 of a second, as many times as needed, and the picture blends the last two steps. The fish use the same pattern. You will find it in almost every game.</p>
-<figure class="code"><figcaption><b>The fixed-step pattern</b><span>src/coral/torch.ts, lines 107 to 110</span></figcaption><div><pre tabindex="0"><code><b>if</b> (t - clock &gt; <u>0.25</u>) clock = t - <u>4</u> * STEP; <s>1</s>
+<figure class="code"><figcaption><b>The fixed-step pattern</b><span>src/coral/torch.ts, lines 108 to 111</span></figcaption><div><pre tabindex="0"><code><b>if</b> (t - clock &gt; <u>0.25</u>) clock = t - <u>4</u> * STEP; <s>1</s>
 …
 <b>while</b> (clock + STEP &lt;= t) { clock += STEP; stepTime.value = clock; renderer.compute(step); } <s>2</s>
 blend.value = Math.min((t - clock) / STEP, <u>1</u>); <s>3</s></code></pre><ol><li>After a long pause, skip ahead. Do not replay an hour of swaying.</li><li>Run as many whole steps as have fallen due.</li><li>How far we are between two steps, for drawing.</li></ol></div></figure>
@@ -310,7 +312,7 @@ v = add(v, h.n, -into * w * <u>1.2</u> + w * w * <u>0.9</u> * keen); <s>3</s>
 <h3>Swimming: one formula bends the model</h3>
 <p>There are no bones inside. The vertex shader takes each vertex, asks how far along the body it sits, and shifts it sideways by a wave that travels toward the tail and grows as it goes.</p>
 <figure class="win" id="d-spine"><h4>Bend a fish with four numbers</h4><canvas data-h="300" role="img" aria-label="Fish seen from above, its body bending in a travelling wave"></canvas><div class="ctl"><label for="sp-g"><span>Tail effort <output id="sp-g-o" data-u="">0.9</output></span><input type="range" id="sp-g" min="0" max="1.2" step="0.05" value="0.9"></label><label for="sp-h"><span>Beats per second <output id="sp-h-o" data-u="">1.4</output></span><input type="range" id="sp-h" min="0.3" max="6" step="0.1" value="1.4"></label><label for="sp-f"><span>Front bend <output id="sp-f-o" data-u="">0</output></span><input type="range" id="sp-f" min="-0.8" max="0.8" step="0.05" value="0"></label><label for="sp-r"><span>Rear bend <output id="sp-r-o" data-u="">0</output></span><input type="range" id="sp-r" min="-0.8" max="0.8" step="0.05" value="0"></label><label class="chk" for="sp-play"><input type="checkbox" id="sp-play" checked>Let it swim</label></div><figcaption>The formula from <code>body.ts</code>, seen from above. The white line is the spine. Real turns set the front bend first and let the rear follow a moment later.</figcaption></figure>
-<figure class="code"><figcaption><b>How far, and when, each part swings</b><span>src/fish/body.ts, line 80</span></figcaption><div><pre tabindex="0"><code>amp = X.mul(X).mul(<u>0.28</u>).sub(X.mul(<u>0.13</u>)).add(<u>0.05</u>).mul(mix(<u>1</u>, K.curl, X)).mul(<u>0.5</u>), <s>1</s>
+<figure class="code"><figcaption><b>How far, and when, each part swings</b><span>src/fish/body.ts, line 81</span></figcaption><div><pre tabindex="0"><code>amp = X.mul(X).mul(<u>0.28</u>).sub(X.mul(<u>0.13</u>)).add(<u>0.05</u>).mul(mix(<u>1</u>, K.curl, X)).mul(<u>0.5</u>), <s>1</s>
 …
 ph = T.x.sub(X.div(K.wave)).sub(lag).mul(TAU).toVar(); <s>2</s></code></pre><ol><li>Size of the swing. <code>X</code> is 0 at the nose and 1 at the tail, so it is smallest near the gills and largest at the tail.</li><li>Timing of the swing. Taking <code>X</code> away makes the tail late, and that delay is what makes a wave travel.</li></ol></div></figure>
 <p>The shader does all this twice, once for now and once for the previous frame. The difference tells the edge smoothing how far each pixel moved.</p>
@@ -329,7 +331,7 @@ ph = T.x.sub(X.div(K.wave)).sub(lag).mul(TAU).toVar(); <s>2</s></code></pre><ol>
 <tr><td>1</td><td>Yes</td><td>No</td><td>Mirror panes, polyps, cups, detailed models up close</td></tr>
 <tr><td>2</td><td>No</td><td>Yes</td><td>Light models of near corals, and plain blue stand-in panes</td></tr></tbody></table>
 <p>So when you lean in on a coral you get 150,000 triangles while its reflection makes do with 32,000. The whole rule is one line:</p>
-<figure class="code"><figcaption><b>Swapping models by distance</b><span>src/coral/stony.ts, line 65</span></figcaption><div><pre tabindex="0"><code><b>const</b> close = cam.position.distanceTo(c) &lt; R + <u>0.75</u>; <s>1</s>
+<figure class="code"><figcaption><b>Swapping models by distance</b><span>src/coral/stony.ts, line 66</span></figcaption><div><pre tabindex="0"><code><b>const</b> close = !tune.light &amp;&amp; cam.position.distanceTo(c) &lt; R + <u>0.75</u>; <s>1</s>
 near.visible = close; <s>2</s>
 far.layers.set(close ? <u>2</u> : <u>0</u>); <s>3</s></code></pre><ol><li>Within 75 cm of the coral's edge?</li><li>Then show the detailed model…</li><li>…and leave the light one to the mirrors. Otherwise everyone shares the light one.</li></ol></div></figure>
 <p>The blue stand-in panes have a story. Mirrors cannot see each other, so the water surface was reflecting the brown room beyond the glass. Two plain panes that only mirrors can see fixed it.</p>
@@ -344,13 +346,14 @@ far.layers.set(close ? <u>2</u> : <u>0</u>); <s>3</s></code></pre><ol><li>Within
 <h3>Smooth edges from old frames</h3>
 <p>A pixel on an edge is either coral or water, which gives stair-steps. <strong>Temporal anti-aliasing</strong> shifts the camera by less than a pixel each frame and averages many frames. For anything that moves, it must know how far, which is why every vertex shader here also works out last frame's position. Get that wrong and the fish smear.</p>
 <h3>Focus, bleed and film</h3>
-<figure class="code"><figcaption><b>The end of the chain</b><span>src/render/pipeline.ts, lines 22 to 29</span></figcaption><div><pre tabindex="0"><code><b>let</b> image: any = off.has(<q>'aa'</q>) ? main : traa(main, depth, pre.getTextureNode(<q>'velocity'</q>), camera); <s>1</s>
+<figure class="code"><figcaption><b>The end of the chain</b><span>src/render/pipeline.ts, lines 23 to 32</span></figcaption><div><pre tabindex="0"><code><b>const</b> steady: any = off.has(<q>'aa'</q>) ? main : traa(main, depth, pre.getTextureNode(<q>'velocity'</q>), camera); <s>1</s>
+<b>let</b> image: any = steady;
 <b>if</b> (!off.has(<q>'dof'</q>)) image = lensBlur(image, pre.getViewZNode(), focus.distance, focus.range, focus.blur); <s>2</s>
 <b>if</b> (!off.has(<q>'bloom'</q>)) image = image.add(bloom(image, <u>0.06</u>, <u>0.35</u>, <u>1.2</u>)); <s>3</s>
 …
 <b>const</b> shown = (renderOutput(vec4(rich.mul(<u>1.12</u>).pow(<u>1.12</u>), <u>1</u>)) as any).toVar(), <s>4</s>
   yellow = max(min(shown.r, shown.g).sub(shown.b), <u>0</u>);
-image = vec4(shown.rg, max(shown.b.sub(yellow.mul(<u>0.52</u>)), <u>0</u>), <u>1</u>); <s>5</s></code></pre><ol><li>Smooth the edges over time. Each stage wraps the one before.</li><li>Blur by distance from the focus point, as a close-up lens would. It grows as you lean in.</li><li>Let only the very brightest spots bleed a little.</li><li>Tone mapping. Real light has no upper limit but a screen does, so a curve called AgX squeezes it in, as film does.</li><li>A repair. AgX turned the yellow tang cream, so this takes blue back out of strong yellows. Greys and blues are untouched.</li></ol></div></figure>
+<b>return</b> vec4(shown.rg, max(shown.b.sub(yellow.mul(<u>0.52</u>)), <u>0</u>), <u>1</u>); <s>5</s></code></pre><ol><li>Smooth the edges over time. Each stage wraps the one before.</li><li>Blur by distance from the focus point, as a close-up lens would. It grows as you lean in.</li><li>Let only the very brightest spots bleed a little.</li><li>Tone mapping. Real light has no upper limit but a screen does, so a curve called AgX squeezes it in, as film does.</li><li>A repair. AgX turned the yellow tang cream, so this takes blue back out of strong yellows. Greys and blues are untouched.</li></ol></div></figure>
 </div></div></section>
 
 <section id="speed"><div class="w">
