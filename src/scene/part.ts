@@ -49,3 +49,13 @@ export interface ScenePart {
   /** The eye may have moved: choose the full or the light model. Also called while time stands still. */
   seenFrom?(camera: THREE.PerspectiveCamera): void;
 }
+
+/** A coral as a home for fish. */
+export interface Host {
+  at: THREE.Vector3;
+  radius: number;
+  /** Height of the tentacle tips. */
+  top: number;
+  /** Makes room for these balls, given in tank position. */
+  part(bodies: readonly Ball[]): void;
+}

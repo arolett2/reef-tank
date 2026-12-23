@@ -4,7 +4,8 @@
 //   node tools/share.mjs 5346 <new folder>
 //   node tools/compare-programs.mjs [--old 5348] [--new 5346]
 // Programs found in only one build are written to artifacts/only-old.txt and
-// artifacts/only-new.txt.
+// artifacts/only-new.txt. Ends with exit code 1 if there are any, not counting names that differ only
+// in three.js's running numbers.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { launchBrowser, option, waitForTank } from './browser.mjs';
 
@@ -81,3 +82,4 @@ mkdirSync('artifacts', { recursive: true });
 writeFileSync('artifacts/only-old.txt', onlyOld.join('\n=====\n'));
 writeFileSync('artifacts/only-new.txt', onlyNew.join('\n=====\n'));
 await browser.close();
+process.exitCode = onlyOld.length + onlyNew.length ? 1 : 0;

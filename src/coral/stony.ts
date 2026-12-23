@@ -202,8 +202,8 @@ interface Loaded {
   /** Eight numbers for each polyp, see polyps.ts. */
   polyps: Float32Array;
   cups: Cups | null;
-  /** Tells the loader how near the camera is to this coral. */
-  where: THREE.Vector3;
+  /** Where its colonies stand: tells the loader how near the camera is to them. */
+  places: THREE.Vector3[];
 }
 
 /** The small things that only the near eye sees: polyps, and cups on branching corals. */
@@ -230,7 +230,7 @@ function plantDetail({ skin, lights, source, polyps, cups }: Loaded, object: THR
 
 /** Puts one colony in its seat. */
 function plant(loaded: Loaded, seat: Seat, scale: number): Colony {
-  const { model, nearMaterial, farMaterial, spheres, where } = loaded;
+  const { model, nearMaterial, farMaterial, spheres, places } = loaded;
   const object = new THREE.Group();
   object.position.copy(seat.at);
   object.rotation.copy(seat.turn);
@@ -244,7 +244,7 @@ function plant(loaded: Loaded, seat: Seat, scale: number): Colony {
   }
   near.layers.set(VIEWER);
   object.updateMatrixWorld(true);
-  where.copy(seat.at);
+  places.push(object.position);
   model.whenFull((geometry) => {
     near.geometry = geometry;
   });
@@ -279,9 +279,9 @@ export const stony =
   (folder: string, skin: Skin) =>
   async ({ lights, renderer }: TankContext): Promise<CoralModel> => {
     const base = `assets/${folder}/${folder}`;
-    const where = new THREE.Vector3();
+    const places: THREE.Vector3[] = [];
     const [model, { meta, array }] = await Promise.all([
-      loadPair(base, renderer, where),
+      loadPair(base, renderer, places),
       loadBlob<StonyInfo>(base),
     ]);
     model.mid.geometry.computeBoundingBox();
@@ -296,7 +296,7 @@ export const stony =
       spheres: meta.spheres,
       polyps: array('polyps'),
       cups: skin.cups ? await loadCups(folder) : null,
-      where,
+      places,
     };
     return { plant: async (seat, scale) => plant(loaded, seat, scale) };
   };

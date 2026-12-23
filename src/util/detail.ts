@@ -4,8 +4,8 @@ import type * as THREE from 'three/webgpu';
 
 interface Job {
   url: string;
-  /** Where the model stands, to fetch the nearest first. */
-  at: THREE.Vector3;
+  /** Everywhere the model stands, to fetch the nearest first. May grow until `bringDetail` is called. */
+  places: readonly THREE.Vector3[];
   /** Fetches, then gives back the step that puts it in place. */
   load: () => Promise<() => void>;
 }
@@ -27,11 +27,15 @@ const nextFrame = () =>
     });
   });
 
+/** Squared distance from `eye` to the nearest place of a job; endless if it stands nowhere. */
+const distanceTo = (eye: THREE.Vector3, { places }: Job) =>
+  Math.min(...places.map((place) => place.distanceToSquared(eye)));
+
 /** Takes the waiting job nearest to `eye` off the list. */
 const takeNearest = (eye: THREE.Vector3) => {
   let nearest = 0;
   waiting.forEach((job, i) => {
-    if (job.at.distanceToSquared(eye) < waiting[nearest].at.distanceToSquared(eye)) nearest = i;
+    if (distanceTo(eye, job) < distanceTo(eye, waiting[nearest])) nearest = i;
   });
   return waiting.splice(nearest, 1)[0];
 };

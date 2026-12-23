@@ -52,7 +52,7 @@ import { LivingMaterial } from '../../render/living-material';
 import { layer, tune } from '../../render/stage';
 import { Fn, select, type ShaderNode } from '../../render/tsl';
 import type { ReefLights } from '../../render/water';
-import type { Ball, Frame, ScenePart, Spot, TankContext } from '../../scene/part';
+import type { Ball, Frame, Host, ScenePart, Spot, TankContext } from '../../scene/part';
 import { fetchFile } from '../../util/fetch-file';
 import { loadScene } from '../../util/glb';
 import { MAX_FLAKES, SETTLED_SECONDS } from '../food';
@@ -61,21 +61,12 @@ import type { FishSpecies, Look, StockGroup } from '../species/species';
 
 const TAU = Math.PI * 2;
 
-/** The coral that the clownfish live in. */
-interface HostCoral {
-  at: THREE.Vector3;
-  radius: number;
-  /** Height of the tentacle tips. */
-  top: number;
-  /** Makes room for these balls, given in tank position. */
-  part(bodies: readonly Ball[]): void;
-}
-
 /** What the fish live among, and who they are. */
 interface FishWorld {
   stock: readonly StockGroup[];
   solids: readonly Ball[];
-  host: HostCoral;
+  /** The coral that the clownfish live in. */
+  host: Host;
 }
 
 /** The fish as the rest of the app sees them. */

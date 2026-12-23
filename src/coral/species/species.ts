@@ -3,7 +3,7 @@
 import type * as THREE from 'three/webgpu';
 import type { ShaderNode } from '../../render/tsl';
 import type { HeightAt, Seat } from '../../scene/aquascape';
-import type { Ball, ScenePart, TankContext } from '../../scene/part';
+import type { Ball, Host, ScenePart, TankContext } from '../../scene/part';
 
 export interface CoralSpecies {
   /** Shown on screen. */
@@ -39,14 +39,4 @@ export interface Colony extends ScenePart {
     /** Number of tentacles. */
     count: number;
   };
-}
-
-/** A coral as a home for fish. */
-export interface Host {
-  at: THREE.Vector3;
-  radius: number;
-  /** Height of the tentacle tips. */
-  top: number;
-  /** Makes room for these balls, given in tank position. */
-  part(bodies: readonly Ball[]): void;
 }

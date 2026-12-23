@@ -8,9 +8,6 @@ import type { TankDefinition } from '../src/tanks/definition';
 import { ReefLights } from '../src/render/water';
 import type { TankContext } from '../src/scene/part';
 
-// render/density.ts reads the options in the page's address, and there is no page here.
-vi.hoisted(() => vi.stubGlobal('location', { search: '' }));
-
 // Models cannot be read here. Tiny shapes and tables take their place, enough to plant a coral.
 vi.mock('../src/util/glb', () => {
   const piece = () => ({
@@ -68,9 +65,10 @@ describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (_, tank) => {
     expect(insideTank(tank.size, ...host!.at.toArray())).toBe(true);
   });
 
-  test('the opening view looks from the air into the water', () => {
-    const { eye, target } = tank.views.wide;
-    expect(eye[2]).toBeGreaterThan(0);
-    expect(insideTank(tank.size, ...target)).toBe(true);
+  test('every view looks from the air into the water', () => {
+    for (const { eye, target } of Object.values(tank.views)) {
+      expect(eye[2]).toBeGreaterThan(tank.size.glass);
+      expect(insideTank(tank.size, ...target)).toBe(true);
+    }
   });
 });

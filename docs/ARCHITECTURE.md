@@ -40,7 +40,7 @@ src/
     tsl.ts               the one place that says shader nodes are untyped, and why
     three-private.ts     every use of three.js's private renderer parts, with the version checked
   scene/
-    part.ts              ScenePart, Frame, TankContext, Ball, Spot
+    part.ts              ScenePart, Frame, TankContext, Ball, Spot, Host
     two-models.ts        switches between the full and the light model
     aquascape.ts         sand and rock
     shell.ts             glass, mirrors, lamp, room
@@ -165,6 +165,16 @@ export interface ScenePart {
   update?(frame: Frame): void;
   /** The eye may have moved: choose the full or the light model. Also called while time stands still. */
   seenFrom?(camera: THREE.PerspectiveCamera): void;
+}
+
+/** A coral as a home for fish. */
+export interface Host {
+  at: THREE.Vector3;
+  radius: number;
+  /** Height of the tentacle tips. */
+  top: number;
+  /** Makes room for these balls, given in tank position. */
+  part(bodies: readonly Ball[]): void;
 }
 ```
 
@@ -313,14 +323,6 @@ export interface Colony extends ScenePart {
   /** Bead chains that the tour can draw. */
   tentacles?: { chain: ShaderNode; points: number; count: number };
 }
-export interface Host {
-  at: THREE.Vector3;
-  radius: number;
-  /** Height of the tentacle tips. */
-  top: number;
-  /** Makes room for these balls, given in tank position. */
-  part(bodies: readonly Ball[]): void;
-}
 ```
 
 `stony(folder, skin)`, `soft(folder, look)` and the torch coral each return the `load` function.
@@ -398,6 +400,10 @@ Your own model needs the vertex data described in [ASSETS.md](ASSETS.md). Until 
 2. Add one file in `src/coral/species/`:
 
    ```ts
+   // src/coral/species/green-lobo.ts
+   import { stony } from '../stony';
+   import type { CoralSpecies } from './species';
+
    export const greenLobo: CoralSpecies = {
      name: 'Green lobo',
      close: 0.16,
@@ -414,6 +420,8 @@ Your own model needs the vertex data described in [ASSETS.md](ASSETS.md). Until 
 4. Look at it from close up. If it floats, raise `sink`. If it stands at an odd angle, lower `lean`.
 
 Six of the corals have feet made for the rock they stand on. If you move one, move its rock by the same amount, as `nano.ts` does, or check it from close up.
+
+The torch coral always stands upright at its natural size, because the simulation of its tentacles does not know about a turn or a scale. Give it `turn: 0`, `scale: 1` and `lean: 0`; anything else is ignored with a warning in the console.
 
 ## How to add a tank
 

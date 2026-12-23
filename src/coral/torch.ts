@@ -415,7 +415,9 @@ export const tentacled =
     const data = await loadBlob<TorchInfo>('assets/torch/torch');
     const base = await loadBase(lights);
 
-    const plant = async ({ at }: Seat): Promise<TorchColony> => {
+    const plant = async ({ at, turn }: Seat, scale: number): Promise<TorchColony> => {
+      if (scale !== 1 || turn.x || turn.y || turn.z)
+        console.warn('A torch coral always stands upright at scale 1: its turn, lean and scale are ignored.');
       const grown = growTentacles(lights, data);
       const { mesh, bodies, chain } = grown;
       for (const { geometry, material } of base) mesh.add(new THREE.Mesh(geometry, material));

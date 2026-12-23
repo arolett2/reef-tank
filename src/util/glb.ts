@@ -67,12 +67,13 @@ export interface Pair {
 /**
  * A model with a light version for afar. Only the light one is loaded now: `close` wears its shape
  * and pictures until the full ones arrive, in the same texture objects, so materials made from it
- * need no change. `at` is where the model stands; what is nearest to the eye arrives first.
+ * need no change. `places` is everywhere the model stands, and may be filled in later, while the tank is
+ * built; what is nearest to the eye arrives first.
  */
 export async function loadPair(
   base: string,
   renderer: THREE.WebGPURenderer,
-  at: THREE.Vector3,
+  places: readonly THREE.Vector3[],
 ): Promise<Pair> {
   const [mid] = await loadPieces(`${base}-mid.glb`);
   const waiting: ((geometry: THREE.BufferGeometry) => void)[] = [];
@@ -84,7 +85,7 @@ export async function loadPair(
   const close: Piece = { ...mid, map: copy(mid.map), normalMap: copy(mid.normalMap) };
   later({
     url: `${base}.glb`,
-    at,
+    places,
     load: async () => {
       const [full] = await loadPieces(`${base}.glb`);
       return () => {

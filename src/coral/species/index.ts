@@ -25,7 +25,10 @@ export const CORALS = {
 /** Key of a species in the list. */
 export type CoralId = keyof typeof CORALS;
 
-/** Where a coral stands. Its height is never given: it is lowered onto what is below it. */
+/**
+ * Where a coral stands. Its height is never given: it is lowered onto what is below it. The torch coral
+ * cannot be turned, tilted or resized: give it turn 0, scale 1 and lean 0.
+ */
 export interface CoralPlace {
   species: CoralId;
   x: number;

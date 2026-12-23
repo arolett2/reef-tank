@@ -5,9 +5,13 @@
  * tuned on, and twice that at 4K, so a bigger window is drawn with this many pixels and stretched.
  */
 const MAX_PIXELS = 2560 * 1440;
-const params = new URLSearchParams(location.search);
-/** `?sharp` and fixed-time stills (`?t=`) draw every pixel. */
-const everyPixel = params.has('sharp') || params.has('t');
+
+let everyPixel = false;
+
+/** Lifts the limit, for stills where time does not count. Call it before the first picture. */
+export function drawEveryPixel(on: boolean) {
+  everyPixel = on;
+}
 
 /** Pixel ratio for the renderer at the present window size. */
 export const density = () =>

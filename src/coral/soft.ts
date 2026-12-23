@@ -272,13 +272,13 @@ interface Loaded {
   nearMaterial: any;
   farMaterial: any;
   spheres: Ball[];
-  /** Tells the loader how near the camera is to this coral. */
-  where: THREE.Vector3;
+  /** Where its colonies stand: tells the loader how near the camera is to them. */
+  places: THREE.Vector3[];
 }
 
 /** Puts one colony in its seat; a mat is also laid over the rock there. */
 function plant(loaded: Loaded, seat: Seat, scale: number, rockHeight: HeightAt) {
-  const { look, model, nearMaterial, farMaterial, spheres, where } = loaded;
+  const { look, model, nearMaterial, farMaterial, spheres, places } = loaded;
   const object = new THREE.Group();
   object.position.copy(seat.at);
   object.rotation.copy(seat.turn);
@@ -293,7 +293,7 @@ function plant(loaded: Loaded, seat: Seat, scale: number, rockHeight: HeightAt) 
   near.layers.set(VIEWER);
   object.updateMatrixWorld(true);
   const lay = look.drape ? drape(model.mid.geometry, object, rockHeight) : null;
-  where.copy(seat.at);
+  places.push(object.position);
   model.whenFull((geometry) => {
     findHomes(geometry);
     lay?.(geometry);
@@ -328,9 +328,9 @@ export const soft =
   (folder: string, look: SoftLook) =>
   async ({ lights, renderer }: TankContext): Promise<CoralModel> => {
     const base = `assets/${folder}/${folder}`;
-    const where = new THREE.Vector3();
+    const places: THREE.Vector3[] = [];
     const [model, { meta }] = await Promise.all([
-      loadPair(base, renderer, where),
+      loadPair(base, renderer, places),
       loadBlob<{ layout: Record<string, { offset: number; shape: number[] }>; spheres: Ball[] }>(base),
     ]);
     /** Water time of the frame before, for motion vectors. */
@@ -342,7 +342,7 @@ export const soft =
       nearMaterial: softMaterial(look, model.close, lights, previousTime),
       farMaterial: softMaterial(look, model.mid, lights, previousTime),
       spheres: meta.spheres,
-      where,
+      places,
     };
 
     let last = 0;

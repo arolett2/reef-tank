@@ -1,6 +1,8 @@
 // Does everything in the tank still stand in the same place? Compares the scenes of two builds: every
-// mesh, light and sprite with its place and shape. The fish are left out, and so is the angle of
-// the propellers, which turn even in a still.
+// mesh, light and sprite with its place, its shape, and the numbers its material is made with. The
+// fish are left out, and so is the angle of the propellers, which turn even in a still.
+// Numbers that a shader function (Fn) takes from outside its arguments are not seen here: constants
+// among them show up in compare-programs.mjs, uniforms do not.
 // Serve both builds first, as for compare-programs.mjs:
 //   node tools/compare-scene.mjs [--old 5348] [--new 5346] [--query "t=3"]
 // Ends with exit code 1 if anything differs.
@@ -14,14 +16,15 @@ function describeScene() {
   const round = (value) => Math.round(value * 1e7) / 1e7 + 0; // "+ 0" turns -0 into 0
   const list = (values) => [...values].map(round).join(' ');
 
-  /** A short number that stands for a long list of numbers (FNV-1a). */
-  const hash = (values) => {
+  /** A short number that stands for a long text (FNV-1a). */
+  const hashText = (text) => {
     let sum = 0x811c9dc5;
-    for (const character of list(values)) {
+    for (const character of text) {
       sum = Math.imul(sum ^ character.charCodeAt(0), 0x01000193) >>> 0;
     }
     return sum.toString(16);
   };
+  const hash = (values) => hashText(list(values));
 
   const shape = ({ attributes }) =>
     ['position', 'normal', 'uv'].map((name) => attributes[name] && hash(attributes[name].array));
@@ -41,6 +44,48 @@ function describeScene() {
     return list(still.elements);
   };
 
+  /** One value as text, or undefined if it is not made of plain numbers. */
+  const plain = (value) => {
+    if (typeof value === 'number') return String(round(value));
+    if (typeof value === 'boolean' || typeof value === 'string') return String(value);
+    if (Array.isArray(value) || ArrayBuffer.isView(value)) {
+      const texts = [...value].map(plain);
+      if (texts.includes(undefined)) return undefined;
+      return texts.length > 16 ? `${texts.length} values ${hashText(texts.join(' '))}` : texts.join(' ');
+    }
+    // A shader node has a toArray of its own, which makes yet another node.
+    if (value?.toArray && !value.isNode) return plain(value.toArray());
+    return undefined;
+  };
+
+  /** The values of all uniforms and constants that lead to the nodes of a material or light. */
+  const nodeValues = (owner) => {
+    const seen = new Set();
+    const waiting = Object.values(owner).filter((value) => value?.isNode);
+    const values = [];
+    while (waiting.length) {
+      const node = waiting.pop();
+      if (seen.has(node)) continue;
+      seen.add(node);
+      waiting.push(...node.getChildren());
+      if (!node.isInputNode && !node.array) continue;
+      // three.js sets these itself for every picture, such as the seconds since the page was opened.
+      if (node.updateType && node.updateType !== 'none') continue;
+      const text = plain(node.array ?? node.value);
+      if (text !== undefined) values.push(text);
+    }
+    return values.sort();
+  };
+
+  /** The settings of a material that are plain values, without those that only count or name it. */
+  const settings = (material) =>
+    Object.entries(material)
+      .filter(([name]) => !['uuid', 'id', 'version'].includes(name))
+      .map(([name, value]) => [name, plain(value)])
+      .filter(([, text]) => text !== undefined)
+      .map(([name, text]) => `${name}=${text}`)
+      .sort();
+
   const lines = [];
   scene.updateMatrixWorld(true);
   scene.traverse((object) => {
@@ -55,11 +100,16 @@ function describeScene() {
       facts.vertices = object.geometry.attributes.position.count;
       facts.shape = shape(object.geometry);
       facts.copies = object.count;
+      facts.material = settings(object.material);
+      facts.numbers = nodeValues(object.material);
     }
     if (object.instanceMatrix) facts.instances = hash(object.instanceMatrix.array);
     if (object.isLight) {
       facts.colour = [object.color, object.groundColor].map((colour) => colour && list(colour.toArray()));
       facts.intensity = round(object.intensity);
+      facts.cone = [object.distance, object.angle, object.penumbra, object.decay].map(plain);
+      facts.target = object.target && list(object.target.matrixWorld.elements.slice(12, 15));
+      facts.numbers = nodeValues(object);
     }
     if (object.shadow) {
       const { camera, mapSize, bias, normalBias, radius } = object.shadow;

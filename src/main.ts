@@ -6,6 +6,7 @@
 //   light=day|evening|moon   lamp setting to start with
 //   view=<name>              a fixed camera from the tank's `views`; no buttons, no sway
 //   t=<seconds>              a still moment: time stands at this value
+//   sharp                    draw every pixel, also in a very large window; t= does so too
 //   off=<a,b,...>            leave parts out: mirrors, veil, fish, or a step of render/pipeline.ts
 //   tone=agx|neutral|aces, ev=<exposure>
 import * as THREE from 'three/webgpu';
@@ -17,7 +18,7 @@ import { night } from './coral/polyps';
 import { loadFish } from './fish/drawing/load-fish';
 import { stockFor } from './fish/species';
 import { flow } from './life-flow';
-import { density } from './render/density';
+import { density, drawEveryPixel } from './render/density';
 import { VIEWER } from './render/layers';
 import { buildPipeline } from './render/pipeline';
 import { MIXES, type Hour } from './render/reef-light';
@@ -87,6 +88,7 @@ function readOptions() {
     /** The moment at which time stands still, in seconds, or null when it runs. */
     fixed: params.has('t') ? Number(params.get('t')) : null,
     view: params.get('view') ?? '',
+    everyPixel: params.has('sharp') || params.has('t'),
     /**
      * A picture for a tool rather than a visit: the camera keeps still and there are no buttons.
      */
@@ -383,6 +385,7 @@ function buildPanels(
 async function start() {
   if (!navigator.gpu) throw new Error('This page needs WebGPU. Open it in a current desktop Chrome.');
   const options = readOptions();
+  drawEveryPixel(options.everyPixel);
   showProgress();
   const renderer = await createRenderer(options);
   const tank = await buildTank(renderer, options);

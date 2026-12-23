@@ -510,7 +510,9 @@ export async function buildReef({ size, lights, renderer }: TankContext, places:
   const grain = await loadGrain();
   const ballsOf = await loadRockBalls();
   const models = await Promise.all(
-    places.map(({ id, x, z }) => loadPair(`assets/rock/rock-${id}`, renderer, new THREE.Vector3(x, 0.15, z))),
+    places.map(({ id, x, z }) =>
+      loadPair(`assets/rock/rock-${id}`, renderer, [new THREE.Vector3(x, 0.15, z)]),
+    ),
   );
   const rocks = places.map((place, i) => {
     const rock = placeRock(object, place, models[i], lights, grain, surface);
