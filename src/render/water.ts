@@ -135,8 +135,10 @@ const pixelArea = (p: ShaderNode) => {
 export class ReefLights {
   readonly lamps: THREE.SpotLight[] = [];
   readonly group = new THREE.Group();
-  /** Lamp colour as delivered at unit intensity, and how strongly it drives each pigment band. */
+  /** Lamp colour at full strength, whatever the setting's level. For pigments, which need only the hue. */
   readonly rgb: ShaderNode = uniform(new THREE.Color(1, 1, 1));
+  /** Lamp colour times level: the light there really is. For things that glow or are lit without lamps. */
+  readonly glowRGB: ShaderNode = uniform(new THREE.Color(1, 1, 1));
   /** Extra strength of coral glow in the present setting. */
   glow = 1;
   /** What eye adaptation multiplies the picture by in the present setting. */
@@ -216,6 +218,7 @@ export class ReefLights {
     // eyes lose colour in moonlight
     this.lost.value.copy(lost).multiplyScalar(0.35 + 0.65 * THREE.MathUtils.smoothstep(level, 0.1, 0.5));
     this.rgb.value.copy(rgb);
+    this.glowRGB.value.copy(rgb).multiplyScalar(level);
     this.band.copy(band);
     for (const lamp of this.lamps) {
       lamp.color.copy(rgb);

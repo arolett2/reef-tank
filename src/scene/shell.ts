@@ -15,7 +15,6 @@ import {
   reflector,
   sin,
   smoothstep,
-  uniform,
   uv,
   varying,
   vec2,
@@ -60,7 +59,7 @@ export function waterVeil({ size, lights }: TankContext) {
   // Absorption of red, green and blue per metre.
   const keep = exp(vec3(0.264, 0.05, 0.01).negate().mul(path.add(lampPath)));
   const veil = exp(path.mul(-0.1)).oneMinus();
-  const glow = lights.rgb
+  const glow = lights.glowRGB
     .mul(vec3(0.045, 0.085, 0.12))
     .mul(smoothstep(0, size.water, positionWorld.y).mul(0.6).add(0.4));
   return vec4(output.rgb.mul(keep).mul(veil.oneMinus()).add(glow.mul(veil)), output.a);
@@ -179,7 +178,7 @@ function buildMirrorStandIns(group: THREE.Group, { size, lights }: TankContext) 
   // at the room wall.
   const lid = new TankBasicMaterial();
   const wave: ShaderNode = varying(surface(positionWorld.xz));
-  lid.colorNode = lights.rgb.mul(vec3(0.007, 0.012, 0.021)).mul(wave.y.mul(6).add(1).max(0.2));
+  lid.colorNode = lights.glowRGB.mul(vec3(0.007, 0.012, 0.021)).mul(wave.y.mul(6).add(1).max(0.2));
   put(
     group,
     new THREE.PlaneGeometry(width, depth, 40, 20).rotateX(Math.PI / 2),
@@ -192,7 +191,7 @@ function buildMirrorStandIns(group: THREE.Group, { size, lights }: TankContext) 
   // Nor can the mirrors see each other: a plain blue pane stands in at each side, or the rippled
   // surface would mirror the brown room beyond.
   const blue = new TankBasicMaterial();
-  blue.colorNode = lights.rgb
+  blue.colorNode = lights.glowRGB
     .mul(vec3(0.006, 0.011, 0.02))
     .mul(smoothstep(0, water, positionWorld.y).mul(0.8).add(0.5));
   for (const side of SIDES)
@@ -226,13 +225,12 @@ function buildBack(group: THREE.Group, { size }: TankContext) {
 function buildRoom(group: THREE.Group, { size, lights }: TankContext) {
   const { width, depth, water, glass } = size;
   const glowY = tidy(water + GLOW_ABOVE_WATER);
-  const spill = lights.rgb.mul(uniform(1));
   const wallMaterial = dryMaterial();
   // Light leaking from the lamp and the tank onto the wall behind, with a little grain.
   wallMaterial.colorNode = Fn(() => {
     const fromLamp = length(positionWorld.xy.sub(vec2(0, glowY)).mul(vec2(0.62, 1)));
     const glow = exp(fromLamp.mul(-3.1)).mul(0.1).add(0.0035);
-    return spill
+    return lights.glowRGB
       .mul(vec3(0.82, 0.78, 0.74))
       .mul(glow)
       .mul(
@@ -244,7 +242,7 @@ function buildRoom(group: THREE.Group, { size, lights }: TankContext) {
   const wall = put(group, new THREE.PlaneGeometry(7, 4), wallMaterial, 0, glowY, -depth - 0.12);
 
   const cabinetMaterial = dryMaterial();
-  cabinetMaterial.colorNode = spill
+  cabinetMaterial.colorNode = lights.glowRGB
     .mul(vec3(0.6, 0.5, 0.42))
     .mul(exp(positionWorld.y.mul(5)).mul(0.016).add(0.0025));
   const cabinet = put(
@@ -270,7 +268,7 @@ function buildGlass(group: THREE.Group, { size, lights }: TankContext) {
   const hairline = (across: ShaderNode) =>
     smoothstep(0.1, 0, across).add(smoothstep(0.93, 1, across).mul(0.7));
   const cutGlass = (across: ShaderNode, along: ShaderNode) =>
-    lights.rgb.mul(
+    lights.glowRGB.mul(
       mix(vec3(0.004, 0.013, 0.013), vec3(0.03, 0.06, 0.056), hairline(across)).mul(
         sin(along.mul(7))
           .mul(0.22)
@@ -307,7 +305,7 @@ function buildGlass(group: THREE.Group, { size, lights }: TankContext) {
     .mul(0.16)
     .add(0.42)
     .clamp(0.08, 1);
-  lineMaterial.colorNode = lights.rgb.mul(0.5);
+  lineMaterial.colorNode = lights.glowRGB.mul(0.5);
   lineMaterial.opacityNode = smoothstep(0, 0.5, uv().y)
     .mul(smoothstep(1, 0.5, uv().y))
     .mul(lap);
@@ -317,7 +315,7 @@ function buildGlass(group: THREE.Group, { size, lights }: TankContext) {
 
   // Above the water line you look through dry glass at the inside of the back pane.
   const aboveMaterial = dryMaterial();
-  aboveMaterial.colorNode = lights.rgb.mul(vec3(0.008, 0.012, 0.018));
+  aboveMaterial.colorNode = lights.glowRGB.mul(vec3(0.008, 0.012, 0.018));
   put(group, new THREE.PlaneGeometry(width, height - water), aboveMaterial, 0, (height + water) / 2, -0.0005);
 
   return group.children.slice(first) as THREE.Mesh[];
@@ -332,7 +330,7 @@ function buildLamp(group: THREE.Group, { size, lights }: TankContext, { bar }: L
   metal.fog = false;
   put(group, new THREE.BoxGeometry(bar, 0.022, 0.17), metal, 0, lampY + 0.014, lampZ);
   const emitter = dryMaterial();
-  emitter.colorNode = lights.rgb.mul(5);
+  emitter.colorNode = lights.glowRGB.mul(5);
   for (const x of lights.xs)
     put(group, new THREE.CylinderGeometry(0.035, 0.035, 0.003, 32), emitter, x, lampY + 0.002, lampZ);
   const rodX = tidy(bar / 2 - 0.07);
@@ -375,7 +373,7 @@ function buildSnow(group: THREE.Group, { size, lights }: TankContext) {
   material.scaleNode = random(7).pow(5).mul(0.0011).add(0.0003);
   material.colorNode = Fn(() => {
     const radius = length(uv().sub(0.5)).mul(2);
-    return vec4(lights.rgb.mul(1.3).mul(lights.caustic(spot, 0).x.pow(1.5)), smoothstep(1, 0.2, radius));
+    return vec4(lights.glowRGB.mul(1.3).mul(lights.caustic(spot, 0).x.pow(1.5)), smoothstep(1, 0.2, radius));
   })();
   const snow = new THREE.Sprite(material);
   snow.count = SPECKS;
