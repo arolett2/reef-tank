@@ -50,6 +50,7 @@ src/
     aquascape.ts         sets the rocks on the sand, and finds the surface for the corals
     sand.ts              the sand bed; fit-sand.ts stretches it to the tank
     drifts.ts            sand and chips heaped against rock and coral
+    footprint.ts         where rock and coral pass through the sand; sand-height.ts reads its height
     ground-materials.ts  what sand, chips and rock look like
     shell.ts             glass, mirrors, lamp, room
     hardware.ts          pumps and other equipment
@@ -439,7 +440,7 @@ Your own model needs the vertex data described in [ASSETS.md](ASSETS.md). Until 
    export const greenLobo: CoralSpecies = {
      name: 'Green lobo',
      close: 0.16,
-     sandDrift: 0.004, // it stands on sand
+     sandDrift: 0.007, // it stands on sand
      load: stony('mussa', {
        body: [0.05, 0.2, 0.06], edge: [0.1, 0.3, 0.1],
        valley: [0.2, 0.05, 0.05], tissue: [0.08, 0.4, 0.1],

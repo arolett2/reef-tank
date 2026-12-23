@@ -5,7 +5,7 @@ import type { CoralSpecies } from './species';
 export const mussa: CoralSpecies = {
   name: 'Meat coral',
   close: 0.16,
-  sandDrift: 0.004,
+  sandDrift: 0.007,
   load: stony('mussa', {
     body: [0.24, 0.03, 0.028],
     edge: [0.3, 0.1, 0.09],

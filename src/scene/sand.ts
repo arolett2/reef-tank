@@ -4,19 +4,9 @@ import { VIEWER } from '../render/layers';
 import type { TankSize } from '../tank';
 import { fetchFile } from '../util/fetch-file';
 import { loadPieces, type Piece } from '../util/glb';
-import { readGrid } from '../util/grid';
 import { fitSand, stretchTo, type Stretch } from './fit-sand';
 import { sandMaterial } from './ground-materials';
-
-/** Metres of sand at x, z: up to the surface, or only what is heaped on the bed. */
-export type SandHeight = (x: number, z: number) => number;
-
-/** Sand heights on a regular grid over the whole bed, rows from front to back, x ascending. */
-interface HeightGrid {
-  nx: number;
-  nz: number;
-  values: number[];
-}
+import { readHeights, type SandHeight } from './sand-height';
 
 /** One loose grain: x, y, z, yaw, tilt, roll, scale, and which grain model. */
 type GrainRow = [number, number, number, number, number, number, number, number];
@@ -25,7 +15,6 @@ type GrainRow = [number, number, number, number, number, number, number, number]
 interface SandInfo {
   /** Width and depth of the bed as it was modelled, in metres. */
   size: [number, number];
-  height: HeightGrid;
   lipGrains: { rows: GrainRow[] };
 }
 
@@ -119,20 +108,17 @@ export async function buildSand(size: TankSize) {
   const pieces = await loadPieces('assets/sand/sand.glb');
   const grainModels = await loadPieces('assets/sand/sand-grains.glb');
   const info: SandInfo = await (await fetchFile('assets/sand/sand.json')).json();
-  const { nx, nz, values } = info.height;
-  const heights = { columns: nx, rows: nz, values };
-  // Read by the share of the width and depth, so the grid stretches with the bed.
-  const heightAt: SandHeight = (x, z) => readGrid(heights, x / size.width + 0.5, -z / size.depth);
   const shapes = pieces.map((piece) => piece.geometry);
   const stretch = stretchTo(size, info.size);
   fitSand(shapes, stretch);
+  const heightAt = readHeights(shapes[0]);
   for (const shape of shapes) measureDepth(shape, heightAt);
   return {
     beds: pieces.map(bedMesh),
     grains: lipGrains(grainModels, info.lipGrains.rows, stretch),
     /** The models of single grains; chips of rock use the same shapes. */
     grainModels,
-    /** Height of the bed before anything was heaped on it. */
+    /** Height of the bed with everything heaped on it so far. */
     heightAt,
     /** Heaps `heap(x, z)` metres of sand on the bed. */
     raise(heap: SandHeight) {

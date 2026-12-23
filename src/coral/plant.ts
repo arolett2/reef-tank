@@ -12,7 +12,7 @@ async function plantOne(model: CoralModel, reef: Reef, place: CoralPlace) {
   const seat = reef.seat(x, z, turn, lean, sink * scale);
   const colony = await model.plant(seat, scale, reef.under(seat.at.y));
   const { sandDrift } = CORALS[place.species] as CoralSpecies;
-  if (sandDrift) reef.bank(colony.solids, { high: sandDrift, chips: false });
+  if (sandDrift) reef.bank([colony.object], sandDrift);
   return colony;
 }
 

@@ -6,7 +6,7 @@ import { SAND_DEPTH, type TankSize } from '../tank';
 import { fetchFile } from '../util/fetch-file';
 import { loadPair, type Pair } from '../util/glb';
 import { loadPicture } from '../util/picture';
-import { heapSand, type Drift } from './drifts';
+import { heapSand } from './drifts';
 import { rockMaterial } from './ground-materials';
 import type { Ball, TankContext } from './part';
 import { buildSand } from './sand';
@@ -38,6 +38,9 @@ export interface Seat {
 
 /** Metres from the ball round a rock at which its full model takes over from the light one. */
 const FULL_MODEL_WITHIN = 0.7;
+
+/** How high the sand drifts against the rocks, in metres. */
+const ROCK_DRIFT = 0.0062;
 
 /**
  * Finds the surface by ray, so everything rests on what is really there: the given meshes, as they
@@ -166,12 +169,13 @@ export async function buildReef({ size, lights, renderer }: TankContext, places:
     return model;
   });
 
-  /** Gathers sand, and chips if asked for, round something that stands in it. */
-  const bank = (balls: readonly Ball[], drift: Drift) => {
-    const chips = heapSand(sand, size, balls, drift);
+  /** Gathers sand, up to `high` metres, and chips of rock round things that stand in it. */
+  const bank = (bodies: readonly THREE.Object3D[], high: number) => {
+    const chips = heapSand(sand, size, bodies, high);
     if (chips.length) object.add(...chips);
   };
-  bank(solids, { high: 0.0062, chips: true });
+  const rockObjects = rocks.map((rock) => rock.object);
+  bank(rockObjects, ROCK_DRIFT);
 
   return {
     object,
@@ -179,7 +183,7 @@ export async function buildReef({ size, lights, renderer }: TankContext, places:
     seat: surface.seat,
     under: surface.under,
     bank,
-    rocks: rocks.map((rock) => rock.object),
+    rocks: rockObjects,
     /** Everything made of sand: the bed and the loose grains. */
     get bed() {
       return object.children.filter((child) => child instanceof THREE.Mesh);
