@@ -1,88 +1,114 @@
-// Uses the tank as a visitor would (real mouse, wheel and keys) and checks that each control does its job.
-import { chromium } from '@playwright/test';
-const b = await chromium.launch({
-    args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist'],
-  }),
-  bad = [],
-  logs = [];
-const ok = (name, pass, info = '') => {
+// Uses the tank as a visitor would (real mouse, wheel and keys) and checks that each control does
+// its job.
+//   node tools/controls.mjs [--port 5340]        (needs npm run dev)
+import { collectErrors, ignoreLiveReload, launchBrowser, option, waitForControls } from './browser.mjs';
+
+const browser = await launchBrowser();
+const failures = [];
+const logs = [];
+
+const check = (name, pass, info = '') => {
   console.log(pass ? 'ok  ' : 'FAIL', name, info);
-  if (!pass) bad.push(name);
+  if (!pass) failures.push(name);
 };
-try {
-  const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
-  await p.routeWebSocket(/.*/, () => {});
-  p.on('pageerror', (e) => logs.push(e.message));
-  p.on('console', (m) => m.type() === 'error' && logs.push(m.text()));
-  await p.goto('http://127.0.0.1:5340/');
-  await p.waitForSelector('#ui', { timeout: 90000 });
-  const say = () => p.textContent('#ui .say'),
-    st = () =>
-      p.evaluate(() => {
-        const R = window.__reef;
-        return {
-          z: R.lean.eye.z,
-          x: R.lean.eye.x,
-          now: { ...R.lights.now },
-          ramp: !!R.lights.ramp,
-          frames: R.frames,
-        };
-      });
-  ok('hint shown after loading', (await say()).startsWith('Scroll'));
-  const f0 = (await st()).frames;
-  await p.waitForTimeout(2000);
-  console.log('     fps', ((await st()).frames - f0) / 2);
-  const s0 = await st();
-  await p.mouse.move(640, 360);
-  await p.mouse.wheel(0, -900);
-  await p.waitForTimeout(2500);
-  const s1 = await st();
-  ok('wheel leans in', s1.z < s0.z - 0.05, `${s0.z.toFixed(2)} -> ${s1.z.toFixed(2)}`);
-  await p.mouse.down();
-  await p.mouse.move(400, 360, { steps: 8 });
-  await p.mouse.up();
-  await p.waitForTimeout(1500);
-  const s2 = await st();
-  ok('drag slides along the glass', Math.abs(s2.x - s1.x) > 0.02, `${s1.x.toFixed(2)} -> ${s2.x.toFixed(2)}`);
-  await p.keyboard.press('Escape');
-  await p.waitForTimeout(4000);
-  const s3 = await st();
-  ok('Escape steps back', Math.abs(s3.z - s0.z) < 0.1, s3.z.toFixed(2));
-  for (const n of [0, 1]) {
-    await p.click('text=Next');
-    await p.waitForTimeout(600);
-    ok(`Next names spot ${n + 1}`, !!(await say()), await say());
+
+const caption = (page) => page.textContent('#ui .say');
+
+const readState = (page) =>
+  page.evaluate(() => {
+    const reef = window.__reef;
+    return {
+      z: reef.lean.eye.z,
+      x: reef.lean.eye.x,
+      now: { ...reef.lights.now },
+      ramp: !!reef.lights.ramp,
+      frames: reef.frames,
+    };
+  });
+
+async function checkCamera(page) {
+  const start = await readState(page);
+  await page.mouse.move(640, 360);
+  await page.mouse.wheel(0, -900);
+  await page.waitForTimeout(2500);
+  const near = await readState(page);
+  check('wheel leans in', near.z < start.z - 0.05, `${start.z.toFixed(2)} -> ${near.z.toFixed(2)}`);
+
+  await page.mouse.down();
+  await page.mouse.move(400, 360, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+  const slid = await readState(page);
+  check(
+    'drag slides along the glass',
+    Math.abs(slid.x - near.x) > 0.02,
+    `${near.x.toFixed(2)} -> ${slid.x.toFixed(2)}`,
+  );
+
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(4000);
+  const back = await readState(page);
+  check('Escape steps back', Math.abs(back.z - start.z) < 0.1, back.z.toFixed(2));
+}
+
+async function checkSpots(page) {
+  for (const spot of [0, 1]) {
+    await page.click('text=Next');
+    await page.waitForTimeout(600);
+    check(`Next names spot ${spot + 1}`, !!(await caption(page)), await caption(page));
   }
-  await p.click('text=Step back');
-  await p.waitForTimeout(500);
-  ok('Step back clears the name', !(await say()));
+  await page.click('text=Step back');
+  await page.waitForTimeout(500);
+  check('Step back clears the name', !(await caption(page)));
+}
+
+async function checkLights(page) {
   for (const [label, level] of [
     ['Evening blue', 0.75],
-    ['Moonlight', null],
+    ['Moonlight', null], // its level is not checked
     ['Day', 1],
   ]) {
-    await p.mouse.move(640, 300);
-    await p.mouse.move(640, 320);
-    await p.waitForTimeout(900);
-    await p.click(`text=${label}`);
-    await p.waitForTimeout(8000);
-    const s = await st();
-    ok(
+    // the buttons fade when idle, so move the mouse first
+    await page.mouse.move(640, 300);
+    await page.mouse.move(640, 320);
+    await page.waitForTimeout(900);
+    await page.click(`text=${label}`);
+    await page.waitForTimeout(8000);
+    const state = await readState(page);
+    check(
       `${label} fade ends in 8 s`,
-      !s.ramp && (level === null || Math.abs(s.now.level - level) < 0.01),
-      `level ${s.now.level}`,
+      !state.ramp && (level === null || Math.abs(state.now.level - level) < 0.01),
+      `level ${state.now.level}`,
     );
   }
-  await p.waitForTimeout(7000);
-  ok(
+}
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await ignoreLiveReload(page);
+  collectErrors(page, logs);
+  await page.goto(`http://127.0.0.1:${option('port', '5340')}/`);
+  await waitForControls(page, 90000);
+  check('hint shown after loading', (await caption(page)).startsWith('Scroll'));
+
+  const firstFrame = (await readState(page)).frames;
+  await page.waitForTimeout(2000);
+  console.log('     fps', ((await readState(page)).frames - firstFrame) / 2);
+
+  await checkCamera(page);
+  await checkSpots(page);
+  await checkLights(page);
+
+  await page.waitForTimeout(7000);
+  check(
     'buttons fade when idle',
-    await p.evaluate(() => document.querySelector('#ui').classList.contains('quiet')),
+    await page.evaluate(() => document.querySelector('#ui').classList.contains('quiet')),
   );
-} catch (e) {
-  bad.push(String(e));
-  console.error(String(e).slice(0, 600));
+} catch (error) {
+  failures.push(String(error));
+  console.error(String(error).slice(0, 600));
 } finally {
-  await b.close();
+  await browser.close();
 }
 if (logs.length) console.log([...new Set(logs)].join('\n').slice(0, 1200));
-process.exit(bad.length || logs.length ? 1 : 0);
+process.exit(failures.length || logs.length ? 1 : 0);

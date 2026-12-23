@@ -1,13 +1,16 @@
+// The visitor's camera: how mouse, touch and keys move someone who stands in front of a tank.
 import * as THREE from 'three/webgpu';
 import { WATER_N } from './render/glass';
 import { TANK, VIEWS } from './tank';
 
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+
 /** Follow a mouse ray from the air through the front pane, so clicks land where things appear. */
-export function bendRay(o: THREE.Vector3, d: THREE.Vector3) {
-  if (o.z <= 0 || d.z >= 0) return { origin: o, dir: d };
-  const origin = o.clone().addScaledVector(d, -o.z / d.z),
-    x = d.x / WATER_N,
-    y = d.y / WATER_N;
+export function bendRay(from: THREE.Vector3, towards: THREE.Vector3) {
+  if (from.z <= 0 || towards.z >= 0) return { origin: from, dir: towards };
+  const origin = from.clone().addScaledVector(towards, -from.z / towards.z);
+  const x = towards.x / WATER_N;
+  const y = towards.y / WATER_N;
   return { origin, dir: new THREE.Vector3(x, y, -Math.sqrt(1 - x * x - y * y)) };
 }
 
@@ -16,20 +19,39 @@ export interface Spot {
   name: string;
   at: THREE.Vector3;
   radius: number;
+  /** How near the eye comes: metres in front of the glass. */
   close: number;
-  /** how narrow to look, in degrees */ fov?: number;
+  /** How narrow to look, in degrees. */
+  fov?: number;
+  /** For fish: where it is now. */
   moving?: () => THREE.Vector3;
 }
+
 /** Stepping back always returns to the opening view. */
 const HOME = {
   eye: new THREE.Vector3(...(VIEWS.wide.eye as [number, number, number])),
   target: new THREE.Vector3(...(VIEWS.wide.target as [number, number, number])),
   fov: VIEWS.wide.fov as number,
 };
-const LIM = { x: TANK.width / 2 - 0.03, y0: 0.06, y1: TANK.water - 0.02, z0: 0.05, z1: 1.9 };
+/**
+ * Where the eye may go, in metres: left and right by x, height from y0 to y1, distance from z0 to
+ * z1.
+ */
+const EYE_LIMITS = { x: TANK.width / 2 - 0.03, y0: 0.06, y1: TANK.water - 0.02, z0: 0.05, z1: 1.9 };
+/**
+ * Leaning scales the distance to a plane this far behind the glass, so it slows down before the
+ * glass.
+ */
+const LEAN_DEPTH = 0.12;
+/** Pixels a pointer may wander and still count as a click. */
+const CLICK_SLOP = 5;
 
-/** Standing in front of a tank: slide along the glass, lean in, look around a little. The eye never leaves the front pane's outline. */
+/**
+ * Standing in front of a tank: slide along the glass, lean in, look around a little. The eye never
+ * leaves the front pane's outline.
+ */
 export class LeanIn {
+  /** Where the camera is now, without the sway. The `want` values are where it is heading. */
   eye = HOME.eye.clone();
   target = HOME.target.clone();
   fov = HOME.fov;
@@ -37,51 +59,76 @@ export class LeanIn {
   private wantTarget = HOME.target.clone();
   private wantFov = HOME.fov;
   private drag: { x: number; y: number; moved: number } | null = null;
+  /** Distance between two fingers in pixels; 0 when not pinching. */
   private pinch = 0;
   private pointers = new Map<number, PointerEvent>();
   /** False while something else holds the camera. */
   enabled = true;
+  /** Seconds since the visitor last did something. */
   idle = 0;
+  /** The moving thing the camera follows, if any. */
   following: Spot | null = null;
   spots: Spot[] = [];
+  /** Called with the name of what is leaned in on, or null when stepping back. */
   onFocus: (name: string | null) => void = () => {};
+  /**
+   * Called with the ray of a click, in the water. Return true to keep the click from choosing a
+   * spot.
+   */
   onClick: (origin: THREE.Vector3, dir: THREE.Vector3) => boolean = () => false;
 
   constructor(
-    private cam: THREE.PerspectiveCamera,
-    private el: HTMLElement,
+    private camera: THREE.PerspectiveCamera,
+    private element: HTMLElement,
   ) {
-    el.style.touchAction = 'none';
-    el.tabIndex = 0;
-    el.addEventListener('pointerdown', (e) => {
+    element.style.touchAction = 'none';
+    element.tabIndex = 0;
+    this.listenToPointers();
+    this.listenToWheel();
+    this.listenToKeys();
+  }
+
+  private listenToPointers() {
+    const { element } = this;
+    element.addEventListener('pointerdown', (e) => {
       if (!this.enabled) return;
-      el.setPointerCapture(e.pointerId);
+      element.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, e);
       this.drag = { x: e.clientX, y: e.clientY, moved: 0 };
       this.pinch = 0;
       this.idle = 0;
     });
-    el.addEventListener('pointermove', (e) => this.move(e));
+    element.addEventListener('pointermove', (e) => this.move(e));
     const up = (e: PointerEvent) => {
       this.pointers.delete(e.pointerId);
-      if (this.drag && this.drag.moved < 5 && e.type === 'pointerup' && !this.pointers.size) this.click(e);
+      const still = this.drag && this.drag.moved < CLICK_SLOP;
+      if (still && e.type === 'pointerup' && !this.pointers.size) this.click(e);
       this.drag = null;
     };
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener(
+    element.addEventListener('pointerup', up);
+    element.addEventListener('pointercancel', up);
+  }
+
+  private listenToWheel() {
+    this.element.addEventListener(
       'wheel',
       (e) => {
         e.preventDefault();
-        if (this.enabled) this.lean(Math.exp(e.deltaY * (e.ctrlKey ? 0.008 : 0.0011)), e.clientX, e.clientY);
+        if (!this.enabled) return;
+        // A pinch on a trackpad arrives as a wheel event with ctrlKey set, in much smaller steps.
+        this.lean(Math.exp(e.deltaY * (e.ctrlKey ? 0.008 : 0.0011)), e.clientX, e.clientY);
       },
       { passive: false },
     );
+  }
+
+  private listenToKeys() {
     addEventListener('keydown', (e) => {
-      if (!this.enabled || (e.key !== 'Escape' && (e.target as HTMLElement)?.closest?.('input, #back')))
-        return; // those keys belong to the panel and its sliders
+      if (!this.enabled) return;
+      // Other keys belong to the panel and its sliders while one of those has the focus.
+      if (e.key !== 'Escape' && (e.target as HTMLElement)?.closest?.('input, #back')) return;
       const step = 0.05 * Math.max(this.wantEye.z, 0.25);
-      const k: Record<string, () => void> = {
+      const actions: Record<string, () => void> = {
         Escape: () => this.home(),
         ArrowLeft: () => this.pan(-step, 0),
         ArrowRight: () => this.pan(step, 0),
@@ -91,52 +138,65 @@ export class LeanIn {
         '=': () => this.lean(0.85),
         '-': () => this.lean(1.18),
       };
-      if (k[e.key]) {
-        k[e.key]();
+      if (actions[e.key]) {
+        actions[e.key]();
         this.idle = 0;
         e.preventDefault();
       }
     });
   }
+
+  /** The line of sight through a screen point, bent at the glass. */
   private ray(x: number, y: number) {
-    const v = new THREE.Vector3((x / this.el.clientWidth) * 2 - 1, 1 - (y / this.el.clientHeight) * 2, 0.5)
-      .unproject(this.cam)
-      .sub(this.cam.position)
+    const { camera, element } = this;
+    const direction = new THREE.Vector3(
+      (x / element.clientWidth) * 2 - 1,
+      1 - (y / element.clientHeight) * 2,
+      0.5,
+    )
+      .unproject(camera)
+      .sub(camera.position)
       .normalize();
-    return bendRay(this.cam.position.clone(), v);
+    return bendRay(camera.position.clone(), direction);
   }
+
   /** The nearest spot under a screen point, or null. */
   pick(x: number, y: number): Spot | null {
     const { origin, dir } = this.ray(x, y);
-    let best: Spot | null = null,
-      near = Infinity;
-    for (const s of this.spots) {
-      const c = (s.moving ? s.moving() : s.at).clone().sub(origin),
-        along = c.dot(dir),
-        off = Math.sqrt(Math.max(c.lengthSq() - along * along, 0));
-      if (along > 0 && off < s.radius && along - s.radius < near) {
-        near = along - s.radius;
-        best = s;
+    let best: Spot | null = null;
+    let nearest = Infinity;
+    for (const spot of this.spots) {
+      const centre = (spot.moving ? spot.moving() : spot.at).clone().sub(origin);
+      const along = centre.dot(dir);
+      const off = Math.sqrt(Math.max(centre.lengthSq() - along * along, 0));
+      if (along > 0 && off < spot.radius && along - spot.radius < nearest) {
+        nearest = along - spot.radius;
+        best = spot;
       }
     }
     return best;
   }
+
   private click(e: PointerEvent) {
-    const r = this.ray(e.clientX, e.clientY);
-    if (this.onClick(r.origin, r.dir)) return;
-    const s = this.pick(e.clientX, e.clientY);
-    if (s) this.focus(s);
+    const { origin, dir } = this.ray(e.clientX, e.clientY);
+    if (this.onClick(origin, dir)) return;
+    const spot = this.pick(e.clientX, e.clientY);
+    if (spot) this.focus(spot);
   }
-  focus(s: Spot) {
-    const at = s.moving ? s.moving() : s.at;
-    this.following = s.moving ? s : null;
+
+  /** Lean in on a spot, and follow it if it moves. */
+  focus(spot: Spot) {
+    const at = spot.moving ? spot.moving() : spot.at;
+    this.following = spot.moving ? spot : null;
     this.wantTarget.copy(at);
-    this.wantFov = s.fov ?? 30;
-    this.wantEye.set(at.x * 0.96, at.y + 0.035, s.close);
+    this.wantFov = spot.fov ?? 30;
+    this.wantEye.set(at.x * 0.96, at.y + 0.035, spot.close);
     this.clamp();
     this.idle = 0;
-    this.onFocus(s.name);
+    this.onFocus(spot.name);
   }
+
+  /** Step back to the opening view. */
   home() {
     this.following = null;
     this.wantEye.copy(HOME.eye);
@@ -144,36 +204,48 @@ export class LeanIn {
     this.wantFov = HOME.fov;
     this.onFocus(null);
   }
+
   private move(e: PointerEvent) {
     if (!this.enabled) return;
     if (!this.pointers.has(e.pointerId)) {
-      this.el.style.cursor = this.pick(e.clientX, e.clientY) ? 'pointer' : 'grab';
+      this.element.style.cursor = this.pick(e.clientX, e.clientY) ? 'pointer' : 'grab';
       return;
     }
     this.pointers.set(e.pointerId, e);
     this.idle = 0;
     if (this.pointers.size === 2) {
-      const [a, b] = [...this.pointers.values()],
-        d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      if (this.pinch) this.lean(this.pinch / d, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
-      this.pinch = d;
-      if (this.drag) this.drag.moved = 99;
+      this.movePinch();
       return;
     }
     if (!this.drag) return;
-    const dx = e.clientX - this.drag.x,
-      dy = e.clientY - this.drag.y;
+    const dx = e.clientX - this.drag.x;
+    const dy = e.clientY - this.drag.y;
     this.drag.moved += Math.abs(dx) + Math.abs(dy);
     this.drag.x = e.clientX;
     this.drag.y = e.clientY;
-    if (this.drag.moved < 5) return;
-    const k = (2 * Math.tan((this.fov * Math.PI) / 360) * (this.wantEye.z + 0.2)) / this.el.clientHeight;
-    this.pan(-dx * k, dy * k);
+    if (this.drag.moved < CLICK_SLOP) return;
+    // Metres per pixel at a plane 20 cm behind the glass, so what is there stays under the pointer.
+    const scale =
+      (2 * Math.tan((this.fov * Math.PI) / 360) * (this.wantEye.z + 0.2)) / this.element.clientHeight;
+    this.pan(-dx * scale, dy * scale);
   }
+
+  private movePinch() {
+    const [a, b] = [...this.pointers.values()];
+    const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (this.pinch)
+      this.lean(this.pinch / distance, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+    this.pinch = distance;
+    if (this.drag) this.drag.moved = 99; // a pinch never ends in a click
+  }
+
+  /**
+   * Slide along the glass, in metres. Where the eye is stopped by its limits, the look still turns
+   * a little.
+   */
   private pan(dx: number, dy: number) {
     this.following = null;
-    const x = this.wantEye.x,
-      y = this.wantEye.y;
+    const { x, y } = this.wantEye;
     this.wantEye.x += dx;
     this.wantEye.y += dy;
     this.clamp();
@@ -181,40 +253,49 @@ export class LeanIn {
     this.wantTarget.y += (this.wantEye.y - y) * 0.92 + (dy - (this.wantEye.y - y)) * 0.35;
     this.clamp();
   }
-  /** Wheel or pinch: move towards what is under the cursor. */
-  lean(f: number, x = this.el.clientWidth / 2, y = this.el.clientHeight / 2) {
+
+  /**
+   * Wheel or pinch: move towards what is under the cursor. `factor` below 1 leans in, above 1 leans
+   * out.
+   */
+  lean(factor: number, x = this.element.clientWidth / 2, y = this.element.clientHeight / 2) {
     this.idle = 0;
-    const from = this.wantEye.z,
-      to = THREE.MathUtils.clamp((from + 0.12) * f - 0.12, LIM.z0, LIM.z1),
-      g = 1 - (to + 0.12) / (from + 0.12);
-    const { origin, dir } = this.ray(x, y),
-      hit = origin.clone().addScaledVector(dir, 0.22 / Math.max(-dir.z, 0.2));
-    if (g > 0) {
-      this.wantEye.x += (hit.x - this.wantEye.x) * g;
-      this.wantEye.y += (hit.y + 0.02 - this.wantEye.y) * g;
-      this.wantTarget.lerp(hit, g);
+    const from = this.wantEye.z;
+    const to = clamp((from + LEAN_DEPTH) * factor - LEAN_DEPTH, EYE_LIMITS.z0, EYE_LIMITS.z1);
+    const gain = 1 - (to + LEAN_DEPTH) / (from + LEAN_DEPTH);
+    const { origin, dir } = this.ray(x, y);
+    // The point under the cursor, taken 22 cm into the tank.
+    const hit = origin.clone().addScaledVector(dir, 0.22 / Math.max(-dir.z, 0.2));
+    if (gain > 0) {
+      this.wantEye.x += (hit.x - this.wantEye.x) * gain;
+      this.wantEye.y += (hit.y + 0.02 - this.wantEye.y) * gain;
+      this.wantTarget.lerp(hit, gain);
     } else {
-      const b = Math.min((to - from) / Math.max(HOME.eye.z - from, 0.05), 1);
+      // Leaning out drifts back towards the opening view.
+      const back = Math.min((to - from) / Math.max(HOME.eye.z - from, 0.05), 1);
       this.following = null;
-      this.wantEye.x += (HOME.eye.x - this.wantEye.x) * b;
-      this.wantEye.y += (HOME.eye.y - this.wantEye.y) * b;
-      this.wantTarget.lerp(HOME.target, b);
+      this.wantEye.x += (HOME.eye.x - this.wantEye.x) * back;
+      this.wantEye.y += (HOME.eye.y - this.wantEye.y) * back;
+      this.wantTarget.lerp(HOME.target, back);
     }
     this.wantEye.z = to;
-    this.wantFov = THREE.MathUtils.lerp(30, HOME.fov, THREE.MathUtils.smoothstep(to, 0.2, HOME.eye.z));
+    this.wantFov = lerp(30, HOME.fov, smoothstep(to, 0.2, HOME.eye.z));
     this.clamp();
     if (to > HOME.eye.z * 0.9) this.onFocus(null);
   }
+
+  /** Keeps the eye in front of the pane and the look inside the tank. */
   private clamp() {
-    const e = this.wantEye,
-      t = this.wantTarget;
-    e.x = THREE.MathUtils.clamp(e.x, -LIM.x, LIM.x);
-    e.y = THREE.MathUtils.clamp(e.y, LIM.y0, LIM.y1);
-    e.z = THREE.MathUtils.clamp(e.z, LIM.z0, LIM.z1);
-    t.x = THREE.MathUtils.clamp(t.x, -0.56, 0.56);
-    t.y = THREE.MathUtils.clamp(t.y, 0.05, 0.52);
-    t.z = THREE.MathUtils.clamp(t.z, -0.45, -0.05);
+    const { wantEye: eye, wantTarget: target } = this;
+    eye.x = clamp(eye.x, -EYE_LIMITS.x, EYE_LIMITS.x);
+    eye.y = clamp(eye.y, EYE_LIMITS.y0, EYE_LIMITS.y1);
+    eye.z = clamp(eye.z, EYE_LIMITS.z0, EYE_LIMITS.z1);
+    target.x = clamp(target.x, -0.56, 0.56);
+    target.y = clamp(target.y, 0.05, 0.52);
+    target.z = clamp(target.z, -0.45, -0.05);
   }
+
+  /** Go somewhere at once, without the glide. */
   jump(eye: readonly number[], target: readonly number[], fov: number) {
     this.following = null;
     this.wantEye.fromArray(eye as number[]);
@@ -225,37 +306,41 @@ export class LeanIn {
     this.fov = fov;
     this.apply(0, 0);
   }
-  /** Critically smooth approach, plus the slow sway of someone standing still. Returns distance to what is in focus. */
+
+  /** Smooth approach, plus the slow sway of someone standing still. `dt` and `t` in seconds. */
   update(dt: number, t: number, sway = 1) {
     this.idle += dt;
     if (this.following?.moving) {
-      const p = this.following.moving();
-      this.wantTarget.copy(p);
-      this.wantEye.x = p.x * 0.96;
-      this.wantEye.y = p.y + 0.02;
+      const at = this.following.moving();
+      this.wantTarget.copy(at);
+      this.wantEye.x = at.x * 0.96;
+      this.wantEye.y = at.y + 0.02;
       this.clamp();
     }
-    const a = 1 - Math.exp(-dt * (this.following ? 2.2 : 4.2));
-    this.eye.lerp(this.wantEye, a);
-    this.target.lerp(this.wantTarget, a);
-    this.fov += (this.wantFov - this.fov) * a;
+    const ease = 1 - Math.exp(-dt * (this.following ? 2.2 : 4.2));
+    this.eye.lerp(this.wantEye, ease);
+    this.target.lerp(this.wantTarget, ease);
+    this.fov += (this.wantFov - this.fov) * ease;
     this.apply(t, sway * Math.min(this.idle / 6, 1));
   }
+
+  /** Sets the camera. The sway grows with distance from the glass. */
   private apply(t: number, sway: number) {
-    const s = sway * (0.01 + 0.016 * this.eye.z),
-      c = this.cam;
-    c.position.set(
-      THREE.MathUtils.clamp(this.eye.x + Math.sin(t * 0.21) * s, -LIM.x, LIM.x),
-      Math.min(this.eye.y + Math.sin(t * 0.17 + 1) * s * 0.4, LIM.y1),
-      this.eye.z + Math.sin(t * 0.13 + 2) * s * 0.4,
+    const { camera } = this;
+    const reach = sway * (0.01 + 0.016 * this.eye.z);
+    camera.position.set(
+      clamp(this.eye.x + Math.sin(t * 0.21) * reach, -EYE_LIMITS.x, EYE_LIMITS.x),
+      Math.min(this.eye.y + Math.sin(t * 0.17 + 1) * reach * 0.4, EYE_LIMITS.y1),
+      this.eye.z + Math.sin(t * 0.13 + 2) * reach * 0.4,
     );
-    c.fov = this.fov;
-    c.lookAt(this.target);
-    c.updateProjectionMatrix();
-    c.updateMatrixWorld();
+    camera.fov = this.fov;
+    camera.lookAt(this.target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
   }
+
   /** Apparent distance to the focus point: water makes things look nearer. */
   get focus_() {
-    return Math.max(this.cam.position.z + Math.abs(this.target.z) * 0.72, 0.06);
+    return Math.max(this.camera.position.z + Math.abs(this.target.z) * 0.72, 0.06);
   }
 }

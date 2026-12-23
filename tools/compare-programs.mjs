@@ -1,62 +1,82 @@
-// Does a change alter the normal tank's graphics programs? Compares their text between two builds, on ports 5348 (old) and 5346 (new).
-import { chromium } from '@playwright/test';
-import { writeFileSync } from 'node:fs';
-const b = await chromium.launch({
-    args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist'],
-  }),
-  D = 'artifacts/';
-const get = async (port) => {
-  const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
-  p.on('pageerror', (e) => console.log(port, 'PAGE', e.message.slice(0, 300)));
-  p.on('console', (m) => m.type() === 'error' && console.log(port, m.text().slice(0, 300)));
-  await p.addInitScript(() => {
+// Does a change alter the normal tank's graphics programs? Compares their text between two builds.
+// Serve both first:
+//   node tools/share.mjs 5348 <old folder>
+//   node tools/share.mjs 5346 <new folder>
+// Programs found in only one build are written to artifacts/only-old.txt and
+// artifacts/only-new.txt.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { launchBrowser, waitForTank } from './browser.mjs';
+
+const OLD_PORT = 5348;
+const NEW_PORT = 5346;
+
+const browser = await launchBrowser();
+
+/** Loads the tank and returns the text of every shader module it makes, in order. */
+async function shaderCode(port) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.on('pageerror', (error) => console.log(port, 'PAGE', error.message.slice(0, 300)));
+  page.on('console', (message) => {
+    if (message.type() === 'error') console.log(port, message.text().slice(0, 300));
+  });
+  await page.addInitScript(() => {
     window.code = [];
-    const f = GPUDevice.prototype.createShaderModule;
-    GPUDevice.prototype.createShaderModule = function (d) {
-      window.code.push(d.code);
-      return f.call(this, d);
+    const createShaderModule = GPUDevice.prototype.createShaderModule;
+    GPUDevice.prototype.createShaderModule = function (descriptor) {
+      window.code.push(descriptor.code);
+      return createShaderModule.call(this, descriptor);
     };
   });
-  await p.goto(`http://127.0.0.1:${port}/`);
-  await p.waitForFunction(() => window.__reef?.full && window.__reef.frames > 30, null, { timeout: 45000 });
-  const c = await p.evaluate(() => window.code);
-  await p.close();
-  return c;
-};
-const [o, n] = [await get(5348), await get(5346)],
-  tidy = (s) =>
-    s
-      .replace(
-        /(node(Uniform|Var|Varying|Const|Buffer|Attribute)|NodeBuffer_|bufferAttribute|object|render|_)\d+\w*/g,
-        '$1#',
-      )
-      .replace(/\s+/g, ' ');
-const count = (a) => {
-    const m = new Map();
-    for (const x of a) m.set(x, (m.get(x) ?? 0) + 1);
-    return m;
-  },
-  cmp = (a, c, name) => {
-    const A = count(a),
-      C = count(c),
-      only = (X, Y) => [...X.keys()].filter((k) => !Y.has(k));
-    const x = only(A, C),
-      y = only(C, A);
-    console.log(
-      name,
-      '| old',
-      A.size,
-      'new',
-      C.size,
-      'different programs | only in old',
-      x.length,
-      'only in new',
-      y.length,
-    );
-    return [x, y];
-  };
-cmp(o, n, 'exact text');
-const [x, y] = cmp(o.map(tidy), n.map(tidy), 'ignoring numbering');
-writeFileSync(D + 'only-old.txt', x.join('\n=====\n'));
-writeFileSync(D + 'only-new.txt', y.join('\n=====\n'));
-await b.close();
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await waitForTank(page, 30, 45000);
+  const code = await page.evaluate(() => window.code);
+  await page.close();
+  return code;
+}
+
+/**
+ * Removes the running numbers three.js puts in names, which shift when anything is created earlier.
+ */
+const withoutNumbering = (code) =>
+  code
+    .replace(
+      /(node(Uniform|Var|Varying|Const|Buffer|Attribute)|NodeBuffer_|bufferAttribute|object|render|_)\d+\w*/g,
+      '$1#',
+    )
+    .replace(/\s+/g, ' ');
+
+/**
+ * Prints how two lists of programs differ and returns what is only in the old and only in the new
+ * one.
+ */
+function compare(oldCode, newCode, name) {
+  const oldPrograms = new Set(oldCode);
+  const newPrograms = new Set(newCode);
+  const onlyOld = [...oldPrograms].filter((code) => !newPrograms.has(code));
+  const onlyNew = [...newPrograms].filter((code) => !oldPrograms.has(code));
+  console.log(
+    name,
+    '| old',
+    oldPrograms.size,
+    'new',
+    newPrograms.size,
+    'different programs | only in old',
+    onlyOld.length,
+    'only in new',
+    onlyNew.length,
+  );
+  return [onlyOld, onlyNew];
+}
+
+const oldCode = await shaderCode(OLD_PORT);
+const newCode = await shaderCode(NEW_PORT);
+compare(oldCode, newCode, 'exact text');
+const [onlyOld, onlyNew] = compare(
+  oldCode.map(withoutNumbering),
+  newCode.map(withoutNumbering),
+  'ignoring numbering',
+);
+mkdirSync('artifacts', { recursive: true });
+writeFileSync('artifacts/only-old.txt', onlyOld.join('\n=====\n'));
+writeFileSync('artifacts/only-new.txt', onlyNew.join('\n=====\n'));
+await browser.close();

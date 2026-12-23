@@ -1,3 +1,7 @@
+/**
+ * The flat front pane. Water bends light at the glass, so everything in the tank looks closer than it is.
+ * Materials made with `InTank` are drawn where they appear to be and lit where they really are.
+ */
 import * as THREE from 'three/webgpu';
 import {
   float,
@@ -18,19 +22,27 @@ import {
   vec4,
 } from 'three/tsl';
 import { stage, swap } from './stage';
-const Fn = FnT as any;
 
+const Fn = FnT as any; // three's types for TSL are incomplete
+
+/** Refractive index of sea water. */
 export const WATER_N = 1.339;
 
-/** Where a point P under water appears to be, seen by an eye E in air through the flat front pane at z = 0.
- *  Solves Snell's law by Newton steps; derivation and error table in docs/m0/RENDERING.md section 5. */
+/**
+ * Where a point P under water appears to be, seen by an eye E in air through the flat front pane at
+ * z = 0. Solves Snell's law by Newton steps; derivation and error table in docs/m0/RENDERING.md section 5.
+ *
+ * The letters are those of the derivation: d depth of P behind the pane, e distance of the eye in front
+ * of it, r distance between the two along the pane, t tangent of the angle in air, and
+ * g = 1 / sqrt(n2 + k t^2), so that t g is the tangent in water.
+ */
 const seen: any = Fn(
   ([P, E]: any) => {
-    const n2 = WATER_N * WATER_N,
-      k = n2 - 1;
-    const d = P.z.negate().max(0).toVar(),
-      e = E.z.max(1e-3).toVar(),
-      r = P.xy.sub(E.xy).length().toVar();
+    const n2 = WATER_N * WATER_N;
+    const k = n2 - 1;
+    const d = P.z.negate().max(0).toVar();
+    const e = E.z.max(1e-3).toVar();
+    const r = P.xy.sub(E.xy).length().toVar();
     const t = r.div(e.add(d.div(WATER_N))).toVar();
     for (let i = 0; i < 3; i++) {
       const g = t.mul(t).mul(k).add(n2).inverseSqrt();
@@ -47,15 +59,19 @@ const seen: any = Fn(
   },
   { P: 'vec3', E: 'vec3', return: 'vec3' },
 );
+/** Apparent position of the world point P for the eye E. The tour can switch the bending off. */
 export const apparentWorld = (P: any, E: any): any => {
-  const at = seen(P, E);
-  return swap('vec3', at, mix(P, at, stage.bend));
+  const apparent = seen(P, E);
+  return swap('vec3', apparent, mix(P, apparent, stage.bend));
 };
 
-/** The same solve on the CPU, for tests and picking. */
+/**
+ * The same solve on the CPU, for tests and picking: the tangent `t` in air and the apparent depth `z`, from
+ * the depth `d`, the distance along the pane `r` and the eye distance `e`.
+ */
 export function apparentDepth(d: number, r: number, e: number) {
-  const n2 = WATER_N ** 2,
-    k = n2 - 1;
+  const n2 = WATER_N ** 2;
+  const k = n2 - 1;
   let t = r / (e + d / WATER_N);
   for (let i = 0; i < 3; i++) {
     const g = 1 / Math.sqrt(n2 + k * t * t);
@@ -64,7 +80,10 @@ export function apparentDepth(d: number, r: number, e: number) {
   return { t, z: d / Math.sqrt(n2 + k * t * t) };
 }
 
-/** Mixin: draws a material as seen through the front pane, while lights, shadows and caustics keep the true position. */
+/**
+ * Mixin: draws a material as seen through the front pane, while lights, shadows and caustics keep the
+ * true position.
+ */
 export const InTank = <T extends new (...a: any[]) => THREE.NodeMaterial>(Base: T) =>
   class extends (Base as any) {
     static get type() {
@@ -73,7 +92,10 @@ export const InTank = <T extends new (...a: any[]) => THREE.NodeMaterial>(Base: 
     get isInTank() {
       return true;
     }
-    /** Any node on a material tells three.js to refresh its uniforms every frame. Without one, the mirrors keep the light and haze of the first frame. */
+    /**
+     * Any node on a material tells three.js to refresh its uniforms every frame. Without one, the mirrors
+     * keep the light and haze of the first frame.
+     */
     liveNode = float(1);
     setupPositionView() {
       return cameraViewMatrix.mul(
@@ -91,33 +113,40 @@ export class TankVelocityNode extends (THREE as any).VelocityNode {
   static get type() {
     return 'TankVelocityNode';
   }
+  /** Eye position now and one frame ago, and the present view matrix. */
   eye: any;
   previousEye: any;
   view: any;
-  private m = new THREE.Matrix4();
+  private scratch = new THREE.Matrix4();
   constructor() {
     super();
-    const u = (v: any) => (uniform(v) as any).setGroup(renderGroup);
-    this.eye = u(new THREE.Vector3());
-    this.previousEye = u(new THREE.Vector3());
-    this.view = u(new THREE.Matrix4());
+    const frameUniform = (value: any) => (uniform(value) as any).setGroup(renderGroup);
+    this.eye = frameUniform(new THREE.Vector3());
+    this.previousEye = frameUniform(new THREE.Vector3());
+    this.view = frameUniform(new THREE.Matrix4());
   }
   update(frame: any) {
     super.update(frame);
-    const s = this as any;
+    const self = this as any; // the parent's members are not in its types
     this.view.value.copy(frame.camera.matrixWorldInverse);
     this.eye.value.setFromMatrixPosition(frame.camera.matrixWorld);
-    this.previousEye.value.setFromMatrixPosition(this.m.copy(s.previousCameraViewMatrix.value).invert());
+    this.previousEye.value.setFromMatrixPosition(
+      this.scratch.copy(self.previousCameraViewMatrix.value).invert(),
+    );
   }
   setup(builder: any) {
-    const s = this as any,
-      see = builder.material.isInTank ? apparentWorld : (P: any) => P;
-    const now = (modelWorldMatrix as any).mul(positionLocal).xyz,
-      was = s.previousModelWorldMatrix.mul(vec4(positionPrevious as any, 1)).xyz;
-    const a = varying(s.currentProjectionMatrix.mul(this.view).mul(vec4(see(now, this.eye), 1))) as any;
-    const b = varying(
-      s.previousProjectionMatrix.mul(s.previousCameraViewMatrix).mul(vec4(see(was, this.previousEye), 1)),
+    const self = this as any;
+    const appear = builder.material.isInTank ? apparentWorld : (P: any) => P;
+    const now = (modelWorldMatrix as any).mul(positionLocal).xyz;
+    const before = self.previousModelWorldMatrix.mul(vec4(positionPrevious as any, 1)).xyz;
+    const clipNow = varying(
+      self.currentProjectionMatrix.mul(this.view).mul(vec4(appear(now, this.eye), 1)),
     ) as any;
-    return sub(a.xy.div(a.w), b.xy.div(b.w));
+    const clipBefore = varying(
+      self.previousProjectionMatrix
+        .mul(self.previousCameraViewMatrix)
+        .mul(vec4(appear(before, this.previousEye), 1)),
+    ) as any;
+    return sub(clipNow.xy.div(clipNow.w), clipBefore.xy.div(clipBefore.w));
   }
 }

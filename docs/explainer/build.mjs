@@ -1,83 +1,104 @@
-// Builds index.html from page.src.html:  node docs/explainer/build.mjs
-// <x-code file="path" cap="...">  lines of code, each optionally followed by " ¦ note"  </x-code>
-// Every piece of quoted code (split at "…") must exist in the real file, ignoring white space, or the build stops.
-import { readFileSync, writeFileSync } from 'node:fs';
+// Builds the explainer page from page.src.html, and checks that every line of code it quotes is real.
+//   node docs/explainer/build.mjs               writes index.html beside this file
+//   node docs/explainer/build.mjs <folder>      also copies the finished page there
+//
+// Marks used in page.src.html:
+//   <x-code file="path" cap="...">              quoted code; each line may end with " ¦ note"
+//   <x-do>...</x-do>                            something to paste, with a Copy button
+//   [[range id|label|min|max|step|value|unit]]  a slider
+//
+// Quoted code may skip parts with "…". Every remaining piece must exist in the named file, ignoring
+// white space, or the build stops: a teaching page must not drift from the code.
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-const here = dirname(fileURLToPath(import.meta.url)),
-  root = resolve(here, '../..'),
-  esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-let bad = 0,
-  count = 0;
-const tight = (s) => s.replace(/\s+/g, '');
-function lines(file, code) {
-  // first and last source line of the quoted pieces
-  const src = readFileSync(resolve(root, file), 'utf8'),
-    map = [];
-  let line = 1,
-    flat = '';
-  for (const ch of src) {
-    if (ch === '\n') line++;
-    else if (!/\s/.test(ch)) {
-      flat += ch;
-      map.push(line);
-    }
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '../..');
+const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const withoutSpace = (text) => text.replace(/\s+/g, '');
+
+let quotes = 0;
+let wrongQuotes = 0;
+
+/** Finds quoted code in its source file and says which lines it came from. */
+function findLines(file, code) {
+  const source = readFileSync(resolve(root, file), 'utf8');
+  const lineOf = []; // line number of each character that is not white space
+  let line = 1;
+  for (const character of source) {
+    if (character === '\n') line++;
+    else if (!/\s/.test(character)) lineOf.push(line);
   }
-  let lo = Infinity,
-    hi = 0,
-    from = 0;
-  for (const part of code.split('…').map(tight).filter(Boolean)) {
-    let at = flat.indexOf(part, from);
-    if (at < 0) at = flat.indexOf(part);
+  const flat = withoutSpace(source);
+  let first = Infinity;
+  let last = 0;
+  let from = 0;
+  for (const piece of code.split('…').map(withoutSpace).filter(Boolean)) {
+    let at = flat.indexOf(piece, from);
+    if (at < 0) at = flat.indexOf(piece);
     if (at < 0) {
-      bad++;
-      console.error(`NOT IN ${file}: ${part.slice(0, 90)}`);
+      wrongQuotes++;
+      console.error(`NOT IN ${file}: ${piece.slice(0, 90)}`);
       continue;
     }
-    from = at + part.length;
-    lo = Math.min(lo, map[at]);
-    hi = Math.max(hi, map[from - 1]);
+    from = at + piece.length;
+    first = Math.min(first, lineOf[at]);
+    last = Math.max(last, lineOf[from - 1]);
   }
-  return lo === hi ? `line ${lo}` : `lines ${lo} to ${hi}`;
+  return first === last ? `line ${first}` : `lines ${first} to ${last}`;
 }
-const paint = (s) =>
-  esc(s).replace(
-    /(\/\/.*$|#(?![0-9a-f]{6}).*$)|('[^']*'|`[^`]*`)|\b(const|let|for|if|else|while|return|new|await|async|function|def|in|of|import|export|class|this)\b|\b(0b[01]+|\d[\d.e-]*)\b/g,
-    (m, c, q, k, n) => (c ? `<i>${m}</i>` : q ? `<q>${m}</q>` : k ? `<b>${m}</b>` : n ? `<u>${m}</u>` : m),
-  );
-let html = readFileSync(resolve(here, 'page.src.html'), 'utf8');
-html = html.replace(/<x-code file="([^"]+)" cap="([^"]+)">\n?([\s\S]*?)<\/x-code>/g, (_, file, cap, body) => {
-  count++;
-  let n = 0;
-  const notes = [],
-    rows = body
-      .replace(/\s+$/, '')
-      .split('\n')
-      .map((l) => {
-        const [code, note] = l.split('¦');
-        if (note) {
-          notes.push(note.trim());
-          n++;
-        }
-        return { code: code.replace(/\s+$/, ''), n: note ? n : 0 };
-      });
-  const where = lines(file, rows.map((r) => r.code).join('\n'));
-  return `<figure class="code"><figcaption><b>${cap}</b><span>${file}, ${where}</span></figcaption><div><pre tabindex="0"><code>${rows.map((r) => paint(r.code) + (r.n ? ` <s>${r.n}</s>` : '')).join('\n')}</code></pre><ol>${notes.map((x) => `<li>${x}</li>`).join('')}</ol></div></figure>`;
-});
-// [[range id|label|min|max|step|value|unit]]
-html = html.replace(
-  /\[\[range ([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|([^\]]*)\]\]/g,
-  (_, id, label, a, b, st, v, unit) =>
-    `<label for="${id}"><span>${label} <output id="${id}-o" data-u="${unit}">${v}${unit}</output></span><input type="range" id="${id}" min="${a}" max="${b}" step="${st}" value="${v}"></label>`,
-);
-html = html.replace(
-  /<x-do>([\s\S]*?)<\/x-do>/g,
-  (_, c) =>
-    `<div class="do"><pre tabindex="0"><code>${esc(c.trim())}</code></pre><button type="button" class="copy">Copy</button></div>`,
-);
-if (bad) {
-  console.error(`${bad} quoted piece(s) do not match the source`);
+
+/** Very small syntax colouring: comments, strings, keywords and numbers. */
+function colour(code) {
+  const tokens =
+    /(\/\/.*$|#(?![0-9a-f]{6}).*$)|('[^']*'|`[^`]*`)|\b(const|let|for|if|else|while|return|new|await|async|function|def|in|of|import|export|class|this)\b|\b(0b[01]+|\d[\d.e-]*)\b/g;
+  return escapeHtml(code).replace(tokens, (match, comment, string, keyword, number) => {
+    if (comment) return `<i>${match}</i>`;
+    if (string) return `<q>${match}</q>`;
+    if (keyword) return `<b>${match}</b>`;
+    return number ? `<u>${match}</u>` : match;
+  });
+}
+
+function codeFigure(_, file, caption, body) {
+  quotes++;
+  const notes = [];
+  const rows = body
+    .replace(/\s+$/, '')
+    .split('\n')
+    .map((row) => {
+      const [code, note] = row.split('¦');
+      if (note) notes.push(note.trim());
+      return { code: code.replace(/\s+$/, ''), note: note ? notes.length : 0 };
+    });
+  const where = findLines(file, rows.map((row) => row.code).join('\n'));
+  const code = rows.map((row) => colour(row.code) + (row.note ? ` <s>${row.note}</s>` : '')).join('\n');
+  const list = notes.map((note) => `<li>${note}</li>`).join('');
+  return `<figure class="code"><figcaption><b>${caption}</b><span>${file}, ${where}</span></figcaption><div><pre tabindex="0"><code>${code}</code></pre><ol>${list}</ol></div></figure>`;
+}
+
+const slider = (_, id, label, min, max, step, value, unit) =>
+  `<label for="${id}"><span>${label} <output id="${id}-o" data-u="${unit}">${value}${unit}</output></span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
+
+const copyBox = (_, text) =>
+  `<div class="do"><pre tabindex="0"><code>${escapeHtml(text.trim())}</code></pre><button type="button" class="copy">Copy</button></div>`;
+
+const html = readFileSync(resolve(here, 'page.src.html'), 'utf8')
+  .replace(/<x-code file="([^"]+)" cap="([^"]+)">\n?([\s\S]*?)<\/x-code>/g, codeFigure)
+  .replace(/\[\[range ([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|([^\]]*)\]\]/g, slider)
+  .replace(/<x-do>([\s\S]*?)<\/x-do>/g, copyBox);
+
+if (wrongQuotes) {
+  console.error(`${wrongQuotes} quoted piece(s) do not match the source`);
   process.exit(1);
 }
 writeFileSync(resolve(here, 'index.html'), html);
-console.log(`index.html: ${count} code quotes checked, ${(html.length / 1024).toFixed(0)} KB`);
+console.log(`index.html: ${quotes} code quotes checked, ${(html.length / 1024).toFixed(0)} KB`);
+
+const target = process.argv[2];
+if (target) {
+  mkdirSync(target, { recursive: true });
+  for (const name of ['index.html', 'app.js', 'style.css', 'img'])
+    cpSync(resolve(here, name), resolve(target, name), { recursive: true });
+}

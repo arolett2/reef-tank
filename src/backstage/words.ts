@@ -1,6 +1,8 @@
-// The nine steps of the behind-the-scenes tour. Each one adds a layer, so the last is the finished tank.
+// The words of the behind-the-scenes tour: its nine steps with their controls, and the stops of the last
+// step's slider. What a control does is in index.ts, under the same id.
 import type { Layer } from '../render/stage';
 
+/** One control in the panel. `layer` is a switch for one layer of the picture. */
 export type Control =
   | { kind: 'layer'; layer: Layer | 'mirrors'; label: string; note: string }
   | {
@@ -24,21 +26,29 @@ export type Control =
   | { kind: 'button'; id: string; label: string };
 export interface Step {
   id: string;
+  /** Short name for the tab. */
   name: string;
   title: string;
+  /** Paragraphs, as HTML. */
   text: string[];
   controls: Control[];
+  /** What to try, as HTML. */
   look: string;
-  code: [string, string][];
-  /** `outside`, `front`, or the name of the coral to lean in on. */ seat: string;
-  /** Eye distance from the glass and angle of view, when the usual ones are too far off. */ close?: [
-    number,
-    number,
-  ];
-  /** Layers that differ from the finished tank. */ base: Partial<Record<Layer, number>>;
+  /** Source files to read, each with what is in it. */
+  code: [file: string, what: string][];
+  /** `outside`, `front`, or the name of the coral to lean in on. */
+  seat: string;
+  /** Eye distance from the glass and angle of view, when the usual ones are too far off. */
+  close?: [distance: number, fov: number];
+  /** Layers that differ from the finished tank. */
+  base: Partial<Record<Layer, number>>;
+  /** Whether the surface and side panes mirror; yes if left out. */
   mirrors?: boolean;
-  /** Where the before/after line starts; none if this step has no use for it. */ wipe?: number;
+  /** Where the before/after line starts; none if this step has no use for it. */
+  wipe?: number;
 }
+
+/** Shapes and lamps only, without the finer effects of light. */
 const BARE = { ripples: 0, glow: 0, flesh: 0, shade: 0, haze: 0 } as const;
 
 export const STEPS: Step[] = [
@@ -75,7 +85,7 @@ export const STEPS: Step[] = [
     look: 'Drag to walk round the back. The back wall vanishes: flat cards are only drawn from their front side, because nobody was meant to stand there.',
     code: [
       ['src/scene/shell.ts', 'glass, lamps, room'],
-      ['src/scene/aquascape.ts', 'where every rock and coral stands'],
+      ['src/scene/layout.ts', 'where every rock and coral stands'],
     ],
   },
   {
@@ -276,7 +286,7 @@ export const STEPS: Step[] = [
     ],
     look: 'Slide Body wave to Stiff. The fish still go where they want, but they glide like toys on a string. Mind and body are separate programs.',
     code: [
-      ['src/fish/mind.ts', 'choosing and steering'],
+      ['src/fish/fish.ts', 'choosing and steering'],
       ['src/fish/body.ts', 'the wave that bends the mesh'],
     ],
   },
@@ -397,8 +407,8 @@ export const STEPS: Step[] = [
   },
 ];
 
-/** The last step's slider: what each stop adds, on top of the ones before. */
-const NONE: Partial<Record<Layer, number>> = {
+/** Where the last step's slider starts: bare triangles. */
+const TRIANGLES: Partial<Record<Layer, number>> = {
   paint: 0,
   bump: 0,
   shadow: 0,
@@ -413,6 +423,7 @@ const NONE: Partial<Record<Layer, number>> = {
   grade: 0,
   facets: 1,
 };
+/** The last step's slider: what each stop adds, on top of the ones before. */
 export const BUILD: { name: string; adds: Partial<Record<Layer, number>>; mirrors?: boolean }[] = [
   { name: 'Triangles', adds: {} },
   { name: 'Smooth surfaces', adds: { facets: 0 } },
@@ -425,14 +436,14 @@ export const BUILD: { name: string; adds: Partial<Record<Layer, number>>; mirror
   { name: 'Water: bending, haze, mirrors', adds: { haze: 1, bend: 1 }, mirrors: true },
   { name: 'Lens and film colour: finished', adds: { lens: 1, grade: 1 } },
 ];
-export const buildAt = (n: number) => ({
-  look: Object.assign({}, NONE, ...BUILD.slice(0, n + 1).map((b) => b.adds)) as Partial<
-    Record<Layer, number>
-  >,
-  mirrors: BUILD.slice(0, n + 1).some((b) => b.mirrors),
-});
+/** Everything the stops up to and including `stop` have added. */
+export const buildAt = (stop: number) => {
+  const added = BUILD.slice(0, stop + 1);
+  const look: Partial<Record<Layer, number>> = Object.assign({}, TRIANGLES, ...added.map((b) => b.adds));
+  return { look, mirrors: added.some((b) => b.mirrors) };
+};
 
-/** Plain words for what a fish's mind is doing. */
+/** Plain words for what a fish's mind is doing, by the name of its state. */
 export const DOING: Record<string, string> = {
   start: 'deciding',
   amble: 'wandering',

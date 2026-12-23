@@ -1,3 +1,4 @@
+/** Living tissue: skin, flesh and glowing pigments. Used by the corals and, extended, by the fish. */
 import * as THREE from 'three/webgpu';
 import {
   Fn,
@@ -20,46 +21,133 @@ import { extra, kit, on, stage, swap } from './stage';
 import type { ReefLights } from './water';
 
 type Pigment = keyof typeof PIGMENT;
-const EFFICIENCY = 0.05; // radiant re-emission per unit absorbed, docs/m0/CORAL.md 4.3
-export const GLOW_GAIN = 3; // artistic: 1 is the physical estimate, 3 is the limit set in CORAL.md (efficiency 0.15)
+/** Radiant re-emission per unit absorbed, docs/m0/CORAL.md 4.3. */
+const EFFICIENCY = 0.05;
+/** Artistic: 1 is the physical estimate, 3 is the limit set in CORAL.md (efficiency 0.15). */
+export const GLOW_GAIN = 3;
+/** Share of the arriving light a matt surface sends in any one direction, per unit of its colour. */
+const LAMBERT = 1 / Math.PI;
 
+/** What a skin looks like in the tour once its paint is taken off. */
 const CLAY = vec3(0.36, 0.345, 0.33);
 /** Direction a triangle really faces, in the world: every pixel of one triangle agrees. */
 const facet = () => (positionWorld.dFdx() as any).cross(positionWorld.dFdy()).normalize();
 
-/** Living tissue: diffuse skin, light carried through thin parts, and pigments that turn the lamp's blue into their own colour.
- *  Glow uses the light that really arrives (shadow, ripples, falloff), so it is never painted-on brightness. */
+/** What `LivingMaterial` adds to the stock lighting. Nodes are null where a surface lacks that part. */
+interface Tissue {
+  glow: any;
+  flesh: any;
+  thicknessMM: any;
+  wrap: any;
+  scatter: any;
+  /** Gives light back the red and green that the lamp's screen colour leaves out. */
+  fullColour: (light: any) => any;
+}
+
+/** Adds glow and light through the flesh to what each lamp does. */
+function addToDirect(model: any, tissue: Tissue) {
+  const { glow, flesh, thicknessMM, wrap, scatter, fullColour } = tissue;
+  const stockDirect = model.direct;
+  model.direct = function (light: any, builder: any) {
+    const facing = normalView.dot(light.lightDirection).toVar();
+    const out = light.reflectedLight.directDiffuse;
+    if (glow)
+      out.addAssign(
+        glow
+          .mul(light.lightColor.b)
+          .mul(
+            facing
+              .add(wrap)
+              .div(wrap.add(1))
+              .saturate()
+              .add(thicknessMM ? (exp(thicknessMM.negate().div(1.0)) as any).mul(0.35) : 0),
+          )
+          .mul(LAMBERT),
+      );
+    if (flesh && thicknessMM) {
+      // Light arriving on the far side, reddened by the depth of flesh it crossed. The divisor is how far
+      // red, green and blue get, in mm.
+      const through = exp(
+        vec3(thicknessMM)
+          .negate()
+          .div(vec3(1.5, 1.0, 0.7)),
+      );
+      const fromBehind = facing.negate().mul(0.75).add(0.4).saturate();
+      out.addAssign(
+        flesh
+          .mul(through)
+          .mul(fromBehind)
+          .mul(fullColour(light.lightColor))
+          .mul(0.55 / Math.PI),
+      );
+    }
+    // Light that has bounced between and through neighbouring fingers arrives from all sides: soft, and
+    // coloured by the flesh.
+    if (scatter && flesh) out.addAssign(flesh.mul(scatter).mul(fullColour(light.lightColor)).mul(LAMBERT));
+    stockDirect.call(this, light, builder);
+  };
+}
+
+/** The same for the light that comes from all around. */
+function addToIndirect(model: any, tissue: Tissue) {
+  const { glow, flesh, scatter, fullColour } = tissue;
+  const stockIndirect = model.indirectDiffuse;
+  model.indirectDiffuse = function (builder: any) {
+    const { irradiance, reflectedLight } = builder.context;
+    if (glow) reflectedLight.indirectDiffuse.addAssign(glow.mul(irradiance.b).mul(LAMBERT));
+    if (scatter && flesh)
+      reflectedLight.indirectDiffuse.addAssign(
+        flesh.mul(scatter).mul(2).mul(fullColour(irradiance)).mul(LAMBERT),
+      );
+    stockIndirect.call(this, builder);
+  };
+}
+
+/**
+ * Living tissue: diffuse skin, light carried through thin parts, and pigments that turn the lamp's blue
+ * into their own colour. Glow uses the light that really arrives (shadow, ripples, falloff), so it is
+ * never painted-on brightness.
+ */
 export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as any) {
   static get type() {
     return 'LivingMaterial';
   }
+  /** Colour given off per unit of blue light that arrives. */
   glowNode: any = null;
+  /** Colour of the flesh, for light that passes through it. */
   tissueNode: any = null;
+  /** Thickness of the flesh in millimetres. */
   thicknessMM: any = null;
+  /** How far the glow reaches round to the side that faces away from the lamp. */
   wrapNode: any = float(0.35);
+  /** Strength of light that has wandered between neighbouring parts and arrives from all sides. */
   scatterNode: any = null;
   /** Red and green of the lamp that its screen colour leaves out, per unit of blue (see resolveMix). */
   spillNode: any = null;
-  /** For the behind-the-scenes view: `hintNode` shows the numbers a skin is coloured from; `bumpy` says the normal comes from a picture and can be left out. */
+  /**
+   * For the behind-the-scenes view: `hintNode` shows the numbers a skin is coloured from; `bumpy` says
+   * the normal comes from a picture and can be left out.
+   */
   hintNode: any = null;
   bumpy = false;
   _shadow: any = null;
   get receivedShadowNode() {
-    const f = this._shadow;
-    return kit.in ? (shadow: any) => (f ? f(shadow) : shadow).sub(1).mul(on('shadow')).add(1) : f;
+    const own = this._shadow;
+    return kit.in ? (shadow: any) => (own ? own(shadow) : shadow).sub(1).mul(on('shadow')).add(1) : own;
   }
-  set receivedShadowNode(f: any) {
-    this._shadow = f;
+  set receivedShadowNode(shadowFunction: any) {
+    this._shadow = shadowFunction;
   }
   setupDiffuseColor(builder: any) {
     super.setupDiffuseColor(builder);
     if (!kit.in) return;
-    const c = (diffuseColor as any).rgb;
+    const colour = (diffuseColor as any).rgb;
     If(stage.paint.lessThan(1).or(stage.hint.greaterThan(0)), () => {
-      c.assign(mix(mix(CLAY, c, on('paint')), this.hintNode ?? CLAY.mul(0.25), extra('hint')));
+      colour.assign(mix(mix(CLAY, colour, on('paint')), this.hintNode ?? CLAY.mul(0.25), extra('hint')));
     });
     If(stage.facets.greaterThan(0), () => {
-      c.mulAssign(
+      // each triangle a little lighter or darker, by an arbitrary function of its direction
+      colour.mulAssign(
         mix(
           float(1),
           sin(facet().dot(vec3(31, 47, 59)))
@@ -71,114 +159,71 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
     });
   }
   setupNormal(builder: any) {
-    const full = super.setupNormal(builder),
-      bumpy = this.bumpy;
+    const full = super.setupNormal(builder);
+    const bumpy = this.bumpy;
     if (!kit.in) return full;
     return (Fn as any)(() => {
-      const n = (full as any).toVar();
+      const normal = (full as any).toVar();
       if (bumpy)
         If(stage.bump.lessThan(1), () => {
-          n.assign((mix(normalViewGeometry, n, on('bump')) as any).normalize());
+          normal.assign((mix(normalViewGeometry, normal, on('bump')) as any).normalize());
         });
       If(stage.facets.greaterThan(0), () => {
         const flat = (cameraViewMatrix as any).transformDirection(facet());
-        n.assign((mix(n, flat.mul(flat.dot(normalViewGeometry).sign()), extra('facets')) as any).normalize());
+        normal.assign(
+          (mix(normal, flat.mul(flat.dot(normalViewGeometry).sign()), extra('facets')) as any).normalize(),
+        );
       });
-      return n;
+      return normal;
     })();
   }
   setupLightingModel(builder: any) {
-    const model = super.setupLightingModel(builder),
-      glow = this.glowNode,
-      tissue = this.tissueNode,
-      mm = this.thicknessMM,
-      w = this.wrapNode,
-      scatter = this.scatterNode,
-      spill = this.spillNode,
-      full = (c: any) => (spill ? c.add(spill.mul(c.b)) : c);
-    const direct = model.direct,
-      indirect = model.indirectDiffuse,
-      G = glow && kit.in ? glow.mul(on(spill ? 'paint' : 'glow')) : glow,
-      F = tissue && kit.in ? tissue.mul(on('flesh')) : tissue; // a fish's `glow` is lamp colour, not pigment
-    model.direct = function (d: any, b: any) {
-      const nl = normalView.dot(d.lightDirection).toVar(),
-        out = d.reflectedLight.directDiffuse;
-      if (glow)
-        out.addAssign(
-          G.mul(d.lightColor.b)
-            .mul(
-              nl
-                .add(w)
-                .div(w.add(1))
-                .saturate()
-                .add(mm ? (exp(mm.negate().div(1.0)) as any).mul(0.35) : 0),
-            )
-            .mul(1 / Math.PI),
-        );
-      if (tissue && mm) {
-        // light arriving on the far side, reddened by the depth of flesh it crossed
-        const through = exp(
-            vec3(mm)
-              .negate()
-              .div(vec3(1.5, 1.0, 0.7)),
-          ),
-          back = nl.negate().mul(0.75).add(0.4).saturate();
-        out.addAssign(
-          F.mul(through)
-            .mul(back)
-            .mul(full(d.lightColor))
-            .mul(0.55 / Math.PI),
-        );
-      }
-      // Light that has bounced between and through neighbouring fingers arrives from all sides: soft, and coloured by the flesh.
-      if (scatter && tissue)
-        out.addAssign(
-          F.mul(scatter)
-            .mul(full(d.lightColor))
-            .mul(1 / Math.PI),
-        );
-      direct.call(this, d, b);
+    const model = super.setupLightingModel(builder);
+    const glow = this.glowNode;
+    const flesh = this.tissueNode;
+    const spill = this.spillNode;
+    const tissue: Tissue = {
+      // a fish's `glow` is lamp colour, not pigment, so it goes with the paint
+      glow: glow && kit.in ? glow.mul(on(spill ? 'paint' : 'glow')) : glow,
+      flesh: flesh && kit.in ? flesh.mul(on('flesh')) : flesh,
+      thicknessMM: this.thicknessMM,
+      wrap: this.wrapNode,
+      scatter: this.scatterNode,
+      fullColour: (light: any) => (spill ? light.add(spill.mul(light.b)) : light),
     };
-    model.indirectDiffuse = function (b: any) {
-      const { irradiance, reflectedLight } = b.context;
-      if (glow) reflectedLight.indirectDiffuse.addAssign(G.mul(irradiance.b).mul(1 / Math.PI));
-      if (scatter && tissue)
-        reflectedLight.indirectDiffuse.addAssign(
-          F.mul(scatter)
-            .mul(2)
-            .mul(full(irradiance))
-            .mul(1 / Math.PI),
-        );
-      indirect.call(this, b);
-    };
+    addToDirect(model, tissue);
+    addToIndirect(model, tissue);
     return model;
   }
 }
 
-/** Pigment colour as a uniform that follows the lamp mix: emission per unit of the lamp's blue, the one channel every setting has. */
+/**
+ * Pigment colour as a uniform that follows the lamp mix: emission per unit of the lamp's blue, the one
+ * channel every setting has.
+ */
 export function pigment(lights: ReefLights, name: Pigment, strength = 1) {
-  const u = uniform(new THREE.Vector3()),
-    p = PIGMENT[name];
-  const set = () => {
-    const b = lights.band,
-      k =
-        ((p.ex[0] * b.x + p.ex[1] * b.y + p.ex[2] * b.z + p.ex[3] * b.w) *
-          EFFICIENCY *
-          GLOW_GAIN *
-          lights.glow *
-          strength) /
-        Math.max(lights.rgb.value.b, 1e-3);
-    u.value.set(p.em[0] * k, p.em[1] * k, p.em[2] * k);
+  const colour = uniform(new THREE.Vector3());
+  const { em, ex } = PIGMENT[name];
+  const update = () => {
+    const { band } = lights;
+    const absorbed = ex[0] * band.x + ex[1] * band.y + ex[2] * band.z + ex[3] * band.w;
+    const gain =
+      (absorbed * EFFICIENCY * GLOW_GAIN * lights.glow * strength) / Math.max(lights.rgb.value.b, 1e-3);
+    colour.value.set(em[0] * gain, em[1] * gain, em[2] * gain);
   };
-  set();
-  lights.onMix.push(set);
-  return u as any;
+  update();
+  lights.onMix.push(update);
+  return colour as any;
 }
 
-/** Lets light into thin tissue instead of having the near skin shadow the far skin. */
-export const shadowInside = (mm: any) => positionWorld.add(vec3(0, 1, 0).mul(mm.mul(1e-3)));
+/**
+ * Lets light into thin tissue instead of having the near skin shadow the far skin: shadows are looked up
+ * one tissue thickness higher.
+ */
+export const shadowInside = (thicknessMM: any) => positionWorld.add(vec3(0, 1, 0).mul(thicknessMM.mul(1e-3)));
 
-export function living(o: {
+/** Makes a coral skin. See `LivingMaterial` for the parts that share a name. */
+export function living(options: {
   color: any;
   glow?: any;
   tissue?: any;
@@ -188,28 +233,32 @@ export function living(o: {
   ao?: any;
   wrap?: number;
   scatter?: any;
+  /** Thickness to use for shadows only, where it differs from `thicknessMM`. */
   softShadowMM?: any;
+  /** Colour of the light that still arrives in full shadow. */
   seep?: any;
   hint?: any;
 }) {
-  const m: any = new (LivingMaterial as any)();
-  m.colorNode = o.color;
-  m.glowNode = o.glow ?? null;
-  m.tissueNode = o.tissue ?? null;
-  m.thicknessMM = o.thicknessMM ?? null;
-  m.scatterNode = o.scatter ?? null;
-  if (o.wrap !== undefined) m.wrapNode = float(o.wrap);
-  if (o.normal) {
-    m.normalNode = o.normal;
-    m.bumpy = true;
+  const material: any = new (LivingMaterial as any)();
+  material.colorNode = options.color;
+  material.glowNode = options.glow ?? null;
+  material.tissueNode = options.tissue ?? null;
+  material.thicknessMM = options.thicknessMM ?? null;
+  material.scatterNode = options.scatter ?? null;
+  if (options.wrap !== undefined) material.wrapNode = float(options.wrap);
+  if (options.normal) {
+    material.normalNode = options.normal;
+    material.bumpy = true;
   }
-  if (o.ao) m.aoNode = swap('float', o.ao, mix(float(1), o.ao, on('shade')));
-  m.hintNode = o.hint ?? null;
-  m.roughnessNode = o.roughness ?? float(0.5);
-  m.metalness = 0;
-  m.ior = 1.13; // wet skin against water, not air: anything shinier looks like plastic
-  if (o.thicknessMM) m.receivedShadowPositionNode = shadowInside(o.softShadowMM ?? o.thicknessMM);
-  // Flesh in the way dims and warms the light instead of blocking it: `seep` is what still arrives in full shadow.
-  if (o.seep) m.receivedShadowNode = (shadow: any) => mix(o.seep, vec3(1), vec3(shadow));
-  return m as THREE.MeshPhysicalNodeMaterial;
+  if (options.ao) material.aoNode = swap('float', options.ao, mix(float(1), options.ao, on('shade')));
+  material.hintNode = options.hint ?? null;
+  material.roughnessNode = options.roughness ?? float(0.5);
+  material.metalness = 0;
+  // Wet skin against water, not air: anything shinier looks like plastic.
+  material.ior = 1.13;
+  if (options.thicknessMM)
+    material.receivedShadowPositionNode = shadowInside(options.softShadowMM ?? options.thicknessMM);
+  // Flesh in the way dims and warms the light instead of blocking it.
+  if (options.seep) material.receivedShadowNode = (shadow: any) => mix(options.seep, vec3(1), vec3(shadow));
+  return material as THREE.MeshPhysicalNodeMaterial;
 }

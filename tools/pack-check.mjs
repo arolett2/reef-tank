@@ -1,183 +1,241 @@
-// Unpacks every model and table of the finished build and compares it with its original: node tools/pack-check.mjs [dist folder]
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { MeshoptDecoder as D } from 'three/addons/libs/meshopt_decoder.module.js';
-await D.ready;
-const dist = process.argv[2] ?? 'dist',
-  C = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 },
-  T = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
-const read = (f) => {
-  const b = readFileSync(f),
-    n = b.readUInt32LE(12),
-    g = JSON.parse(b.subarray(20, 20 + n)),
-    bin = b.subarray(28 + n);
-  return {
-    g,
-    get: (i) => {
-      const a = g.accessors[i],
-        v = g.bufferViews[a.bufferView],
-        e = v.extensions?.EXT_meshopt_compression,
-        c = C[a.type],
-        K = T[a.componentType];
-      let u;
-      if (e) {
-        u = new Uint8Array(e.count * e.byteStride);
-        D.decodeGltfBuffer(
-          u,
-          e.count,
-          e.byteStride,
-          bin.subarray(e.byteOffset, e.byteOffset + e.byteLength),
-          e.mode,
-          e.filter ?? 'NONE',
-        );
-      } else u = Uint8Array.from(bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength));
-      return { c, a: new K(u.buffer, 0, a.count * c) };
-    },
+// Unpacks every model and table of the finished build and compares it with its original.
+//   node tools/pack-check.mjs [dist folder]
+// Prints the largest error of each vertex attribute and table; fails if triangles are missing.
+import { readFileSync, readdirSync } from 'node:fs';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+const dist = process.argv[2] ?? 'dist';
+
+// glTF's names and numbers for types
+const COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+const ARRAY_TYPES = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+
+/**
+ * Triangles are looked up by their centre, in cells of this many per unit (0.1 mm for positions).
+ */
+const CELLS_PER_UNIT = 1e4;
+/** Corners further apart than this do not match. */
+const MAX_CORNER_ERROR = 5e-5;
+/** At most about this many triangles are checked in each mesh, evenly spread. */
+const SAMPLES = 4000;
+/** Texture coordinates count this much against metres when corners are compared. */
+const UV_WEIGHT = 0.2;
+
+await MeshoptDecoder.ready;
+
+/**
+ * Reads a GLB, packed or not. `get(i)` returns accessor i as a flat array and its components per
+ * vertex.
+ */
+function readGlb(file) {
+  const bytes = readFileSync(file);
+  const jsonLength = bytes.readUInt32LE(12);
+  const gltf = JSON.parse(bytes.subarray(20, 20 + jsonLength));
+  const bin = bytes.subarray(28 + jsonLength);
+  const viewData = (view) => {
+    const packed = view.extensions?.EXT_meshopt_compression;
+    const { byteOffset = 0, byteLength } = packed ?? view;
+    const source = bin.subarray(byteOffset, byteOffset + byteLength);
+    if (!packed) return Uint8Array.from(source);
+    const { count, byteStride, mode, filter = 'NONE' } = packed;
+    const data = new Uint8Array(count * byteStride);
+    MeshoptDecoder.decodeGltfBuffer(data, count, byteStride, source, mode, filter);
+    return data;
   };
-};
-const worst = {};
-let files = 0,
-  tris = 0,
-  bad = 0;
-for (const d of readdirSync('public/assets'))
-  for (const f of readdirSync(`public/assets/${d}`)) {
-    if (!f.endsWith('.glb')) continue;
-    files++;
-    const o = read(`public/assets/${d}/${f}`),
-      p = read(`${dist}/assets/${d}/${f}`);
-    o.g.meshes.forEach((m, mi) =>
-      m.primitives.forEach((pr, pi) => {
-        const q = p.g.meshes[mi].primitives[pi],
-          I = o.get(pr.indices).a,
-          J = p.get(q.indices).a;
-        if (I.length !== J.length) {
-          bad++;
-          console.log('index count', f);
-          return;
-        }
-        tris += I.length / 3;
-        const names = Object.keys(pr.attributes),
-          A = names.map((n) => o.get(pr.attributes[n])),
-          B = names.map((n) => p.get(q.attributes[n])),
-          P = names.indexOf('POSITION');
-        // Match triangles by their rounded uv+position corners, in any order and any rotation.
-        const size = 1e4,
-          key = (S, i) => {
-            const x = S[P].a,
-              k = i * 3,
-              u = S[names.indexOf('TEXCOORD_0')];
-            return [x[k], x[k + 1], x[k + 2], ...(u ? [u.a[i * 2] * 0.2, u.a[i * 2 + 1] * 0.2] : [])];
-          };
-        const cen = (S, X, t) => {
-            const v = [0, 0, 0, 0, 0];
-            for (let c = 0; c < 3; c++)
-              key(S, X[t * 3 + c]).forEach((q, i) => {
-                v[i] += q / 3;
-              });
-            return v;
-          },
-          grid = new Map(),
-          h = (v) => v.map((q) => Math.round(q * size)).join();
-        for (let t = 0; t < I.length / 3; t++) {
-          const k = h(cen(A, I, t));
-          (grid.get(k) ?? grid.set(k, []).get(k)).push(t);
-        }
-        const step = Math.max(1, Math.floor(J.length / 3 / 4000));
-        let miss = 0,
-          seen = 0;
-        for (let t = 0; t < J.length / 3; t += step) {
-          seen++;
-          const v = cen(B, J, t);
-          let best = -1,
-            bd = 1e9,
-            br = 0;
-          const cells = new Set();
-          for (let m = 0; m < 243; m++) {
-            let r = m;
-            cells.add(
-              v
-                .map((q) => {
-                  const s = (r % 3) - 1;
-                  r = (r / 3) | 0;
-                  return Math.round(q * size + s * 0.3);
-                })
-                .join(),
-            );
-          }
-          for (const k of cells)
-            for (const s of grid.get(k) ?? [])
-              for (let r = 0; r < 3; r++) {
-                let e = 0;
-                for (let c = 0; c < 3; c++) {
-                  const a = key(A, I[s * 3 + c]),
-                    b = key(B, J[t * 3 + ((c + r) % 3)]);
-                  a.forEach((x, i) => {
-                    e = Math.max(e, Math.abs(x - b[i]));
-                  });
-                }
-                if (e < bd) {
-                  bd = e;
-                  best = s;
-                  br = r;
-                }
-              }
-          if (best < 0 || bd > 5e-5) {
-            miss++;
-            continue;
-          }
-          names.forEach((n, ni) => {
-            const a = A[ni],
-              b = B[ni];
-            for (let c = 0; c < 3; c++)
-              for (let e = 0; e < a.c; e++) {
-                const x = Math.abs(a.a[I[best * 3 + c] * a.c + e] - b.a[J[t * 3 + ((c + br) % 3)] * a.c + e]);
-                if (!(x <= (worst[n]?.[0] ?? -1))) worst[n] = [x, f];
-              }
+  const get = (index) => {
+    const accessor = gltf.accessors[index];
+    const components = COMPONENTS[accessor.type];
+    const ArrayType = ARRAY_TYPES[accessor.componentType];
+    const data = viewData(gltf.bufferViews[accessor.bufferView]);
+    return { components, values: new ArrayType(data.buffer, 0, accessor.count * components) };
+  };
+  return { gltf, get };
+}
+
+/** One primitive's indices and attributes, with ways to look at its triangles. */
+function readMesh(glb, primitive, names) {
+  const indices = glb.get(primitive.indices).values;
+  const attributes = names.map((name) => glb.get(primitive.attributes[name]));
+  const position = attributes[names.indexOf('POSITION')].values;
+  const uv = attributes[names.indexOf('TEXCOORD_0')]?.values;
+  /** Position and, if there is one, uv of a triangle's corner. */
+  const corner = (triangle, c) => {
+    const i = indices[triangle * 3 + c];
+    const uvPart = uv ? [uv[i * 2] * UV_WEIGHT, uv[i * 2 + 1] * UV_WEIGHT] : [];
+    return [position[i * 3], position[i * 3 + 1], position[i * 3 + 2], ...uvPart];
+  };
+  const centre = (triangle) => {
+    const sum = [0, 0, 0, 0, 0];
+    for (let c = 0; c < 3; c++)
+      corner(triangle, c).forEach((v, axis) => {
+        sum[axis] += v / 3;
+      });
+    return sum;
+  };
+  return { indices, attributes, corner, centre, triangles: indices.length / 3 };
+}
+
+/** The cells a point may have moved to: its own and any whose border is within 0.3 of a cell. */
+function cellsNear(point) {
+  const cells = new Set();
+  for (let combination = 0; combination < 3 ** 5; combination++) {
+    let rest = combination;
+    const cell = point.map((v) => {
+      const side = (rest % 3) - 1; // -1, 0 or 1 along this axis
+      rest = (rest / 3) | 0;
+      return Math.round(v * CELLS_PER_UNIT + side * 0.3);
+    });
+    cells.add(cell.join());
+  }
+  return cells;
+}
+
+/** Finds the original of a packed triangle, whatever corner it starts at. */
+function findOriginal(original, packed, triangle, grid) {
+  const best = { triangle: -1, rotation: 0, error: 1e9 };
+  for (const cell of cellsNear(packed.centre(triangle)))
+    for (const candidate of grid.get(cell) ?? [])
+      for (let rotation = 0; rotation < 3; rotation++) {
+        let error = 0;
+        for (let c = 0; c < 3; c++) {
+          const a = original.corner(candidate, c);
+          const b = packed.corner(triangle, (c + rotation) % 3);
+          a.forEach((v, axis) => {
+            error = Math.max(error, Math.abs(v - b[axis]));
           });
         }
-        if (miss) {
-          bad++;
-          console.log(f, 'unmatched triangles', miss, 'of', seen);
-        }
-      }),
+        if (error < best.error) Object.assign(best, { triangle: candidate, rotation, error });
+      }
+  return best.triangle < 0 || best.error > MAX_CORNER_ERROR ? null : best;
+}
+
+const worst = {}; // attribute name -> [largest error, file]
+let files = 0;
+let tris = 0;
+let bad = 0;
+
+/** Notes the largest difference of each attribute between a packed triangle and its original. */
+function compareAttributes(file, names, original, packed, triangle, match) {
+  names.forEach((name, n) => {
+    const { components, values } = original.attributes[n];
+    const packedValues = packed.attributes[n].values;
+    for (let c = 0; c < 3; c++) {
+      const from = original.indices[match.triangle * 3 + c] * components;
+      const to = packed.indices[triangle * 3 + ((c + match.rotation) % 3)] * components;
+      for (let k = 0; k < components; k++) {
+        const error = Math.abs(values[from + k] - packedValues[to + k]);
+        // written so that NaN counts as an error too
+        if (!(error <= (worst[name]?.[0] ?? -1))) worst[name] = [error, file];
+      }
+    }
+  });
+}
+
+/**
+ * Packing reorders triangles and vertices, so each packed triangle is first matched with its
+ * original.
+ */
+function comparePrimitive(file, originalGlb, packedGlb, originalPrimitive, packedPrimitive) {
+  const names = Object.keys(originalPrimitive.attributes);
+  const original = readMesh(originalGlb, originalPrimitive, names);
+  const packed = readMesh(packedGlb, packedPrimitive, names);
+  if (original.indices.length !== packed.indices.length) {
+    bad++;
+    console.log('index count', file);
+    return;
+  }
+  tris += original.triangles;
+
+  const grid = new Map();
+  for (let t = 0; t < original.triangles; t++) {
+    const cell = original
+      .centre(t)
+      .map((v) => Math.round(v * CELLS_PER_UNIT))
+      .join();
+    if (!grid.has(cell)) grid.set(cell, []);
+    grid.get(cell).push(t);
+  }
+
+  const step = Math.max(1, Math.floor(packed.triangles / SAMPLES));
+  let missing = 0;
+  let checked = 0;
+  for (let t = 0; t < packed.triangles; t += step) {
+    checked++;
+    const match = findOriginal(original, packed, t, grid);
+    if (match) compareAttributes(file, names, original, packed, t, match);
+    else missing++;
+  }
+  if (missing) {
+    bad++;
+    console.log(file, 'unmatched triangles', missing, 'of', checked);
+  }
+}
+
+function compareModel(folder, file) {
+  const original = readGlb(`public/assets/${folder}/${file}`);
+  const packed = readGlb(`${dist}/assets/${folder}/${file}`);
+  original.gltf.meshes.forEach((mesh, m) =>
+    mesh.primitives.forEach((primitive, p) =>
+      comparePrimitive(file, original, packed, primitive, packed.gltf.meshes[m].primitives[p]),
+    ),
+  );
+}
+
+/** Compares a <name>.json + <name>.bin table of floats and prints its largest error. */
+function compareTable(folder, name) {
+  const read = (base) => ({
+    meta: JSON.parse(readFileSync(`${base}/${folder}/${name}.json`)),
+    bytes: readFileSync(`${base}/${folder}/${name}.bin`),
+  });
+  const original = read('public/assets');
+  const packed = read(`${dist}/assets`);
+  for (const [part, { shape, offset }] of Object.entries(original.meta.layout)) {
+    const floats = shape.reduce((a, b) => a * b, 1);
+    const values = new Float32Array(
+      Uint8Array.from(original.bytes.subarray(offset, offset + floats * 4)).buffer,
+    );
+    const { at, size, count, stride, filter = 'NONE' } = packed.meta.packed[part];
+    const data = new Uint8Array(count * stride);
+    const source = packed.bytes.subarray(at, at + size);
+    MeshoptDecoder.decodeGltfBuffer(data, count, stride, source, 'ATTRIBUTES', filter);
+    const unpacked = new Float32Array(data.buffer);
+
+    const columns = shape.at(-1);
+    const errors = Array(columns).fill(0);
+    let changedIntegers = 0;
+    for (let i = 0; i < floats; i++) {
+      errors[i % columns] = Math.max(errors[i % columns], Math.abs(values[i] - unpacked[i]));
+      if (Number.isInteger(values[i]) && values[i] !== unpacked[i]) changedIntegers++;
+    }
+    console.log(
+      folder,
+      name,
+      part,
+      'worst error',
+      Math.max(...errors).toExponential(1),
+      'whole numbers changed',
+      changedIntegers,
     );
   }
-for (const [d, f] of [
+}
+
+for (const folder of readdirSync('public/assets'))
+  for (const file of readdirSync(`public/assets/${folder}`))
+    if (file.endsWith('.glb')) {
+      files++;
+      compareModel(folder, file);
+    }
+for (const [folder, name] of [
   ['hyacinthus', 'cups'],
   ['secale', 'cups'],
   ['torch', 'torch'],
   ['hyacinthus', 'hyacinthus'],
   ['pavona', 'pavona'],
   ['zoanthid', 'zoanthid'],
-]) {
-  const o = JSON.parse(readFileSync(`public/assets/${d}/${f}.json`)),
-    p = JSON.parse(readFileSync(`${dist}/assets/${d}/${f}.json`)),
-    ob = readFileSync(`public/assets/${d}/${f}.bin`),
-    pb = readFileSync(`${dist}/assets/${d}/${f}.bin`);
-  for (const [n, l] of Object.entries(o.layout)) {
-    const N = l.shape.reduce((a, b) => a * b, 1),
-      a = new Float32Array(Uint8Array.from(ob.subarray(l.offset, l.offset + N * 4)).buffer),
-      k = p.packed[n],
-      u = new Uint8Array(k.count * k.stride);
-    D.decodeGltfBuffer(
-      u,
-      k.count,
-      k.stride,
-      pb.subarray(k.at, k.at + k.size),
-      'ATTRIBUTES',
-      k.filter ?? 'NONE',
-    );
-    const b = new Float32Array(u.buffer),
-      W = l.shape.at(-1),
-      w = Array(W).fill(0);
-    let frac = 0;
-    for (let i = 0; i < N; i++) {
-      w[i % W] = Math.max(w[i % W], Math.abs(a[i] - b[i]));
-      if (Number.isInteger(a[i]) && a[i] !== b[i]) frac++;
-    }
-    console.log(d, f, n, 'worst error', Math.max(...w).toExponential(1), 'whole numbers changed', frac);
-  }
-}
+])
+  compareTable(folder, name);
+
 console.log({ files, tris, bad });
-for (const [n, [e, f]] of Object.entries(worst))
-  console.log(n.padEnd(11), 'worst error', e.toExponential(2), 'in', f);
+for (const [name, [error, file]] of Object.entries(worst))
+  console.log(name.padEnd(11), 'worst error', error.toExponential(2), 'in', file);
 process.exit(bad ? 1 : 0);

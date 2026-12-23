@@ -1,9 +1,16 @@
-/** How many drawn pixels to use per point of window. Full close-ups cost about 16 ms at 2560 x 1440 on the owner's Mac, and twice that at 4K,
- *  so a bigger window is drawn with that many pixels and stretched. `?sharp` and fixed-time stills (`?t=`) draw every pixel. */
-const MOST = 2560 * 1440,
-  params = new URLSearchParams(location.search),
-  every = params.has('sharp') || params.has('t');
+/** How many pixels are drawn for each CSS pixel of the window. */
+
+/**
+ * The most pixels drawn per frame. Full close-ups cost about 16 ms at 2560 x 1440 on the Mac this was
+ * tuned on, and twice that at 4K, so a bigger window is drawn with this many pixels and stretched.
+ */
+const MAX_PIXELS = 2560 * 1440;
+const params = new URLSearchParams(location.search);
+/** `?sharp` and fixed-time stills (`?t=`) draw every pixel. */
+const everyPixel = params.has('sharp') || params.has('t');
+
+/** Pixel ratio for the renderer at the present window size. */
 export const density = () =>
-  every
+  everyPixel
     ? devicePixelRatio
-    : Math.min(devicePixelRatio, Math.sqrt(MOST / Math.max(innerWidth * innerHeight, 1)));
+    : Math.min(devicePixelRatio, Math.sqrt(MAX_PIXELS / Math.max(innerWidth * innerHeight, 1)));

@@ -1,6 +1,6 @@
 # Reef tank: plan
 
-Status: approved 2026-12-21 ("Deliver M0 to M5"). In progress; the lead makes the calls while the owner is away. See [STATUS.md](STATUS.md) for what works and [DECISIONS.md](DECISIONS.md) for each decision.
+The original plan, approved 2026-12-21 and kept as it was written. "Owner" is the person who asked for the tank, "lead" is Claude. See [STATUS.md](STATUS.md) for what works and [DECISIONS.md](DECISIONS.md) for each decision.
 
 ## What we are building
 
@@ -51,7 +51,7 @@ Not checked yet: the quality of any mesh up close, and the licence on each indiv
 
 ## How it is built
 
-- **Runtime:** Three.js with the WebGPU renderer, TypeScript, Vite. Pin 0.187.0, the version already tried in earlier work; move up only for a feature we need. Official WebGPU examples exist for subsurface scattering, caustics, volume caustics, compute water, depth of field, ambient light and temporal anti-aliasing, so most techniques have a working starting point.
+- **Runtime:** Three.js with the WebGPU renderer, TypeScript, Vite. Pin 0.187.0; move up only for a feature we need. Official WebGPU examples exist for subsurface scattering, caustics, volume caustics, compute water, depth of field, ambient light and temporal anti-aliasing, so most techniques have a working starting point.
 - **Assets:** Blender 4.5 driven by scripts. Each coral is one folder: source, licence record, build script, GLB, textures, thickness map, polyp placement, and a turntable image.
 - **Reference renderer:** Blender Cycles renders the same coral and light. If Cycles looks fake, fix the asset. If only the browser looks fake, fix the shader.
 - **Scene data:** one file lists corals, positions, colours and flow, so the layout changes without code.
@@ -125,5 +125,5 @@ A reviewer that has not seen the work compares unlabelled captures with photos a
 
 - Desktop Chrome on the M5 Pro Mac is the target. The MacBook is a bonus.
 - The camera stays in front of the tank, with some side angle.
-- The project is local git only. Nothing is pushed or published without asking.
+- Nothing is pushed or published without asking. (It was published on 2026-12-23, at the owner's request.)
 - Paid assets stay off the table unless the owner reopens that.

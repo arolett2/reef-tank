@@ -1,0 +1,32 @@
+// The numbers that describe how one fish looks at one moment, for the drawing side.
+
+/** What the drawing side reads, blended between two steps. */
+export const CH = [
+  'x',
+  'y',
+  'z',
+  'yaw',
+  'pitch',
+  'roll',
+  'tailPhase',
+  'tailGain',
+  'pecL',
+  'pecR',
+  'bendFront',
+  'bendRear',
+  'bendPitch',
+  'spread',
+  'sweepL',
+  'sweepR',
+  'flareL',
+  'flareR',
+  'ripple',
+  'mouth',
+  'eyeYaw',
+  'shiver',
+  'shiverPhase',
+  'night',
+  'alarm',
+] as const;
+
+export type Pose = Record<(typeof CH)[number], number>;

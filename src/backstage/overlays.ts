@@ -1,6 +1,9 @@
+// Extra drawings the tour lays over the tank: mesh edges, the torch coral's bead chains, what the fish
+// steer by, and the visitor's seat. All start hidden, and only the visitor's camera draws them, not the
+// mirrors.
 import * as THREE from 'three/webgpu';
 import {
-  Fn as FnT,
+  Fn as TypedFn,
   attribute,
   cameraPosition,
   cameraViewMatrix,
@@ -18,12 +21,19 @@ import { InTank, apparentWorld } from '../render/glass';
 import { onlyHere } from '../render/stage';
 import { VIEWER_ONLY } from '../scene/shell';
 import { TANK, VIEWS } from '../tank';
-const Fn = FnT as any;
 
-const Lines = InTank(THREE.LineBasicNodeMaterial as any) as any,
-  Flat = InTank(THREE.MeshBasicNodeMaterial) as any;
-/** Drawn a hair nearer the eye than the surface it lies on, which keeps lines from sinking in without moving them on screen. */
-class Wire extends (Flat as any) {
+// three's types for shader nodes and node materials are incomplete, hence the "any"s in this file
+const Fn = TypedFn as any;
+
+/** Plain colours without lighting, bent by the water like everything else in the tank. */
+const LineMaterial = InTank(THREE.LineBasicNodeMaterial as any) as any;
+const FlatMaterial = InTank(THREE.MeshBasicNodeMaterial) as any;
+
+/**
+ * Drawn a hair nearer the eye than the surface it lies on, which keeps lines from sinking in without
+ * moving them on screen.
+ */
+class Wire extends (FlatMaterial as any) {
   static get type() {
     return 'Wire';
   }
@@ -33,85 +43,108 @@ class Wire extends (Flat as any) {
       .xyz.mul(0.9994);
   }
 }
-const quiet = <T extends THREE.Object3D>(o: T): T => {
-  o.frustumCulled = false;
-  o.layers.set(VIEWER_ONLY);
-  o.castShadow = o.receiveShadow = false;
-  return o;
+
+/** Keep an extra drawing out of shadows and mirrors. */
+const viewerOnly = <T extends THREE.Object3D>(object: T): T => {
+  object.frustumCulled = false;
+  object.layers.set(VIEWER_ONLY);
+  object.castShadow = object.receiveShadow = false;
+  return object;
 };
 
-/** The triangle edges of everything alive or rocky, laid over the real models. Copies are made the first time and follow their originals. */
+/**
+ * The triangle edges of everything alive or rocky, laid over the real models. Copies are made the first
+ * time and follow their originals.
+ */
 export function buildEdges(roots: () => THREE.Object3D[]) {
-  const pairs: { own: any; line: any }[] = [],
-    strength = uniform(0.8);
+  const pairs: { own: any; line: any }[] = [];
+  const strength = uniform(0.8);
   let made = false;
+  let shown = false;
+
+  const findModels = () => {
+    const found: any[] = [];
+    for (const root of roots()) {
+      root.traverse((o: any) => {
+        const isAlive = /^(Living|Fish)Material$/.test(o.material?.type ?? '');
+        if (o.isMesh && !o.isInstancedMesh && isAlive) found.push(o);
+      });
+    }
+    return found;
+  };
   const make = () => {
     made = true;
-    const found: any[] = [];
-    for (const r of roots())
-      r.traverse((o: any) => {
-        if (o.isMesh && !o.isInstancedMesh && /^(Living|Fish)Material$/.test(o.material?.type ?? ''))
-          found.push(o);
-      });
-    for (const own of found) {
-      const m: any = new (Wire as any)({ wireframe: true, transparent: true, depthWrite: false });
-      m.fog = false;
-      m.colorNode = vec4(0.02, 0.03, 0.06, onlyHere(strength));
-      m.positionNode = own.material.positionNode;
-      const line: any = quiet(new THREE.Mesh(own.geometry, m));
+    for (const own of findModels()) {
+      const material: any = new (Wire as any)({ wireframe: true, transparent: true, depthWrite: false });
+      material.fog = false;
+      material.colorNode = vec4(0.02, 0.03, 0.06, onlyHere(strength));
+      material.positionNode = own.material.positionNode;
+      const line: any = viewerOnly(new THREE.Mesh(own.geometry, material));
       line.renderOrder = 5;
       own.add(line);
       pairs.push({ own, line });
     }
   };
-  let shown = false;
   return {
     show(yes: boolean) {
       shown = yes;
       if (yes && !made) make();
-      for (const p of pairs) p.line.visible = yes;
+      for (const { line } of pairs) line.visible = yes;
     },
+    /** Take over the copy, instance count and visibility each original has in this frame. */
     follow() {
-      if (shown)
-        for (const { own, line } of pairs) {
-          line.geometry = own.geometry;
-          if (own.count !== undefined) line.count = own.count;
-          line.layers.mask = own.layers.mask & 0b11 ? 0b10 : 0;
-        }
+      if (!shown) return;
+      for (const { own, line } of pairs) {
+        line.geometry = own.geometry;
+        if (own.count !== undefined) line.count = own.count;
+        // layer 1 (VIEWER_ONLY) if the original is on layer 0 or 1, else none
+        line.layers.mask = own.layers.mask & 0b11 ? 0b10 : 0;
+      }
     },
   };
 }
 
-/** The torch coral's hidden skeleton: every tentacle is a short chain of beads, moved by the simulation. */
+/**
+ * The torch coral's hidden skeleton: every tentacle is a short chain of beads, moved by the simulation.
+ * `chain` is the simulation's own buffer of bead positions, one tentacle after another.
+ */
 export function buildChains(torch: { mesh: THREE.Mesh; chain: any; count: number; points: number }) {
-  const { count: N, points: K } = torch,
-    group = new THREE.Group();
+  const { count: tentacles, points: beadsEach } = torch;
+  const group = new THREE.Group();
   group.visible = false;
   torch.mesh.add(group);
-  const bead: any = new Flat();
-  bead.fog = false;
-  bead.colorNode = vec3(1.0, 0.36, 0.12);
-  bead.positionNode = Fn(() =>
+
+  const beadMaterial: any = new FlatMaterial();
+  beadMaterial.fog = false;
+  beadMaterial.colorNode = vec3(1.0, 0.36, 0.12);
+  beadMaterial.positionNode = Fn(() =>
     torch.chain.element(int(instanceIndex)).xyz.add((positionGeometry as any).mul(0.00055)),
   )();
-  const beads: any = quiet(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), bead));
-  beads.count = N * K;
+  const beads: any = viewerOnly(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), beadMaterial));
+  beads.count = tentacles * beadsEach;
   group.add(beads);
-  const ids = new Float32Array(N * (K - 1) * 2);
-  let k = 0;
-  for (let i = 0; i < N; i++)
-    for (let j = 0; j < K - 1; j++) {
-      ids[k++] = i * K + j;
-      ids[k++] = i * K + j + 1;
+
+  // Each link is a line between two neighbouring beads; its ends carry the beads' numbers.
+  const beadIds = new Float32Array(tentacles * (beadsEach - 1) * 2);
+  let next = 0;
+  for (let i = 0; i < tentacles; i++) {
+    for (let j = 0; j < beadsEach - 1; j++) {
+      beadIds[next++] = i * beadsEach + j;
+      beadIds[next++] = i * beadsEach + j + 1;
     }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('link', new THREE.BufferAttribute(ids, 1));
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ids.length * 3), 3));
-  const m: any = new Lines();
-  m.fog = false;
-  m.colorNode = vec3(1.0, 0.72, 0.45);
-  m.positionNode = Fn(() => torch.chain.element(int((attribute as any)('link', 'float').add(0.5))).xyz)();
-  group.add(quiet(new THREE.LineSegments(g, m)));
+  }
+  const links = new THREE.BufferGeometry();
+  links.setAttribute('link', new THREE.BufferAttribute(beadIds, 1));
+  // three needs a position attribute, though the shader takes the real positions from the chain
+  links.setAttribute('position', new THREE.BufferAttribute(new Float32Array(beadIds.length * 3), 3));
+  const linkMaterial: any = new LineMaterial();
+  linkMaterial.fog = false;
+  linkMaterial.colorNode = vec3(1.0, 0.72, 0.45);
+  linkMaterial.positionNode = Fn(
+    () => torch.chain.element(int((attribute as any)('link', 'float').add(0.5))).xyz,
+  )();
+  group.add(viewerOnly(new THREE.LineSegments(links, linkMaterial)));
+
   return {
     show: (yes: boolean) => {
       group.visible = yes;
@@ -119,57 +152,22 @@ export function buildChains(torch: { mesh: THREE.Mesh; chain: any; count: number
   };
 }
 
-const TINT: Record<string, [number, number, number]> = {
+/** The colour of each kind of fish's goal, as red, green and blue. */
+const GOAL_COLOURS: Record<string, [number, number, number]> = {
   clownfish: [1, 0.35, 0.08],
   tang: [1, 0.82, 0.1],
   chromis: [0.25, 0.95, 0.85],
 };
+
 /** What the fish steer by: balls standing in for rock and coral, and where each fish is heading. */
 export function buildFishMinds(scene: THREE.Scene, mind: Mind) {
-  const balls = new THREE.Group(),
-    goals = new THREE.Group();
+  const balls = new THREE.Group();
+  const goals = new THREE.Group();
   balls.visible = goals.visible = false;
   scene.add(balls, goals);
-  const h = mind.world.host,
-    solids = [...mind.world.solids, [h.at[0], h.top - h.radius * 0.5, h.at[2], h.radius + 0.025]],
-    wire: any = new Flat({ wireframe: true, transparent: true, depthWrite: false });
-  wire.fog = false;
-  wire.colorNode = vec4(0.35, 0.75, 1, 0.16);
-  const at = new THREE.Object3D(),
-    set = quiet(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), wire, solids.length));
-  solids.forEach(([x, y, z, r], i) => {
-    at.position.set(x, y, z);
-    at.scale.setScalar(r);
-    at.updateMatrix();
-    set.setMatrixAt(i, at.matrix);
-  });
-  balls.add(set);
-  const n = mind.fish.length,
-    dots = quiet(
-      new THREE.InstancedMesh(
-        new THREE.IcosahedronGeometry(0.0045, 2),
-        (() => {
-          const m: any = new Flat();
-          m.fog = false;
-          return m;
-        })(),
-        n,
-      ),
-    ),
-    P = new Float32Array(n * 6),
-    C = new Float32Array(n * 6),
-    g = new THREE.BufferGeometry();
-  mind.fish.forEach((f, i) => {
-    const c = TINT[f.kind];
-    C.set([...c, ...c], i * 6);
-    dots.setColorAt(i, new THREE.Color(...c));
-  });
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
-  const lm: any = new Lines({ vertexColors: true });
-  lm.fog = false;
-  goals.add(dots, quiet(new THREE.LineSegments(g, lm)));
-  const m4 = new THREE.Matrix4();
+  balls.add(buildBalls(mind));
+  const { dots, lines, update } = buildGoals(mind);
+  goals.add(dots, lines);
   return {
     balls: (yes: boolean) => {
       balls.visible = yes;
@@ -177,57 +175,129 @@ export function buildFishMinds(scene: THREE.Scene, mind: Mind) {
     goals: (yes: boolean) => {
       goals.visible = yes;
     },
-    count: solids.length,
     update(spots: { moving?: () => THREE.Vector3 }[]) {
-      if (!goals.visible) return;
-      mind.fish.forEach((f: Fish, i) => {
-        const p = spots[i].moving!(),
-          q = f.intent.at;
-        P.set([p.x, p.y, p.z, ...q], i * 6);
-        dots.setMatrixAt(i, m4.makeTranslation(...q));
-      });
-      g.getAttribute('position').needsUpdate = true;
-      dots.instanceMatrix.needsUpdate = true;
+      if (goals.visible) update(spots);
     },
   };
 }
 
+/** Every solid as a wire ball, plus one for the torch coral the clownfish live in. */
+function buildBalls(mind: Mind) {
+  const { host } = mind.world;
+  const solids = [
+    ...mind.world.solids,
+    [host.at[0], host.top - host.radius * 0.5, host.at[2], host.radius + 0.025],
+  ];
+  const material: any = new FlatMaterial({ wireframe: true, transparent: true, depthWrite: false });
+  material.fog = false;
+  material.colorNode = vec4(0.35, 0.75, 1, 0.16);
+  const balls = viewerOnly(
+    new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material, solids.length),
+  );
+  const placer = new THREE.Object3D();
+  solids.forEach(([x, y, z, radius], i) => {
+    placer.position.set(x, y, z);
+    placer.scale.setScalar(radius);
+    placer.updateMatrix();
+    balls.setMatrixAt(i, placer.matrix);
+  });
+  return balls;
+}
+
+/** A dot where each fish is heading, and a line to it from the fish. */
+function buildGoals(mind: Mind) {
+  const count = mind.fish.length;
+  const dotGeometry = new THREE.IcosahedronGeometry(0.0045, 2);
+  const dotMaterial: any = new FlatMaterial();
+  dotMaterial.fog = false;
+  const dots = viewerOnly(new THREE.InstancedMesh(dotGeometry, dotMaterial, count));
+
+  // two ends for each line, three numbers for each end
+  const positions = new Float32Array(count * 6);
+  const colours = new Float32Array(count * 6);
+  mind.fish.forEach((fish, i) => {
+    const colour = GOAL_COLOURS[fish.kind];
+    colours.set([...colour, ...colour], i * 6);
+    dots.setColorAt(i, new THREE.Color(...colour));
+  });
+  const lineGeometry = new THREE.BufferGeometry();
+  lineGeometry.setAttribute(
+    'position',
+    new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage),
+  );
+  lineGeometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  const lineMaterial: any = new LineMaterial({ vertexColors: true });
+  lineMaterial.fog = false;
+  const lines = viewerOnly(new THREE.LineSegments(lineGeometry, lineMaterial));
+
+  const matrix = new THREE.Matrix4();
+  const update = (spots: { moving?: () => THREE.Vector3 }[]) => {
+    mind.fish.forEach((fish: Fish, i) => {
+      const from = spots[i].moving!();
+      const to = fish.intent.at;
+      positions.set([from.x, from.y, from.z, ...to], i * 6);
+      dots.setMatrixAt(i, matrix.makeTranslation(...to));
+    });
+    lineGeometry.getAttribute('position').needsUpdate = true;
+    dots.instanceMatrix.needsUpdate = true;
+  };
+  return { dots, lines, update };
+}
+
 /** Where a visitor's eye is, and the slice of the room it sees. */
 export function buildSeat(scene: THREE.Scene) {
-  const g = new THREE.Group();
-  g.visible = false;
-  scene.add(g);
-  const [x, y, z] = VIEWS.wide.eye,
-    W = TANK.width / 2,
-    H = TANK.height;
-  const p: number[] = [],
-    line = (a: number[], b: number[]) => p.push(...a, ...b),
-    eye = [x, y, z],
-    corners = [
-      [-W, 0, 0],
-      [W, 0, 0],
-      [W, H, 0],
-      [-W, H, 0],
-    ];
-  corners.forEach((c, i) => {
-    line(eye, c);
-    line(c, corners[(i + 1) % 4]);
+  const group = new THREE.Group();
+  group.visible = false;
+  scene.add(group);
+
+  const [x, y, z] = VIEWS.wide.eye;
+  const eye = [x, y, z];
+  const right = TANK.width / 2;
+  const top = TANK.height;
+  const paneCorners = [
+    [-right, 0, 0],
+    [right, 0, 0],
+    [right, top, 0],
+    [-right, top, 0],
+  ];
+  // the outline of the front pane, and a line from the eye to each of its corners
+  const points: number[] = [];
+  paneCorners.forEach((corner, i) => {
+    points.push(...eye, ...corner);
+    points.push(...corner, ...paneCorners[(i + 1) % 4]);
   });
-  const lg = new THREE.BufferGeometry();
-  lg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  const lm: any = new THREE.LineBasicNodeMaterial({ transparent: true });
-  lm.fog = false;
-  lm.colorNode = vec4(1, 0.42, 0.14, 0.9);
-  const bm: any = new THREE.MeshBasicNodeMaterial();
-  bm.fog = false;
-  bm.colorNode = vec3(1, 0.42, 0.14);
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.022, 20, 14), bm);
+  const lineGeometry = new THREE.BufferGeometry();
+  lineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  const lineMaterial: any = new THREE.LineBasicNodeMaterial({ transparent: true });
+  lineMaterial.fog = false;
+  lineMaterial.colorNode = vec4(1, 0.42, 0.14, 0.9);
+  const ballMaterial: any = new THREE.MeshBasicNodeMaterial();
+  ballMaterial.fog = false;
+  ballMaterial.colorNode = vec3(1, 0.42, 0.14);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.022, 20, 14), ballMaterial);
   ball.position.set(x, y, z);
-  g.add(quiet(new THREE.LineSegments(lg, lm)), quiet(ball));
+  group.add(viewerOnly(new THREE.LineSegments(lineGeometry, lineMaterial)), viewerOnly(ball));
+
   return {
     show: (yes: boolean) => {
-      g.visible = yes;
+      group.visible = yes;
     },
+    /** Where the seat's label goes: just above the eye. */
     at: new THREE.Vector3(x, y + 0.03, z),
   };
+}
+
+/**
+ * A dark lid on the lamp bar, for when you look down on it: the lights hang above the bar, to stand in
+ * for bending, and would light its top.
+ */
+export function buildLampLid(lamp: THREE.Mesh) {
+  const lid = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.98, 0.17).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicNodeMaterial({ color: 0x07090d }),
+  );
+  lid.position.y = 0.0135;
+  lid.visible = false;
+  lamp.add(lid);
+  return lid;
 }

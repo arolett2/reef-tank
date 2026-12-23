@@ -1,0 +1,55 @@
+// What the browser tools share: Chromium with WebGPU, waiting for the tank, collecting messages,
+// and options.
+import { chromium } from '@playwright/test';
+
+/** Real WebGPU on Metal, also without a window. */
+const WEBGPU_FLAGS = ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist'];
+
+/** Lets frames follow each other as fast as the GPU allows. */
+export const UNCAPPED_FLAGS = ['--disable-frame-rate-limit', '--disable-gpu-vsync'];
+
+/**
+ * Starts Chromium. `flags` are extra command-line flags, `options` any other Playwright launch
+ * options.
+ */
+export const launchBrowser = (flags = [], options = {}) =>
+  chromium.launch({ ...options, args: [...WEBGPU_FLAGS, ...flags] });
+
+/** Waits until every model is in place and more than `minFrames` frames have been drawn. */
+export const waitForTank = (page, minFrames, timeout) =>
+  page.waitForFunction((count) => window.__reef?.full && window.__reef.frames > count, minFrames, {
+    timeout,
+  });
+
+/** Waits for the buttons, which appear when the loading screen is gone. */
+export const waitForControls = (page, timeout) => page.waitForSelector('#ui', { timeout });
+
+/** Swallows the dev server's live reloads: someone may be editing while a tool measures. */
+export const ignoreLiveReload = (page) => page.routeWebSocket(/.*/, () => {});
+
+/** Adds the page's errors to `logs`. */
+export function collectErrors(page, logs) {
+  page.on('pageerror', (error) => logs.push(error.message));
+  page.on('console', (message) => message.type() === 'error' && logs.push(message.text()));
+}
+
+/** Adds the page's errors and warnings to `logs`, each marked with its kind. */
+export function collectErrorsAndWarnings(page, logs) {
+  page.on('console', (message) => {
+    if (['error', 'warning'].includes(message.type())) logs.push(`[${message.type()}] ${message.text()}`);
+  });
+  page.on('pageerror', (error) => logs.push(`[pageerror] ${error.message}`));
+}
+
+/** The value after `--name` on the command line, or `fallback`. */
+export function option(name, fallback) {
+  const at = process.argv.indexOf(`--${name}`, 2);
+  return at >= 0 ? process.argv[at + 1] : fallback;
+}
+
+/** An option written as WIDTHxHEIGHT, as two numbers. */
+export const sizeOption = (name, fallback) => option(name, fallback).split('x').map(Number);
+
+/** The value below which a share `p` (0 to 1) of an ascending list lies, to two decimals. */
+export const percentile = (sorted, p) =>
+  +sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)].toFixed(2);

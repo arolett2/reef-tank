@@ -1,6 +1,6 @@
 # Decisions
 
-Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the owner was away (from 2026-12-21, "please make your best decisions"); any of these can be overruled.
+Newest last. "Owner" = chosen by the person who asked for the tank. "Lead" = made by Claude, who had been told "please make your best decisions"; any of these can be overruled. Pictures named under `artifacts/` were working files and are not in this repository.
 
 | # | Date | By | Decision | Why |
 |---|---|---|---|---|
@@ -11,7 +11,7 @@ Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the ow
 | 5 | 12-21 | Lead | Pavona cactus replaces plating Montipora; Seriatopora replaces Pocillopora; M. marshallensis becomes reef rock | Shapes checked in Smithsonian previews |
 | 6 | 12-21 | Lead | Torch tentacle tips barely wider than the shaft, against the 5-6 mm estimate in CORAL.md | Reference photos |
 | 7 | 12-21 | Lead | Tentacles move by a small GPU simulation, not a sine sway | Real lag, constant length, and fish can push them |
-| 8 | 12-21 | Lead | Limits while the owner is away: nothing published, pushed or bought, and no downloads beyond decision 2 | Not covered by "best decisions" |
+| 8 | 12-21 | Lead | Limits while working alone: nothing published, pushed or bought, and no downloads beyond decision 2 | Not covered by "best decisions" |
 | 9 | 12-21 | Lead | Reference copies are crops of ordinary browser views, 700-840 px wide | Flickr refuses scripted downloads (403); not worked around |
 | 10 | 12-21 | Lead | AgX tone curve | Neutral and ACES pushed the blues to purple; `artifacts/m1-b.png` |
 | 11 | 12-21 | Lead | Lamp retuned: less violet and warm, a cyan channel added | First mix had more red than green, so whites went pink; owner asked for crisp white-blue |
@@ -29,7 +29,7 @@ Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the ow
 | 23 | 12-22 | Lead | Fill light at its physical size: sky 0.6, sand bounce about 1.3 (was 0.32 and 0.47); exposure 1.35 | White sand returns about half the lamp's light. Beside the tank photo ours was half as bright, with black rock. Replaces 17. `artifacts/m2-l` and `m2-m` |
 | 24 | 12-22 | Lead | Torch tentacles drawn 20% thinner, flesh darker towards the root | Reference photos show fingers about ten times longer than wide |
 | 25 | 12-22 | Lead | Opening view moved closer, so the tank fills 90% of the width | It is what the tank photo does; the dark room was wasted space |
-| 26 | 12-22 | Lead | Frame-rate and long-run tests wait while Other work has the GPU | It uses 100% of the GPU, so readings would mean nothing; the run is not ours to stop |
+| 26 | 12-22 | Lead | Frame-rate and long-run tests wait while other work has the GPU | It uses 100% of the GPU, so readings would mean nothing |
 | 27 | 12-22 | Lead | Ripple light on the upright back pane cut by 88%; shadows there softened | Cold review: long diagonal streaks no tank photo shows |
 | 28 | 12-22 | Lead | Every coral cup takes its tip colour and shade from the skin under it (`colony.py -- <name> --tint`) | Green chips on lilac tips |
 | 29 | 12-22 | Lead | Own second pass for lens blur (`lens-blur.ts`): average, not brightest sample | The stock one turned blurred rock into round cells |
@@ -42,15 +42,18 @@ Newest last. "Owner" = chosen by the owner. "Lead" = made by Claude while the ow
 | 36 | 12-22 | Lead | Sand heaped up to 6 mm against the rocks, with chips and shells around them | Reviewers: rocks stood on the sand along a clean cut line |
 | 37 | 12-22 | Lead | Plain blue side panes, seen only by the mirrors | The water surface mirrored the brown room outside the tank |
 | 38 | 12-22 | Lead | **M1 review round 3, the last: no-go** next to real photos (coral 4.5-7, tank 5-6.5, fish 4-6.5). In 6 blind pairs against round 2 the newer picture won all 6: 1 by a lot, 4 clearly, 1 slightly. Look tuning stops here; the owner's own verdict is what passes M1 | Rule set in 32. Top remaining faults: plastic-looking fish, above all the tang; torch too opaque; empty water and dull surface; light too even; corals cut off at the sand. `artifacts/m1-review3` |
-| 39 | 12-22 | Lead | Went on with M2-M5 despite the no-go | Goal is M0 to M5 and the owner is away; the plan calls these reviews advice |
+| 39 | 12-22 | Lead | Went on with M2-M5 despite the no-go | The goal is M0 to M5, and the plan calls these reviews advice |
 | 40 | 12-22 | Lead | Clownfish and tang fins are solid; chromis fins are see-through only within about 40 cm of the lens and just darker beyond | The dot pattern behind the transparency showed as a jagged patch and a mesh. Found by round 3, fixed after it, so not in its pictures. `artifacts/final` |
 | 41 | 12-22 | Lead | The 1,500 drifting specks in `shell.ts` have never been drawn; found while writing the explainer, fix tested in the browser only, **source left as it is** | `InTank` replaces the method that gives a sprite its size. The two-line repair is the explainer's last exercise, for the owner to make. If they would rather not, apply it: `docs/explainer/page.src.html`, "Fix a real bug" |
 | 42 | 12-22 | Lead | Explainer lives in `docs/explainer`; its build stops if a quoted line no longer matches the source | A teaching page must not drift from the code. Checked by four reviewers, 50 findings answered |
-| 43 | 12-22 | Lead | Never draw more pixels than 2560 x 1440 holds; the browser stretches the rest (`src/render/density.ts`). `?sharp` and `?t=` stills draw them all | On the owner's 4K screen close-ups fell to 30 fps; with the cap no frame was late. Slightly softer up close |
-| 44 | 12-22 | Lead | The build packs its files (`tools/pack.mjs`: meshopt shapes, 8-bit AVIF pictures at full size) and close-up models load after the first picture (`src/util/detail.ts`) | Owner could not load 275 MB over their connection and asked for no visible loss. 10-bit AVIF was dropped: Chrome rounds it down and every colour shifts. `public/` keeps the originals |
+| 43 | 12-22 | Lead | Never draw more pixels than 2560 x 1440 holds; the browser stretches the rest (`src/render/density.ts`). `?sharp` and `?t=` stills draw them all | On a 4K screen close-ups fell to 30 fps; with the cap no frame was late. Slightly softer up close |
+| 44 | 12-22 | Lead | The build packs its files (`tools/pack.mjs`: meshopt shapes, 8-bit AVIF pictures at full size) and close-up models load after the first picture (`src/util/detail.ts`) | 275 MB was too slow to load, and the owner asked for no visible loss. 10-bit AVIF was dropped: Chrome rounds it down and every colour shifts. `public/` keeps the originals |
 | 45 | 12-22 | Lead | Graphics programs are collected in a first tour of all views and built side by side (`main.ts`), using three's private `_pipelines` | First visit took 20 s longer than later ones, on any device. Check this spot when three.js is updated |
 | 46 | 12-22 | Lead | Roughness and shade pictures of rock and sand are not sent | No shader reads them; found by review |
 | 47 | 12-23 | Lead | Files are asked for relative to the page (`assets/…`, vite `--base ./`) | The tank also runs as an artifact, which has no site root of its own |
 | 48 | 12-23 | Lead | "Behind the scenes" tour inside the tank (`src/backstage`): nine steps on the live scene, not a separate page of pictures | Owner asked to see how it is built and learn. Switches are uniforms in the real materials (`src/render/stage.ts`), so what is shown is the real thing |
 | 49 | 12-23 | Lead | The switches are only built in when the tour opens (`kit.in`, `swap()`), at the cost of about 3 s of waiting, longer the first time | Built in from the start they made every frame about 7% slower. Without them all 266 graphics programs were identical in text to the build before the tour (`tools/compare-programs.mjs`). After leaving, the slower programs stay until the page is reloaded |
 | 50 | 12-23 | Lead | Movement is stored in half floats, not bytes (`pipeline.ts`) | Bytes dropped every movement to the left or down and all slow ones, so edge smoothing was told those things stood still. Found by the tour's Movement picture. No measurable cost (`tools/compare-speed.mjs`: within 2% either way) |
+| 51 | 12-23 | Owner | Public repository, with the tank playable on GitHub Pages | Asked for; private addresses and computer names were taken out of the files and the history first |
+| 52 | 12-23 | Lead | Code formatted with Prettier and Ruff, long files split, names spelled out | A public repository should be readable. Checked to change nothing: same graphics programs, same fish movements to the last digit |
+| 53 | 12-23 | Lead | The site is served from a `gh-pages` branch holding the tested build | Visitors get exactly the files that were checked, and pictures are not packed again on another machine |

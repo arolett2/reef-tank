@@ -1,90 +1,119 @@
 import * as THREE from 'three/webgpu';
 
-/** The camera outside the tank: drag to walk round it, scroll to come closer. It takes over from the visitor's eye and hands back from the same place. */
+/** The camera's place on a sphere round the tank: angles in radians, distance in metres. */
+interface Place {
+  /** Round the tank: 0 is straight in front. */
+  turn: number;
+  /** Up and down: 0 is level with the centre. */
+  tilt: number;
+  far: number;
+}
+
+/** Angle of view outside the tank, in degrees. */
+const OUTSIDE_FOV = 38;
+const TILT_RANGE = [-0.12, 1.35] as const;
+const DISTANCE_RANGE = [0.7, 3] as const;
+/** How turn and tilt change with one press of an arrow key. */
+const KEY_STEPS: Record<string, [turn: number, tilt: number]> = {
+  ArrowLeft: [-0.15, 0],
+  ArrowRight: [0.15, 0],
+  ArrowUp: [0, 0.1],
+  ArrowDown: [0, -0.1],
+};
+
+/**
+ * The camera outside the tank: drag to walk round it, scroll to come closer. It takes over from the
+ * visitor's eye and hands back from the same place.
+ */
 export class Orbit {
   active = false;
   readonly centre = new THREE.Vector3(0, 0.29, -0.25);
-  private now = { turn: 0, tilt: 0, far: 1.37 };
-  private want = { ...this.now };
+  private now: Place = { turn: 0, tilt: 0, far: 1.37 };
+  private want: Place = { ...this.now };
   private pointers = new Map<number, PointerEvent>();
+  /** Distance between two fingers at the last move, in pixels; 0 when not pinching. */
   private pinch = 0;
   private home = true;
-  private fov = 38;
-  private wantFov = 38;
+  private fov = OUTSIDE_FOV;
+  private wantFov = OUTSIDE_FOV;
+  /** Set while swinging back to the front: what to do on arrival. */
   private arrive: (() => void) | null = null;
+  /** The point the camera looks at, and the one it is turning towards. */
+  private look = this.centre.clone();
+  private wantLook = this.centre.clone();
+
   constructor(
-    private cam: THREE.PerspectiveCamera,
-    el: HTMLElement,
+    private camera: THREE.PerspectiveCamera,
+    element: HTMLElement,
   ) {
-    el.addEventListener('pointerdown', (e) => {
-      if (!this.active) return;
-      el.setPointerCapture(e.pointerId);
-      this.pointers.set(e.pointerId, e);
-      this.pinch = 0;
-    });
-    const up = (e: PointerEvent) => {
-      this.pointers.delete(e.pointerId);
-      this.pinch = 0;
-    };
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('pointermove', (e) => {
-      if (this.active) el.style.cursor = 'grab';
-      const old = this.pointers.get(e.pointerId);
-      if (!this.active || !old || this.arrive) return;
-      this.pointers.set(e.pointerId, e);
-      if (this.pointers.size === 2) {
-        const [a, b] = [...this.pointers.values()],
-          d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        if (this.pinch) this.zoom(this.pinch / d);
-        this.pinch = d;
-        return;
-      }
-      this.turn(-(e.clientX - old.clientX) * 0.006, (e.clientY - old.clientY) * 0.005);
-    });
-    el.addEventListener(
+    this.listenToPointers(element);
+    element.addEventListener(
       'wheel',
       (e) => {
+        // a pinch on a trackpad arrives as a wheel event with ctrlKey set, in smaller steps
         if (this.active && !this.arrive) this.zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.008 : 0.0011)));
       },
       { passive: true },
     );
     addEventListener('keydown', (e) => {
-      const k: Record<string, [number, number]> = {
-        ArrowLeft: [-0.15, 0],
-        ArrowRight: [0.15, 0],
-        ArrowUp: [0, 0.1],
-        ArrowDown: [0, -0.1],
-      };
-      if (
-        this.active &&
-        !this.arrive &&
-        k[e.key] &&
-        !/INPUT/.test((e.target as HTMLElement)?.tagName ?? '')
-      ) {
-        this.turn(...k[e.key]);
+      const step = KEY_STEPS[e.key];
+      const inSlider = /INPUT/.test((e.target as HTMLElement)?.tagName ?? '');
+      if (this.active && !this.arrive && step && !inSlider) {
+        this.turn(...step);
         e.preventDefault();
       }
     });
   }
-  turn(a: number, b: number) {
-    this.want.turn += a;
-    this.want.tilt = THREE.MathUtils.clamp(this.want.tilt + b, -0.12, 1.35);
+
+  private listenToPointers(element: HTMLElement) {
+    element.addEventListener('pointerdown', (e) => {
+      if (!this.active) return;
+      element.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId, e);
+      this.pinch = 0;
+    });
+    const release = (e: PointerEvent) => {
+      this.pointers.delete(e.pointerId);
+      this.pinch = 0;
+    };
+    element.addEventListener('pointerup', release);
+    element.addEventListener('pointercancel', release);
+    element.addEventListener('pointermove', (e) => {
+      if (this.active) element.style.cursor = 'grab';
+      const old = this.pointers.get(e.pointerId);
+      if (!this.active || !old || this.arrive) return;
+      this.pointers.set(e.pointerId, e);
+      if (this.pointers.size === 2) {
+        const [a, b] = [...this.pointers.values()];
+        const apart = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        if (this.pinch) this.zoom(this.pinch / apart);
+        this.pinch = apart;
+        return;
+      }
+      this.turn(-(e.clientX - old.clientX) * 0.006, (e.clientY - old.clientY) * 0.005);
+    });
   }
+
+  turn(turnBy: number, tiltBy: number) {
+    this.want.turn += turnBy;
+    this.want.tilt = THREE.MathUtils.clamp(this.want.tilt + tiltBy, ...TILT_RANGE);
+  }
+  /** Go to this distance from the centre. */
   back(far: number) {
     this.want.far = far;
   }
-  zoom(f: number) {
-    this.want.far = THREE.MathUtils.clamp(this.want.far * f, 0.7, 3);
+  zoom(factor: number) {
+    this.want.far = THREE.MathUtils.clamp(this.want.far * factor, ...DISTANCE_RANGE);
   }
+
   /** Start from where the visitor's eye is now, then swing out. */
   leaveSeat(turn = 0.78, tilt = 0.34, far = 2.15) {
-    this.from();
+    this.startFromCamera();
     this.active = true;
     this.home = false;
     this.arrive = null;
-    this.fov = this.cam.fov;
-    this.wantFov = 38;
+    this.fov = this.camera.fov;
+    this.wantFov = OUTSIDE_FOV;
     this.want = { turn, tilt, far };
   }
   /** Swing back to the front, then hand the camera over. */
@@ -93,55 +122,57 @@ export class Orbit {
       then();
       return;
     }
-    const v = eye.clone().sub(this.centre),
-      far = v.length();
+    // drop whole turns, so it takes the short way back
     this.now.turn = Math.atan2(Math.sin(this.now.turn), Math.cos(this.now.turn));
-    this.want = { turn: Math.atan2(v.x, v.z), tilt: Math.asin(v.y / far), far };
+    this.want = this.placeOf(eye);
     this.wantFov = fov;
     this.home = true;
-    this.goal = target.clone();
+    this.wantLook = target.clone();
     this.arrive = then;
   }
-  private goal = this.centre.clone();
-  private look = this.centre.clone();
-  private from() {
-    const v = this.cam.position.clone().sub(this.centre),
-      far = v.length();
-    this.now = { turn: Math.atan2(v.x, v.z), tilt: Math.asin(v.y / far), far };
-    const d = this.cam.getWorldDirection(new THREE.Vector3());
-    this.look.copy(this.cam.position).addScaledVector(d, far);
-    this.goal.copy(this.centre);
+
+  private placeOf(position: THREE.Vector3): Place {
+    const offset = position.clone().sub(this.centre);
+    const far = offset.length();
+    return { turn: Math.atan2(offset.x, offset.z), tilt: Math.asin(offset.y / far), far };
   }
+  private startFromCamera() {
+    this.now = this.placeOf(this.camera.position);
+    const direction = this.camera.getWorldDirection(new THREE.Vector3());
+    this.look.copy(this.camera.position).addScaledVector(direction, this.now.far);
+    this.wantLook.copy(this.centre);
+  }
+
   update(dt: number) {
-    const a = 1 - Math.exp(-dt * (this.arrive ? 5 : 3.2)),
-      n = this.now,
-      w = this.want;
-    n.turn += (w.turn - n.turn) * a;
-    n.tilt += (w.tilt - n.tilt) * a;
-    n.far += (w.far - n.far) * a;
-    this.fov += (this.wantFov - this.fov) * a;
-    this.look.lerp(this.goal, a);
-    const c = this.cam,
-      r = Math.cos(n.tilt) * n.far;
-    c.position.set(
-      this.centre.x + Math.sin(n.turn) * r,
-      this.centre.y + Math.sin(n.tilt) * n.far,
-      this.centre.z + Math.cos(n.turn) * r,
+    const { now, want, camera, centre } = this;
+    const ease = 1 - Math.exp(-dt * (this.arrive ? 5 : 3.2));
+    now.turn += (want.turn - now.turn) * ease;
+    now.tilt += (want.tilt - now.tilt) * ease;
+    now.far += (want.far - now.far) * ease;
+    this.fov += (this.wantFov - this.fov) * ease;
+    this.look.lerp(this.wantLook, ease);
+
+    const across = Math.cos(now.tilt) * now.far;
+    camera.position.set(
+      centre.x + Math.sin(now.turn) * across,
+      centre.y + Math.sin(now.tilt) * now.far,
+      centre.z + Math.cos(now.turn) * across,
     );
-    c.fov = this.fov;
-    c.lookAt(this.look);
-    c.updateProjectionMatrix();
-    c.updateMatrixWorld();
-    if (
-      this.arrive &&
-      Math.abs(w.turn - n.turn) + Math.abs(w.tilt - n.tilt) + Math.abs(w.far - n.far) < 0.02
-    ) {
-      const f = this.arrive;
+    camera.fov = this.fov;
+    camera.lookAt(this.look);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+
+    const left =
+      Math.abs(want.turn - now.turn) + Math.abs(want.tilt - now.tilt) + Math.abs(want.far - now.far);
+    if (this.arrive && left < 0.02) {
+      const then = this.arrive;
       this.arrive = null;
       this.active = false;
-      f();
+      then();
     }
   }
+  /** True until the camera leaves the visitor's seat, and again from when it starts back. */
   get atSeat() {
     return this.home;
   }

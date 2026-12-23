@@ -9,7 +9,7 @@ Cold review of the plan and fact-check of the research notes, 2026-12-21. Lead's
 | 3 | Hero Acropora too coarse for its own close-up | **Accepted.** Colony for wide and corner; real corallite geometry (from the macro scan) instanced on it for close views |
 | 4 | Reef rock has no believable source | **Accepted.** Rock is its own asset, kitbashed from several scans, judged in grey first |
 | 5 | Torch too thin and random against the photo | Partly done (fingers 22% thicker, light seeps through). Combing and density still to fix in `settle.py` |
-| 6 | M1 is one gate over eight unproven things; owner away | **Accepted.** Steps 1a forms, 1b material, 1c camera and water, 1d polyps and motion. Cold reviewer judges from image pairs. Three-round limit holds |
+| 6 | M1 is one gate over eight unproven things | **Accepted.** Steps 1a forms, 1b material, 1c camera and water, 1d polyps and motion. Cold reviewer judges from image pairs. Three-round limit holds |
 | 7 | Torch motion vectors missing or wrong | Fixed: drawn position is interpolated between steps and vectors follow drawn movement. Still to check with a debug view |
 | 8 | Two fluorescence models | One: four bands (V, B, C, W) weighted on the CPU per lamp mix, then scaled by the arriving light. Efficiency 0.05, art gain 3 = the 0.15 cap. Limit: a shadow or ripple cannot change the *band balance*, only the amount |
 | 9 | Photos have four different light colours | Photos are evidence for: torch-green = form and colour, torch-streaming = motion, acropora = corallites and focus, clowns-torch = rock, fish and scale, tank = composition |

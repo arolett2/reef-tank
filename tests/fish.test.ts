@@ -1,138 +1,172 @@
+// Fish behaviour, checked by simulating minutes of tank life without drawing anything.
 import { describe, expect, test } from 'vitest';
-import { CH, LIMITS, Mind, STEP, type MindWorld, type Pose, type V3 } from '../src/fish/mind';
+import { CH, LIMITS, Mind, STEP } from '../src/fish/mind';
+import type { Ball, Fish, MindWorld, Pose, V3 } from '../src/fish/mind';
 import { insideTank } from '../src/tank';
 import reef from './reef-solids.json';
 
+/** A small made-up reef: four big balls and a mound of little ones. */
 const world = (): MindWorld => {
-  const solids: any[] = [
+  const solids: Ball[] = [
     [-0.3, 0.12, -0.28, 0.12],
     [-0.12, 0.1, -0.33, 0.1],
     [0.36, 0.11, -0.3, 0.11],
     [0.06, 0.105, -0.22, 0.045],
   ];
   for (let i = 0; i < 60; i++) {
-    const a = i * 2.4,
-      r = 0.1 + 0.05 * Math.sin(i * 5.1);
-    solids.push([-0.28 + Math.cos(a) * r, 0.1 + 0.14 * (i / 60), -0.3 + Math.sin(a) * r * 0.7, 0.022]);
+    const angle = i * 2.4;
+    const radius = 0.1 + 0.05 * Math.sin(i * 5.1);
+    solids.push([
+      -0.28 + Math.cos(angle) * radius,
+      0.1 + 0.14 * (i / 60),
+      -0.3 + Math.sin(angle) * radius * 0.7,
+      0.022,
+    ]);
   }
   return { solids, host: { at: [0.06, 0.17, -0.22], radius: 0.07, top: 0.2 } };
 };
-const d3 = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const blank = () => Object.fromEntries(CH.map((c) => [c, 0])) as Pose;
+/** The reef of the app, saved by tools/fish-track.mjs. */
+const realReef = reef as unknown as MindWorld;
+
+const distance = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const blankPose = () => Object.fromEntries(CH.map((channel) => [channel, 0])) as Pose;
+/** Simulate this many seconds in steps. */
+const pass = (mind: Mind, seconds: number) => {
+  for (let i = 0; i < seconds * 60; i++) mind.step();
+};
+const isChromis = (fish: Fish) => fish.kind === 'chromis';
+
+/** Root mean square distance of the chromis from their common middle. */
+function schoolSpread(mind: Mind): number {
+  const school = mind.fish.filter(isChromis);
+  const middle = [0, 1, 2].map(
+    (axis) => school.reduce((sum, fish) => sum + fish.p[axis], 0) / school.length,
+  ) as V3;
+  return Math.sqrt(school.reduce((sum, fish) => sum + distance(fish.p, middle) ** 2, 0) / school.length);
+}
+
+/** Ten minutes of life at a given frame rate, and the extremes seen on the way. */
+function watch(fps: number) {
+  const reefWorld = world();
+  const { solids, host } = reefWorld;
+  const mind = new Mind(reefWorld, 5);
+  const seen = {
+    notFinite: 0,
+    outOfWater: 0,
+    inRock: 0,
+    fastestTurn: 0,
+    fastestAccel: 0,
+    fastestTravel: 0,
+    clownfishNearHost: 0,
+    clownfishFrames: 0,
+    spread: [] as number[],
+  };
+  const pose = blankPose();
+  const last = mind.fish.map((fish) => ({ u: fish.u, p: [...fish.p] as V3 }));
+  for (let frame = 0; frame < 600 * fps; frame++) {
+    const before = mind.time;
+    mind.advance(1 / fps);
+    const elapsed = Math.round((mind.time - before) / STEP) * STEP;
+    for (const fish of mind.fish) {
+      mind.pose(fish.id, pose);
+      if (!CH.every((channel) => Number.isFinite(pose[channel]))) seen.notFinite++;
+      if (!insideTank(pose.x, pose.y, pose.z, 0.005)) seen.outOfWater++;
+      for (const [x, y, z, radius] of solids)
+        if (distance([pose.x, pose.y, pose.z], [x, y, z]) < radius) seen.inRock++;
+      seen.fastestTurn = Math.max(seen.fastestTurn, Math.abs(fish.yawRate));
+      if (elapsed) {
+        const { u, p } = last[fish.id];
+        seen.fastestAccel = Math.max(seen.fastestAccel, Math.abs(fish.u - u) / elapsed);
+        seen.fastestTravel = Math.max(seen.fastestTravel, distance(fish.p, p) / elapsed / fish.TL);
+        last[fish.id] = { u: fish.u, p: [...fish.p] };
+      }
+      if (fish.kind === 'clownfish') {
+        seen.clownfishFrames++;
+        if (distance(fish.p, host.at) < host.radius + 0.15) seen.clownfishNearHost++;
+      }
+    }
+    if (frame % fps === 0) seen.spread.push(schoolSpread(mind));
+  }
+  seen.spread.sort((a, b) => a - b);
+  return seen;
+}
 
 describe.each([30, 60, 120])('ten minutes at %i fps', (fps) => {
-  const W = world(),
-    m = new Mind(W, 5);
-  let near = 0,
-    n = 0,
-    wet = 0,
-    nan = 0,
-    solid = 0,
-    turn = 0,
-    acc = 0,
-    slip = 0;
-  const spread: number[] = [],
-    P = blank();
-  const last = m.fish.map((f) => ({ u: f.u, p: [...f.p] as V3 }));
-  for (let i = 0; i < 600 * fps; i++) {
-    const t0 = m.time;
-    m.advance(1 / fps);
-    const k = Math.round((m.time - t0) / STEP);
-    for (const f of m.fish) {
-      m.pose(f.id, P);
-      if (!CH.every((c) => Number.isFinite(P[c]))) nan++;
-      if (!insideTank(P.x, P.y, P.z, 0.005)) wet++;
-      for (const b of W.solids) if (d3([P.x, P.y, P.z], [b[0], b[1], b[2]]) < b[3]) solid++;
-      turn = Math.max(turn, Math.abs(f.yawRate));
-      if (k) {
-        acc = Math.max(acc, Math.abs(f.u - last[f.id].u) / (k * STEP));
-        slip = Math.max(slip, d3(f.p, last[f.id].p) / (k * STEP) / f.TL);
-        last[f.id] = { u: f.u, p: [...f.p] };
-      }
-      if (f.kind === 'clownfish') {
-        n++;
-        if (d3(f.p, W.host.at) < W.host.radius + 0.15) near++;
-      }
-    }
-    if (i % fps === 0) {
-      const c = m.fish.filter((f) => f.kind === 'chromis'),
-        mid = [0, 1, 2].map((a) => c.reduce((s, f) => s + f.p[a], 0) / 7) as V3;
-      spread.push(Math.sqrt(c.reduce((s, f) => s + d3(f.p, mid) ** 2, 0) / 7));
-    }
-  }
+  const seen = watch(fps);
   test('stays in the water, out of the rock, finite', () => {
-    expect({ nan, wet, solid }).toEqual({ nan: 0, wet: 0, solid: 0 });
+    const { notFinite, outOfWater, inRock } = seen;
+    expect({ notFinite, outOfWater, inRock }).toEqual({ notFinite: 0, outOfWater: 0, inRock: 0 });
   });
   test('turns and accelerates within the calm limits', () => {
-    expect(turn).toBeLessThanOrEqual(LIMITS.turn[1]);
-    expect(acc).toBeLessThanOrEqual(LIMITS.accel[1]);
-    expect(slip).toBeLessThan(4.5);
+    expect(seen.fastestTurn).toBeLessThanOrEqual(LIMITS.turn[1]);
+    expect(seen.fastestAccel).toBeLessThanOrEqual(LIMITS.accel[1]);
+    expect(seen.fastestTravel).toBeLessThan(4.5);
   });
   test('clownfish stay near the torch', () => {
-    expect(near / n).toBeGreaterThan(0.8);
+    expect(seen.clownfishNearHost / seen.clownfishFrames).toBeGreaterThan(0.8);
   });
   test('the chromis neither collapse nor scatter', () => {
-    spread.sort((a, b) => a - b);
+    const { spread } = seen;
     expect(spread[Math.floor(spread.length * 0.02)]).toBeGreaterThan(0.045);
     expect(spread[Math.floor(spread.length * 0.98)]).toBeLessThan(0.2);
   });
 });
 
 test('nobody travels sideways: calm motion follows the nose', () => {
-  const m = new Mind(world(), 8),
-    before = m.fish.map((f) => [...f.p] as V3);
-  let bad = 0,
-    n = 0;
+  const mind = new Mind(world(), 8);
+  const before = mind.fish.map((fish) => [...fish.p] as V3);
+  let sideways = 0;
+  let total = 0;
   for (let i = 0; i < 180 * 60; i++) {
-    m.step();
-    for (const f of m.fish) {
-      const v = f.p.map((x, a) => (x - before[f.id][a]) / STEP) as V3,
-        d = f.dir,
-        a = v[0] * d[0] + v[1] * d[1] + v[2] * d[2],
-        s = Math.sqrt(Math.max(v[0] ** 2 + v[2] ** 2 - a * a, 0));
-      n++;
-      if (s > Math.max(0.045, Math.abs(a))) bad++;
-      before[f.id] = [...f.p];
+    mind.step();
+    for (const fish of mind.fish) {
+      const velocity = fish.p.map((x, axis) => (x - before[fish.id][axis]) / STEP) as V3;
+      const nose = fish.dir;
+      const ahead = velocity[0] * nose[0] + velocity[1] * nose[1] + velocity[2] * nose[2];
+      const aside = Math.sqrt(Math.max(velocity[0] ** 2 + velocity[2] ** 2 - ahead * ahead, 0));
+      total++;
+      if (aside > Math.max(0.045, Math.abs(ahead))) sideways++;
+      before[fish.id] = [...fish.p];
     }
   }
-  expect(bad / n).toBeLessThan(0.01);
+  expect(sideways / total).toBeLessThan(0.01);
 });
 
 test('speed is never constant: every fish varies and rests', () => {
-  const m = new Mind(world(), 3),
-    u = m.fish.map(() => [] as number[]);
+  const mind = new Mind(world(), 3);
+  const speeds = mind.fish.map(() => [] as number[]);
   for (let i = 0; i < 120 * 60; i++) {
-    m.step();
-    if (i % 6 === 0) m.fish.forEach((f, k) => u[k].push(f.u));
+    mind.step();
+    if (i % 6 === 0) mind.fish.forEach((fish, id) => speeds[id].push(fish.u));
   }
-  for (const s of u) {
-    const a = s.reduce((x, y) => x + y, 0) / s.length,
-      sd = Math.sqrt(s.reduce((x, y) => x + (y - a) ** 2, 0) / s.length);
-    expect(sd / a).toBeGreaterThan(0.25);
+  for (const samples of speeds) {
+    const mean = samples.reduce((sum, u) => sum + u, 0) / samples.length;
+    const deviation = Math.sqrt(samples.reduce((sum, u) => sum + (u - mean) ** 2, 0) / samples.length);
+    expect(deviation / mean).toBeGreaterThan(0.25);
   }
 });
 
 test('one seed gives one life at any draw rate', () => {
   const run = (fps: number, seed: number) => {
-    const m = new Mind(world(), seed);
+    const mind = new Mind(world(), seed);
     for (let i = 0; i < 90 * fps; i++) {
-      if (i === 20 * fps) m.feed(0.2, -0.2);
-      m.advance(1 / fps);
+      if (i === 20 * fps) mind.feed(0.2, -0.2);
+      mind.advance(1 / fps);
     }
-    return m.fish.map((_, i) => {
-      const p = m.pose(i, blank());
-      return [p.x, p.y, p.z] as V3;
+    return mind.fish.map((_, id) => {
+      const { x, y, z } = mind.pose(id, blankPose());
+      return [x, y, z] as V3;
     });
   };
-  const a = run(60, 11),
-    b = run(30, 11),
-    c = run(144, 11),
-    other = run(60, 12);
-  a.forEach((p, i) => {
-    expect(d3(p, b[i])).toBeLessThan(0.004);
-    expect(d3(p, c[i])).toBeLessThan(0.004);
+  const at60 = run(60, 11);
+  const at30 = run(30, 11);
+  const at144 = run(144, 11);
+  const otherSeed = run(60, 12);
+  at60.forEach((p, id) => {
+    expect(distance(p, at30[id])).toBeLessThan(0.004);
+    expect(distance(p, at144[id])).toBeLessThan(0.004);
   });
-  expect(a.some((p, i) => d3(p, other[i]) > 0.02)).toBe(true);
+  expect(at60.some((p, id) => distance(p, otherSeed[id]) > 0.02)).toBe(true);
 });
 
 test.each([
@@ -140,128 +174,129 @@ test.each([
   [-0.45, -0.1, 2],
   [0.1, -0.4, 3],
 ])('food at %f, %f brings everybody, and ends', (x, z, seed) => {
-  const m = new Mind(world(), seed);
-  for (let i = 0; i < 1200; i++) m.step();
-  const start = m.time;
-  m.feed(x, z);
-  const came = m.fish.map(() => 1e9),
-    began = m.fish.map(() => 1e9);
+  const mind = new Mind(world(), seed);
+  pass(mind, 20);
+  const start = mind.time;
+  mind.feed(x, z);
+  // seconds after feeding at which each fish set off, and at which it got to the food
+  const began = mind.fish.map(() => 1e9);
+  const came = mind.fish.map(() => 1e9);
   let over = 0;
   for (let i = 0; i < 90 * 60; i++) {
-    m.step();
-    for (const f of m.fish) {
-      if (f.state === 'feed') began[f.id] = Math.min(began[f.id], m.time - start);
-      if ((f.state === 'feed' && m.flakes.some((l) => l.alive && d3(l.p, f.p) < f.TL + 0.03)) || f.bites > 0)
-        came[f.id] = Math.min(came[f.id], m.time - start);
+    mind.step();
+    const now = mind.time - start;
+    for (const fish of mind.fish) {
+      const feeding = fish.state === 'feed';
+      if (feeding) began[fish.id] = Math.min(began[fish.id], now);
+      const atFood =
+        feeding && mind.flakes.some((flake) => flake.alive && distance(flake.p, fish.p) < fish.TL + 0.03);
+      if (atFood || fish.bites > 0) came[fish.id] = Math.min(came[fish.id], now);
     }
-    if (!m.feeding && !over && i > 300) over = m.time - start;
+    if (!mind.feeding && !over && i > 300) over = now;
   }
   expect(Math.max(...came)).toBeLessThan(25);
-  expect(new Set(began.map((v) => v.toFixed(2))).size).toBeGreaterThan(5);
+  expect(new Set(began.map((seconds) => seconds.toFixed(2))).size).toBeGreaterThan(5);
   expect(over).toBeGreaterThan(5);
   expect(over).toBeLessThan(80);
-  expect(m.flakes.every((l) => !l.alive)).toBe(true);
-  expect(m.fish.filter((f) => f.bites > 0).length).toBeGreaterThanOrEqual(8);
+  expect(mind.flakes.every((flake) => !flake.alive)).toBe(true);
+  expect(mind.fish.filter((fish) => fish.bites > 0).length).toBeGreaterThanOrEqual(8);
 });
 
 test('a fright sends fish off quickly, within the escape limits, and they calm down', () => {
-  const m = new Mind(world(), 4);
-  for (let i = 0; i < 900; i++) m.step();
-  m.startle([...m.school.c]);
-  let top = 0,
-    turn = 0,
-    acc = 0,
-    at: number[] = [];
-  const was = m.fish.map((f) => f.u),
-    t0 = m.time;
-  const flee = new Set<number>();
+  const mind = new Mind(world(), 4);
+  pass(mind, 15);
+  mind.startle([...mind.school.c]);
+  const start = mind.time;
+  const lastSpeed = mind.fish.map((fish) => fish.u);
+  const fled = new Map<number, number>(); // fish id, seconds after the fright
+  let topSpeed = 0;
+  let fastestTurn = 0;
+  let fastestAccel = 0;
   for (let i = 0; i < 120; i++) {
-    m.step();
-    for (const f of m.fish) {
-      if (f.state === 'escape' && !flee.has(f.id)) {
-        flee.add(f.id);
-        at.push(m.time - t0);
-      }
-      top = Math.max(top, f.u);
-      turn = Math.max(turn, Math.abs(f.yawRate));
-      acc = Math.max(acc, Math.abs(f.u - was[f.id]) / STEP);
-      was[f.id] = f.u;
+    mind.step();
+    for (const fish of mind.fish) {
+      if (fish.state === 'escape' && !fled.has(fish.id)) fled.set(fish.id, mind.time - start);
+      topSpeed = Math.max(topSpeed, fish.u);
+      fastestTurn = Math.max(fastestTurn, Math.abs(fish.yawRate));
+      fastestAccel = Math.max(fastestAccel, Math.abs(fish.u - lastSpeed[fish.id]) / STEP);
+      lastSpeed[fish.id] = fish.u;
     }
   }
-  expect(flee.size).toBeGreaterThan(4);
-  expect(new Set(at.map((v) => v.toFixed(3))).size).toBeGreaterThan(2);
-  expect(top).toBeGreaterThan(3.5);
-  expect(turn).toBeLessThanOrEqual(LIMITS.turn[2]);
-  expect(acc).toBeLessThanOrEqual(LIMITS.accel[2]);
-  for (let i = 0; i < 20 * 60; i++) m.step();
-  const c = m.fish.filter((f) => f.kind === 'chromis');
-  for (const f of c) expect(d3(f.p, m.school.c)).toBeLessThan(0.35);
+  expect(fled.size).toBeGreaterThan(4);
+  // not all at once
+  expect(new Set([...fled.values()].map((seconds) => seconds.toFixed(3))).size).toBeGreaterThan(2);
+  expect(topSpeed).toBeGreaterThan(3.5);
+  expect(fastestTurn).toBeLessThanOrEqual(LIMITS.turn[2]);
+  expect(fastestAccel).toBeLessThanOrEqual(LIMITS.accel[2]);
+  pass(mind, 20);
+  for (const fish of mind.fish.filter(isChromis)) expect(distance(fish.p, mind.school.c)).toBeLessThan(0.35);
 });
 
 test('at night they settle, and wake again', () => {
-  const m = new Mind(world(), 6);
-  m.setNight(1);
-  for (let i = 0; i < 120 * 60; i++) m.step();
-  expect(m.fish.every((f) => f.asleep)).toBe(true);
-  expect(Math.max(...m.fish.map((f) => Math.abs(f.u)))).toBeLessThan(0.8);
-  m.feed(0, -0.2);
-  for (let i = 0; i < 600; i++) m.step();
-  expect(m.fish.every((f) => f.state !== 'feed')).toBe(true);
-  m.setNight(0);
-  for (let i = 0; i < 40 * 60; i++) m.step();
-  expect(m.fish.some((f) => f.asleep)).toBe(false);
+  const mind = new Mind(world(), 6);
+  mind.setNight(1);
+  pass(mind, 120);
+  expect(mind.fish.every((fish) => fish.asleep)).toBe(true);
+  expect(Math.max(...mind.fish.map((fish) => Math.abs(fish.u)))).toBeLessThan(0.8);
+  mind.feed(0, -0.2);
+  pass(mind, 10);
+  expect(mind.fish.every((fish) => fish.state !== 'feed')).toBe(true);
+  mind.setNight(0);
+  pass(mind, 40);
+  expect(mind.fish.some((fish) => fish.asleep)).toBe(false);
 });
 
 test.each([1, 2, 3, 4, 5, 6, 7, 8])(
   'every fish finds a bed it can get into (seed %i)',
   (seed) => {
-    const m = new Mind(world(), seed),
-      slept = new Set<number>();
-    m.setNight(1);
+    const mind = new Mind(world(), seed);
+    const slept = new Set<number>();
+    mind.setNight(1);
     for (let i = 0; i < 200 * 60; i++) {
-      m.step();
-      for (const f of m.fish) if (f.asleep) slept.add(f.id);
+      mind.step();
+      for (const fish of mind.fish) if (fish.asleep) slept.add(fish.id);
     }
-    expect(slept.size).toBe(m.fish.length);
+    expect(slept.size).toBe(mind.fish.length);
   },
   60000,
 );
 
 test('tentacles hear about the clownfish: spheres near the torch, along the body', () => {
-  const m = new Mind(world(), 2);
-  for (let i = 0; i < 600; i++) m.step();
-  const b = m.bodies([0.06, 0.17, -0.22], 0.2);
-  expect(b.length).toBeGreaterThanOrEqual(3);
-  for (const [x, y, z, r] of b) {
-    expect(r).toBeGreaterThan(0.003);
-    expect(r).toBeLessThan(0.03);
-    expect(Math.min(...m.fish.map((f) => d3(f.p, [x, y, z])))).toBeLessThan(0.05);
+  const mind = new Mind(world(), 2);
+  pass(mind, 10);
+  const spheres = mind.bodies([0.06, 0.17, -0.22], 0.2);
+  expect(spheres.length).toBeGreaterThanOrEqual(3);
+  for (const [x, y, z, radius] of spheres) {
+    expect(radius).toBeGreaterThan(0.003);
+    expect(radius).toBeLessThan(0.03);
+    expect(Math.min(...mind.fish.map((fish) => distance(fish.p, [x, y, z])))).toBeLessThan(0.05);
   }
 });
 
 test.each([1, 2, 3, 7, 9])(
   'in the real reef the tang never gets stuck (seed %i)',
   (seed) => {
-    const m = new Mind(reef as unknown as MindWorld, seed),
-      f = m.fish.find((q) => q.kind === 'tang')!;
-    let from = [...f.p] as V3,
-      since = 0,
-      longest = 0,
-      left = 1,
-      right = -1;
+    const mind = new Mind(realReef, seed);
+    const tang = mind.fish.find((fish) => fish.kind === 'tang')!;
+    // the last place it left behind, and when it was there
+    let from = [...tang.p] as V3;
+    let since = 0;
+    let longestStay = 0;
+    let leftmost = 1;
+    let rightmost = -1;
     for (let i = 0; i < 900 * 60; i++) {
-      m.step();
-      if (d3(f.p, from) > 0.5 * f.TL) {
-        from = [...f.p];
-        since = m.time;
+      mind.step();
+      if (distance(tang.p, from) > 0.5 * tang.TL) {
+        from = [...tang.p];
+        since = mind.time;
       }
-      longest = Math.max(longest, m.time - since);
-      left = Math.min(left, f.p[0]);
-      right = Math.max(right, f.p[0]);
+      longestStay = Math.max(longestStay, mind.time - since);
+      leftmost = Math.min(leftmost, tang.p[0]);
+      rightmost = Math.max(rightmost, tang.p[0]);
     }
-    expect(longest).toBeLessThan(60);
-    expect(left).toBeLessThan(-0.3);
-    expect(right).toBeGreaterThan(0.3);
+    expect(longestStay).toBeLessThan(60);
+    expect(leftmost).toBeLessThan(-0.3);
+    expect(rightmost).toBeGreaterThan(0.3);
   },
   60000,
 );

@@ -1,7 +1,7 @@
-// Light channels and coral pigments, docs/m0/CORAL.md section 4. Values are linear sRGB.
+/** Light channels and coral pigments, docs/m0/CORAL.md section 4. Values are linear sRGB. */
 import * as THREE from 'three/webgpu';
 
-/** Each lamp colour is split into what the eye sees (rgb) and what excites pigments (V violet, B blue, C cyan-green, W orange-red). */
+/** Strength of each lamp channel. */
 export interface Mix {
   violet: number;
   royal: number;
@@ -10,6 +10,10 @@ export interface Mix {
   white: number;
   warm: number;
 }
+const CHANNELS = ['violet', 'royal', 'blue', 'cyan', 'white', 'warm'] as const;
+
+// Each lamp channel is split into what the eye sees and what excites pigments.
+/** What the eye sees: linear sRGB per unit, not yet fitted to the screen's gamut (hence the negatives). */
 const RAW = {
   violet: [0.183, -0.177, 1.374],
   royal: [0.143, -0.176, 1.825],
@@ -18,6 +22,7 @@ const RAW = {
   white: [0.98, 1.0, 1.12],
   warm: [1.62, 0.92, 0.36],
 };
+/** What excites pigments: share in V violet, B blue, C cyan-green and W orange-red. */
 const BANDS = {
   violet: [1, 0, 0, 0],
   royal: [0, 1, 0, 0],
@@ -27,9 +32,14 @@ const BANDS = {
   warm: [0.01, 0.08, 0.35, 0.56],
 };
 
-/** `eye` is what adaptation does to the picture: in blue light we (and cameras) discount the blue and open up. `glow` scales coral glow to match how it then stands out. */
+/**
+ * A whole lamp setting. `level` is the overall brightness. `eyeR`, `eyeG` and `eyeB` are what adaptation
+ * does to the picture: in blue light we (and cameras) discount the blue and open up. `glow` scales coral
+ * glow to match how it then stands out.
+ */
 export type Setting = Mix & { level: number; glow: number; eyeR: number; eyeG: number; eyeB: number };
 export const MIXES: Record<'day' | 'evening' | 'moon', Setting> = {
+  // crisp white-blue
   day: {
     violet: 0.04,
     royal: 0.18,
@@ -42,7 +52,7 @@ export const MIXES: Record<'day' | 'evening' | 'moon', Setting> = {
     eyeR: 1,
     eyeG: 1,
     eyeB: 1,
-  }, // crisp white-blue (owner)
+  },
   evening: {
     violet: 0.2,
     royal: 0.55,
@@ -71,27 +81,33 @@ export const MIXES: Record<'day' | 'evening' | 'moon', Setting> = {
   },
 };
 
+/**
+ * Adds up the lamp channels: `rgb` is the screen colour, `band` the strength in each pigment band, and
+ * `lost` the red and green that the screen colour leaves out, per unit of its blue.
+ */
 export function resolveMix(m: Mix) {
-  const rgb = [0, 0, 0],
-    band = [0, 0, 0, 0];
-  for (const k of ['violet', 'royal', 'blue', 'cyan', 'white', 'warm'] as const) {
-    RAW[k].forEach((v, i) => (rgb[i] += v * m[k]));
-    BANDS[k].forEach((v, i) => (band[i] += v * m[k]));
+  const rgb = [0, 0, 0];
+  const band = [0, 0, 0, 0];
+  for (const channel of CHANNELS) {
+    RAW[channel].forEach((v, i) => (rgb[i] += v * m[channel]));
+    BANDS[channel].forEach((v, i) => (band[i] += v * m[channel]));
   }
-  const low = Math.min(...rgb); // into gamut after summing, never per channel: that would shift the hue
+  // Into gamut after summing, never per channel: that would shift the hue.
+  const low = Math.min(...rgb);
   if (low < 0) {
-    const y = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2],
-      s = y / (y - low);
-    rgb.forEach((v, i) => (rgb[i] = y + (v - y) * s));
+    const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    const saturation = luminance / (luminance - low);
+    rgb.forEach((v, i) => (rgb[i] = luminance + (v - luminance) * saturation));
   }
-  // Squeezing a deep blue lamp into screen colours can wipe out the red and green that its white and cyan parts really carry, and a yellow
-  // fish would turn red. `lost` is that light per unit of the lamp's blue, for skins that reflect rather than glow.
+  // Squeezing a deep blue lamp into screen colours can wipe out the red and green that its white and cyan
+  // parts really carry, and a yellow fish would turn red. `lost` is that light per unit of the lamp's
+  // blue, for skins that reflect rather than glow.
   // Half the cyan: yellow and orange pigments still absorb much of it.
   const real = [
-      RAW.white[0] * m.white + RAW.warm[0] * m.warm,
-      RAW.white[1] * m.white + RAW.warm[1] * m.warm + RAW.cyan[1] * m.cyan * 0.5,
-    ],
-    lost = real.map((v, i) => Math.max(v - Math.max(rgb[i], 0), 0) / Math.max(rgb[2], 1e-3));
+    RAW.white[0] * m.white + RAW.warm[0] * m.warm,
+    RAW.white[1] * m.white + RAW.warm[1] * m.warm + RAW.cyan[1] * m.cyan * 0.5,
+  ];
+  const lost = real.map((v, i) => Math.max(v - Math.max(rgb[i], 0), 0) / Math.max(rgb[2], 1e-3));
   return {
     lost: new THREE.Vector3(lost[0], lost[1], 0),
     rgb: new THREE.Color(...(rgb.map((v) => Math.max(v, 0)) as [number, number, number])),
@@ -99,7 +115,7 @@ export function resolveMix(m: Mix) {
   };
 }
 
-/** Emission hue (gamut-fitted) and excitation weights over the four bands. */
+/** Coral pigments: `em` emission hue (gamut-fitted), `ex` excitation weights over the bands V, B, C, W. */
 export const PIGMENT = {
   cyan: { em: [0.05, 0.85, 0.72], ex: [0.6, 0.9, 0.1, 0] },
   green: { em: [0.04, 1.16, 0.4], ex: [0.1, 0.4, 0.8, 0] },

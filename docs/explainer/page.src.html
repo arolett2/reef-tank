@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>How the reef tank works</title>
-<meta name="claude:search" content="Illustrated course on a photorealistic reef aquarium drawn live in the browser with Three.js and WebGPU. Starts from what a triangle is and ends with fixing a real bug. Peel the picture apart layer by layer, play with working models of light, water, glass, coral and fish, and read the real source code with notes. White and coral-purple page with deep blue demo windows. Also: 3D graphics tutorial, code walkthrough, architecture guide.">
+<meta name="description" content="Illustrated course on a photorealistic reef aquarium drawn live in the browser with Three.js and WebGPU. Starts from what a triangle is and ends with fixing a real bug. Peel the picture apart layer by layer, play with working models of light, water, glass, coral and fish, and read the real source code with notes. White and coral-purple page with deep blue demo windows. Also: 3D graphics tutorial, code walkthrough, architecture guide.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700;800&family=Spline+Sans+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="style.css">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -25,13 +25,13 @@
 <main>
 
 <section id="start"><div class="w">
-<div class="h"><h2>What we built</h2><p>The whole project in two minutes.</p></div>
+<div class="h"><h2>What it is</h2><p>The whole project in two minutes.</p></div>
 <div class="b">
 <p>It is a web page showing a reef tank in a dim room: 120 cm wide, 50 deep, 60 high. You can watch it, lean in on a coral, follow a fish, drop in food, or change the light from day to evening blue to moonlight.</p>
 <p>A few names you will meet. A coral is a colony of small animals called <strong>polyps</strong>, and each sits in a stony <strong>cup</strong>. The <strong>torch coral</strong> is the one with long waving tentacles; the <strong>table Acropora</strong> is flat and branching. The fish are one yellow <strong>tang</strong>, two orange <strong>clownfish</strong> and seven small blue-green <strong>chromis</strong>.</p>
 <p>No video or photograph is playing. The page holds a 3D description of the tank: where every surface is, what it is made of, where the lamps hang. Many times a second a program works out what a camera in front of the glass would see and paints it. The buttons above stop that work at six points along the way.</p>
-<p>The tank also has its own <strong>Behind the scenes</strong> button. It takes the live tank apart in nine steps, with switches you can flip while it runs. If you learn best by touching things, do that first and come back here for the code.</p>
-<div class="facts"><div><b>2,653</b>lines of TypeScript in 34 files</div><div><b>9</b>coral colonies, one with 729 moving tentacles</div><div><b>10</b>fish of 3 species, each making its own decisions</div><div><b>117,640</b>tiny coral cups, placed one by one</div><div><b>40</b>automated tests, all passing</div></div>
+<p><a href="https://arolett2.github.io/reef-tank/">The live tank</a> also has its own <strong>Behind the scenes</strong> button. It takes the live tank apart in nine steps, with switches you can flip while it runs. If you learn best by touching things, do that first and come back here for the code.</p>
+<div class="facts"><div><b>12,000</b>lines of TypeScript, roughly, in 54 files</div><div><b>9</b>coral colonies, one with 729 moving tentacles</div><div><b>10</b>fish of 3 species, each making its own decisions</div><div><b>117,640</b>tiny coral cups, placed one by one</div><div><b>40</b>automated tests, all passing</div></div>
 <h3>Three ideas carry the whole project</h3>
 <ul>
 <li><strong>Work out slow things once, beforehand.</strong> How thick is this flesh? Is this spot shaded? Scripts answer that ahead of time and save the answers inside the model files.</li>
@@ -81,7 +81,7 @@
 <tr><td><code>texture(map)</code></td><td>Look up an image</td><td>Often the image holds data, such as fine bumps</td></tr></tbody></table>
 <p>One function appears nearly everywhere, so learn its shape now. <code>smoothstep(a, b, x)</code> is a soft switch: 0 before a, 1 after b, and a smooth ramp between.</p>
 <figure class="win" id="d-smooth"><h4>smoothstep, the soft switch</h4><canvas data-h="230" role="img" aria-label="Graph of smoothstep with a colour strip below it"></canvas><div class="ctl">[[range ss-a|Start, a|0|1|0.01|0.3|]][[range ss-b|End, b|0|1|0.01|0.7|]]</div><figcaption>Set a above b and the switch works backwards. The code uses that on purpose: <code>smoothstep(0.78, 0.0, x)</code> means “more, as x falls”.</figcaption></figure>
-<div class="note"><p><strong>Two habits of this code.</strong> Lines are long, often holding several steps, so the quotes on this page are broken into shorter lines for reading. And many variables are typed <code>any</code>, because the library's type definitions do not cover everything TSL can do. Where that happens, the GPU's own shader compiler is what catches mistakes.</p></div>
+<div class="note"><p><strong>Two habits of this code.</strong> In the files, one long sum is often spread over many short lines, a step on each. The quotes on this page join some of those lines, so they take less room, but the code is the same. And many variables are typed <code>any</code>, because the library's type definitions do not cover everything TSL can do. Where that happens, the GPU's own shader compiler is what catches mistakes.</p></div>
 </div></div></section>
 
 <section id="map"><div class="w">
@@ -108,36 +108,41 @@
 <text x="838" y="208" text-anchor="middle" class="t">Screen</text><text x="838" y="230" text-anchor="middle">one frame</text>
 <text x="365" y="330" text-anchor="middle" class="t">controls.ts and ui.ts</text><text x="365" y="350" text-anchor="middle">mouse and buttons</text><path d="M365 314V282" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar)"/><text x="373" y="302" class="d">where you look</text>
 </svg></div><figcaption>main.ts is the only file that knows about everyone. The parts mostly do not know each other, so you can study one at a time.</figcaption></figure>
-<table class="stack"><thead><tr><th>Open this</th><th>Lines</th><th>To learn or change</th></tr></thead><tbody>
-<tr><td><code>src/main.ts</code></td><td>95</td><td>Start-up and the order of work in each frame. Read it first</td></tr>
-<tr><td><code>src/tank.ts</code></td><td>20</td><td>Tank size and the named camera views</td></tr>
-<tr><td><code>src/scene/aquascape.ts</code></td><td>136</td><td>Which rock and coral stands where</td></tr>
-<tr><td><code>src/scene/shell.ts</code></td><td>111</td><td>Glass, mirrors, water haze, the room</td></tr>
-<tr><td><code>src/render/water.ts</code></td><td>142</td><td>Lamps, waves and ripple light</td></tr>
-<tr><td><code>src/render/glass.ts</code></td><td>58</td><td>How the front pane bends your view</td></tr>
-<tr><td><code>src/render/living-material.ts</code></td><td>62</td><td>How flesh takes light, and glows</td></tr>
-<tr><td><code>src/render/reef-light.ts</code></td><td>36</td><td>Lamp colours and coral pigments</td></tr>
-<tr><td><code>src/render/pipeline.ts</code></td><td>33</td><td>The chain of passes and the final colour</td></tr>
-<tr><td><code>src/coral/*.ts</code></td><td>444</td><td>Stony corals, cups, polyps, soft corals, torch</td></tr>
-<tr><td><code>src/fish/mind.ts</code></td><td>436</td><td>Every fish decision and movement</td></tr>
-<tr><td><code>src/fish/body.ts</code></td><td>190</td><td>Bending and lighting the fish model</td></tr></tbody></table>
-<p>One boundary is worth copying into your own projects: <code>fish/mind.ts</code> never touches Three.js. It takes numbers in and gives numbers out. So ten minutes of fish life can be tested with no screen at all.</p>
+<table class="stack"><thead><tr><th>Open this</th><th>Lines, about</th><th>To learn or change</th></tr></thead><tbody>
+<tr><td><code>src/main.ts</code></td><td>540</td><td>Start-up and the order of work in each frame. Read it first</td></tr>
+<tr><td><code>src/tank.ts</code></td><td>30</td><td>Tank size and the named camera views</td></tr>
+<tr><td><code>src/scene/layout.ts</code></td><td>160</td><td>Which rock and coral stands where</td></tr>
+<tr><td><code>src/scene/aquascape.ts</code></td><td>560</td><td>Rock and sand, and finding the height under each coral</td></tr>
+<tr><td><code>src/scene/shell.ts</code></td><td>390</td><td>Glass, mirrors, water haze, the room</td></tr>
+<tr><td><code>src/render/water.ts</code></td><td>370</td><td>Lamps, waves and ripple light</td></tr>
+<tr><td><code>src/render/glass.ts</code></td><td>150</td><td>How the front pane bends your view</td></tr>
+<tr><td><code>src/render/living-material.ts</code></td><td>260</td><td>How flesh takes light, and glows</td></tr>
+<tr><td><code>src/render/reef-light.ts</code></td><td>130</td><td>Lamp colours and coral pigments</td></tr>
+<tr><td><code>src/render/pipeline.ts</code></td><td>160</td><td>The chain of passes and the final colour</td></tr>
+<tr><td><code>src/coral/*.ts</code></td><td>1,850</td><td>Stony corals, cups, polyps, soft corals, torch</td></tr>
+<tr><td><code>src/fish/mind.ts</code></td><td>370</td><td>The clock, feeding and frights, and the order of a fish's decisions</td></tr>
+<tr><td><code>src/fish/fish.ts</code></td><td>650</td><td>How one fish steers and moves</td></tr>
+<tr><td><code>src/fish/tang.ts</code>, <code>chromis.ts</code>, <code>clownfish.ts</code></td><td>510</td><td>An ordinary day for each species</td></tr>
+<tr><td><code>src/fish/body.ts</code></td><td>1,140</td><td>Bending and lighting the fish model</td></tr></tbody></table>
+<p>One boundary is worth copying into your own projects: <code>fish/mind.ts</code>, with the files it draws on, never touches Three.js. It takes numbers in and gives numbers out. So ten minutes of fish life can be tested with no screen at all.</p>
 </div></div></section>
 
 <section id="boot"><div class="w">
 <div class="h"><h2>From blank page to full tank</h2><p>What <code>start()</code> does before you see anything.</p></div>
 <div class="b">
+<p><code>start()</code> is at the bottom of <code>main.ts</code>. It leaves the work to helpers: <code>createRenderer</code>, then <code>buildTank</code>, which calls <code>plantCorals</code> and <code>addFish</code>, then <code>buildPipeline</code>. These are their main lines.</p>
 <x-code file="src/main.ts" cap="Start-up, in the order it runs">
 const renderer = new THREE.WebGPURenderer({
   antialias: false, powerPreference: 'high-performance' }); ¦ The object that gives work to the GPU. The built-in edge smoothing is off because the pipeline has a better one.
 await renderer.init();
 …
-const lights = new ReefLights(); scene.add(lights.group); ¦ Lamps come first. Every material built later needs to know about them.
+const lights = new ReefLights();
+scene.add(lights.group); ¦ Lamps come first. Every material built later needs to know about them.
 …
-buildShell(scene, lights, { mirrors: !off.has('mirrors') }); ¦ Glass, water surface, back wall, room. <code>off</code> comes from the address bar: open the page with <code>?off=mirrors</code> to go without.
+const shell = buildShell(scene, lights, { mirrors: !off.has('mirrors') }); ¦ Glass, water surface, back wall, room. <code>off</code> comes from the address bar: open the page with <code>?off=mirrors</code> to go without.
 const reef = await buildReef(scene, lights, renderer); ¦ Rock and sand. <code>await</code> means wait here until the files have arrived.
 …
-const { c } = p, s = reef.seat(c.x, c.z, c.turn, c.lean, c.sink * c.scale), ¦ Nobody types in a height. The list gives each coral a place, a turn, how far to lean with the rock and how deep to bury its foot. <code>seat</code> drops nine test rays onto the finished rock to find the height and slope there, so nothing floats.
+const seat = reef.seat(x, z, turn, lean, sink * scale); ¦ Nobody types in a height. The list in <code>scene/layout.ts</code> gives each coral a place, a turn, how far to lean with the rock and how deep to bury its foot. <code>seat</code> drops nine test rays onto the finished rock to find the height and slope there, so nothing floats.
 …
 const post = buildPipeline(renderer, scene, camera, off, lights.eye, lights.atlasTexture); ¦ The chain of passes that turns all this into a picture.
 </x-code>
@@ -150,12 +155,16 @@ const post = buildPipeline(renderer, scene, camera, off, lights.eye, lights.atla
 <div class="b">
 <p>Learn this order and the rest of the code has somewhere to hang. The processor (CPU) decides what has changed, then the GPU draws it.</p>
 <x-code file="src/main.ts" cap="The heartbeat: renderFrame()">
-if (!held && !backstage?.camera(real)) { lean.update(real, t); focusLens(); } ¦ Glide the camera toward where you asked to look, and refocus, unless the behind-the-scenes tour is holding it. Time per frame is capped, so one long pause cannot fling anything.
+if (!held && !backstage?.camera(real)) {
+  lean.update(real, t);
+  focusLens(); ¦ Glide the camera toward where you asked to look, and refocus, unless the behind-the-scenes tour is holding it. Time per frame is capped, so one long pause cannot fling anything.
+}
 …
 flow.time.value = t; ¦ One shared clock for the moving water. Corals and fish feel the same current.
 if (fish) {
   fish.update(fixed === null || advance === true ? real * pace : 0, t); ¦ Fish decide and move.
-  partTentacles(); } ¦ Tell the torch coral where nearby fish are, so its tentacles make room.
+  partTentacles(); ¦ Tell the torch coral where nearby fish are, so its tentacles make room.
+}
 torch.update(renderer, t); ¦ Move the tentacles, on the GPU.
 for (const c of corals) c.update(camera); ¦ Choose the detailed or simple model of each coral, by distance.
 lights.update(renderer, t); ¦ Redraw the ripple light and ask for fresh shadows.
@@ -183,17 +192,17 @@ post.render(); ¦ Draw. Everything below happens in here.
 <h3>The surface is 22 waves added together</h3>
 <p>Each has its own length, direction and slope. Its speed follows from its length, using gravity and surface tension as in real water. So long waves outrun short ones in the right proportion; with invented speeds, water looks like jelly. The code then plays them all at three quarters of true speed, which looks calmer.</p>
 <x-code file="src/render/water.ts" cap="How wave speed depends on length">
-w: Math.sqrt(9.81 * k + 7.2e-5 * k ** 3), ¦ How fast a wave cycles. <code>k</code> is large for short waves. The first part is gravity, the second surface tension, which only matters for tiny ripples.
+frequency: Math.sqrt(GRAVITY * k + SURFACE_TENSION * k ** 3), ¦ How fast a wave cycles. <code>k</code> is large for short waves. The first part is gravity, the second surface tension, which only matters for tiny ripples.
 </x-code>
 <h3>How the lines are found without tracing rays</h3>
 <p>Lay a fine net on the water. For each corner, work out where its ray lands on the bed. Then draw the net <em>as it lands</em>. Where a square of net has shrunk, the same light falls on less sand, so it is brighter by exactly that ratio.</p>
 <x-code file="src/render/water.ts" cap="Brightness from the shrinking of a net">
-const moved = drift(refract(ray(L.add(leds.element(led).xy)), nrm, eta)) ¦ Where the ray lands after bending at the tilted, wavy surface…
-  .sub(drift(refract(ray(L), flat, eta))) ¦ …minus where it would land if the water were flat.
+const moved = drift(refract(rayFrom(lampAt.add(leds.element(led).xy)), normal, eta)) ¦ Where the ray lands after bending at the tilted, wavy surface…
+  .sub(drift(refract(rayFrom(lampAt), flat, eta))) ¦ …minus where it would land if the water were flat.
 …
-const gain = area(p0).div(area(p1).max(1e-9)).min(24).toVar(); ¦ Net square before, divided by net square after. That ratio is the brightness, limited to 24 times.
+const gain = pixelArea(flatAt).div(pixelArea(bentAt).max(1e-9)).min(24).toVar(); ¦ Net square before, divided by net square after. That ratio is the brightness, limited to 24 times.
 </x-code>
-<p>The names: <code>L</code> is the lamp and <code>leds</code> its small coloured emitters. <code>ray</code> gives the direction from lamp to water, <code>refract</code> bends it, and <code>drift</code> says how far sideways it travels on the way down. <code>nrm</code> is the tilt of the wavy surface, <code>flat</code> that of still water, and <code>eta</code> how strongly water bends light. <code>p0</code> is a point of the net before it moves and <code>p1</code> the same point after. Subtracting the still-water answer leaves only what the ripples did.</p>
+<p>The names: <code>lampAt</code> is the lamp and <code>leds</code> its small coloured emitters. <code>rayFrom</code> gives the direction from lamp to water, <code>refract</code> bends it, and <code>drift</code> says how far sideways it travels on the way down. <code>normal</code> is the tilt of the wavy surface, <code>flat</code> that of still water, and <code>eta</code> how strongly water bends light. <code>flatAt</code> is a point of the net before it moves and <code>bentAt</code> the same point after. Subtracting the still-water answer leaves only what the ripples did.</p>
 <p>This is drawn 24 times each frame: 4 coloured emitters × 3 depths × 2 lamps. The emitters sit 3 to 5 centimetres apart and have different colours, which gives the lines their faint coloured fringes. The result is one image. Every lit surface looks itself up in it.</p>
 <figure><img src="img/atlas.jpg" width="1040" height="680" loading="lazy" alt="Six tiles of bright web-like lines on grey, two across and three down"><figcaption>The actual ripple image, taken from the running tank. Left and right are the two lamps. Top to bottom are depths of 8, 24 and 46 cm. A surface at some other depth blends the two nearest rows.</figcaption></figure>
 </div></div></section>
@@ -209,8 +218,10 @@ const gain = area(p0).div(area(p1).max(1e-9)).min(24).toVar(); ¦ Net square bef
 const t = r.div(e.add(d.div(WATER_N))).toVar(); ¦ First guess at how steeply you look. <code>e</code> is your distance from the glass, <code>d</code> the depth behind it, <code>r</code> the sideways offset. <code>t</code> is steepness: how far the ray moves sideways for each metre forward in air.
 for (let i = 0; i < 3; i++) { ¦ Three rounds are plenty. A test checks the final error is under 0.2 mm.
   const g = t.mul(t).mul(k).add(n2).inverseSqrt(); ¦ How much the ray straightens in water at this angle (Snell's law). <code>n2</code> is 1.339 squared and <code>k</code> is that minus 1. <code>t</code> times <code>g</code> is the steepness in water.
-  t.subAssign(e.mul(t).add(d.mul(t).mul(g)).sub(r) ¦ How far this guess misses the target…
-    .div(e.add(d.mul(n2).mul(g).mul(g).mul(g)))); ¦ …divided by how quickly the miss changes. Subtract, and the guess improves.
+  t.subAssign(
+    e.mul(t).add(d.mul(t).mul(g)).sub(r) ¦ How far this guess misses the target…
+      .div(e.add(d.mul(n2).mul(g).mul(g).mul(g))), ¦ …divided by how quickly the miss changes. Subtract, and the guess improves.
+  );
 }
 const g = t.mul(t).mul(k).add(n2).inverseSqrt(); ¦ The same sum once more, with the final <code>t</code>.
 return vec3(P.xy, select(P.z.lessThan(0), d.mul(g).negate(), P.z)); ¦ Same place left-right and up-down, but moved nearer. Anything in front of the glass is left alone.
@@ -230,22 +241,26 @@ return vec3(P.xy, select(P.z.lessThan(0), d.mul(g).negate(), P.z)); ¦ Same plac
 <p>A screen mixes red, green and blue, but pigments are fussier: violet excites cyan pigments strongly and red ones hardly at all. So each lamp colour is stored twice: as the colour you see, and as energy in four bands (violet, blue, cyan-green, orange-red). Each pigment lists how much it drinks from each band.</p>
 <x-code file="src/render/reef-light.ts" cap="A pigment is two short lists">
 cyan: { em: [0.05, 0.85, 0.72], ex: [0.6, 0.9, 0.1, 0] }, ¦ <code>em</code> is the colour given off, as red, green, blue. <code>ex</code> is how strongly each band excites it.
-green: { em: [0.04, 1.16, 0.40], ex: [0.1, 0.4, 0.8, 0] },
+green: { em: [0.04, 1.16, 0.4], ex: [0.1, 0.4, 0.8, 0] },
 …
 red: { em: [2.12, 0.22, 0.05], ex: [0.1, 0.12, 0.8, 0.2] }, ¦ Red needs cyan-green light, so it is weak under pure royal blue.
 </x-code>
 <h3>Flesh lets light through</h3>
 <p>Hold a torch behind your fingers and they turn red. Living coral does the same, and it is the main difference between flesh and plastic. For each lamp, the material adds three terms to the normal lighting sum. Two are shown here: glow, and light coming through from the far side. The third is a soft fill for light that has bounced between neighbouring fingers.</p>
 <x-code file="src/render/living-material.ts" cap="What living tissue adds to each lamp">
-if (glow) out.addAssign(G.mul(d.lightColor.b) ¦ <code>G</code> is the coral's <code>glow</code>, with an on/off switch for the behind-the-scenes tour. It already holds the four-band answer: the pigment's colour, times how well this lamp's mix excites it. Here it is multiplied by the blue that reached this spot. <code>lightColor</code> already includes shadow and ripples.
-  .mul(nl.add(w).div(w.add(1)).saturate() ¦ <code>nl</code> is the dot product from the ball demo. Adding <code>w</code> lets light wrap a little past the edge, as it does in soft things.
+if (glow)
+  out.addAssign(
+    glow.mul(light.lightColor.b) ¦ <code>glow</code> is the coral's own glow. It already holds the four-band answer: the pigment's colour, times how well this lamp's mix excites it. Here it is multiplied by the blue that reached this spot. <code>lightColor</code> already includes shadow and ripples.
+      .mul(facing.add(wrap).div(wrap.add(1)).saturate() ¦ <code>facing</code> is the dot product from the ball demo. Adding <code>wrap</code> lets light reach a little past the edge, as it does in soft things.
 …
-if (tissue && mm) {
+if (flesh && thicknessMM) {
 …
-  const through = exp(vec3(mm).negate().div(vec3(1.5, 1.0, 0.7))), ¦ How much survives the trip through <code>mm</code> millimetres of flesh. Red gets furthest (1.5), blue least (0.7), so thin parts look warm.
-    back = nl.negate().mul(0.75).add(0.4).saturate(); ¦ Strongest where the lamp is on the far side.
+  const through = exp(
+    vec3(thicknessMM).negate().div(vec3(1.5, 1.0, 0.7)), ¦ How much survives the trip through <code>thicknessMM</code> millimetres of flesh. Red gets furthest (1.5), blue least (0.7), so thin parts look warm.
+  );
+  const fromBehind = facing.negate().mul(0.75).add(0.4).saturate(); ¦ Strongest where the lamp is on the far side.
 </x-code>
-<div class="note"><p><strong>Where we cheated.</strong> The physical estimate for the glow looked too weak on a screen, so the code triples it (<code>GLOW_GAIN = 3</code>), and the evening setting multiplies it by 3.2 again. Evening and moonlight also change the overall colour balance, imitating how your eyes adapt to blue light. All three are artistic choices and are recorded as such.</p></div>
+<div class="note"><p><strong>Where it cheats.</strong> The physical estimate for the glow looked too weak on a screen, so the code triples it (<code>GLOW_GAIN = 3</code>), and the evening setting multiplies it by 3.2 again. Evening and moonlight also change the overall colour balance, imitating how your eyes adapt to blue light. All three are artistic choices and are recorded as such.</p></div>
 </div></div></section>
 
 <section id="coral"><div class="w">
@@ -264,7 +279,8 @@ if (tissue && mm) {
 <x-code file="src/util/glb.ts" cap="A colour slot that holds no colour">
 if (geo.hasAttribute('color')) {
   geo.setAttribute('mask', geo.getAttribute('color')); ¦ Rename it. If the name stayed “color”, Three.js would helpfully paint the coral with the measurements.
-  geo.deleteAttribute('color'); }
+  geo.deleteAttribute('color');
+}
 </x-code>
 <p>All the hues are chosen by hand, in the <code>SKINS</code> table at the top of <code>stony.ts</code>. To recolour a coral, change numbers there.</p>
 <h3>Layer 2: cups that bend to fit</h3>
@@ -297,7 +313,8 @@ const next = here.add(vel.mul(0.9)) ¦ Keep 90% of the motion…
   .add(water.sub(vel).mul(0.16)) ¦ …drift some way toward the water's speed…
   .add(goal.sub(here).mul(float(0.055).mul(float(1.6).sub(s)))).toVar(); ¦ …and lean back toward rest. <code>s</code> runs from 0 at the root to 1 at the tip, so tips are looser.
 …
-heading.assign(dir); next.assign(prevNew.add(dir.mul(len))); ¦ Keep the direction, reset the length. This one line stops it behaving like elastic.
+heading.assign(dir);
+next.assign(prevNew.add(dir.mul(len))); ¦ Keep the direction, reset the length. This is what stops it behaving like elastic.
 </x-code>
 <p>Links must be settled in order, root to tip, because each depends on the one before. A GPU prefers independent jobs. So one job handles <em>one whole tentacle</em>, and the 729 tentacles run side by side.</p>
 <h3>Fixed steps, smooth pictures</h3>
@@ -305,39 +322,46 @@ heading.assign(dir); next.assign(prevNew.add(dir.mul(len))); ¦ Keep the directi
 <x-code file="src/coral/torch.ts" cap="The fixed-step pattern">
 if (t - clock > 0.25) clock = t - 4 * STEP; ¦ After a long pause, skip ahead. Do not replay an hour of swaying.
 …
-while (clock + STEP <= t) { clock += STEP; stepTime.value = clock; renderer.compute(step); } ¦ Run as many whole steps as have fallen due.
+while (clock + STEP <= t) { ¦ Run as many whole steps as have fallen due.
+  clock += STEP;
+  stepTime.value = clock;
+  renderer.compute(step);
+}
 blend.value = Math.min((t - clock) / STEP, 1); ¦ How far we are between two steps, for drawing.
 </x-code>
 </div></div></section>
 
 <section id="fish"><div class="w">
-<div class="h"><h2>Fish: a mind and a body</h2><p>Two files with one narrow door between them. Files: <code>fish/mind.ts</code>, <code>fish/body.ts</code></p></div>
+<div class="h"><h2>Fish: a mind and a body</h2><p>Two halves with one narrow door between them. Files: <code>fish/mind.ts</code>, <code>fish/fish.ts</code>, <code>fish/body.ts</code></p></div>
 <div class="b">
-<p>The mind works out where to go and hands over 25 numbers per fish: position, heading, tail beat, fin sweep, eye turn and so on. The body bends a model to match. Either could be replaced without touching the other.</p>
+<p>The mind works out where to go and hands over 25 numbers per fish: position, heading, tail beat, fin sweep, eye turn and so on. They are listed in <code>fish/pose.ts</code>. The body bends a model to match. Either could be replaced without touching the other.</p>
 <h3>Deciding: the first good reason wins</h3>
 <p>Twenty times a second each fish runs down a list. Am I frightened? Is it bedtime? Is there food? If none apply, it carries on with an ordinary day, which differs by species.</p>
-<x-code file="src/fish/mind.ts" cap="The end of the list">
-if (f.seen > 0 && t > f.seen && this.eat(f, dt)) return; ¦ Fright and bedtime were checked above this line. Food comes next. <code>return</code> ends the decision.
-if (f.kind === 'chromis') this.hang(f, t); ¦ Chromis hold a loose group in open water.
-else if (f.kind === 'tang') this.roam(f, t); ¦ The tang cruises and grazes on the rocks.
-else this.host(f, t); ¦ Clownfish stay with their torch coral.
+<x-code file="src/fish/mind.ts" cap="The whole list, in think()">
+if (flee(this, fish)) return; ¦ Frightened? <code>return</code> ends the decision.
+if (sleep(this, fish)) return; ¦ Bedtime comes next.
+if (fish.seen > 0 && this.time > fish.seen && eat(this, fish, THINK_STEP)) return; ¦ Then food, once the fish has noticed it.
+if (fish.kind === 'chromis') hang(this, fish); ¦ Chromis hold a loose group in open water.
+else if (fish.kind === 'tang') roam(this, fish); ¦ The tang cruises and grazes on the rocks.
+else stayHome(this, fish); ¦ Clownfish stay with their torch coral.
 </x-code>
-<p>Every activity comes down to the same thing: a point to reach and a speed. Steering and movement take over from there.</p>
+<p>Each of these functions has its own file in <code>src/fish</code>: <code>flee</code> is in <code>fright.ts</code>, <code>sleep</code> in <code>night.ts</code>, <code>eat</code> in <code>food.ts</code>, and the last three in the file named after the species. Every activity comes down to the same thing: a point to reach and a speed. Steering and movement take over from there.</p>
 <h3>Steering: slide along, then push away</h3>
 <p>To a fish, the reef is not the 3D model but about 810 invisible balls. When a ball gets close, the code first removes the part of its wish that heads into the surface, so the fish slides past, then adds a gentle push outward. It tests three points: its own middle and two spots ahead of its nose. They are the small dots in the model, which turn from green to orange near rock.</p>
 <figure class="win" id="d-steer"><h4>Steer a tang from above</h4><canvas data-h="400" data-r="0.43" style="touch-action:manipulation" role="img" aria-label="Top view of a tank with three rocks and a fish swimming to a chosen point"></canvas><div class="ctl"><label class="chk" for="st-av"><input type="checkbox" id="st-av" checked>Steer around rock</label><label class="chk" for="st-hurry"><input type="checkbox" id="st-hurry">In a hurry</label><label class="chk" for="st-show"><input type="checkbox" id="st-show" checked>Show its thinking</label></div><figcaption>Click to choose where it should go. The white arrow is what it wants, the orange one what it does after looking at the rock. Turn steering off and only the final safety rule remains: it bumps and scrapes along. Distances, speeds and turn limits are the app's, in a flat tank. The real fish can also plan a way round and back out when stuck; this model cannot.</figcaption></figure>
-<x-code file="src/fish/mind.ts" cap="The heart of avoidance">
-const w = clamp(1 - c / soft, 0, 1), ¦ 0 at a comfortable distance, 1 when touching.
-  into = Math.min(dot(v, h.n), 0); ¦ How directly the wish <code>v</code> points into the rock. <code>h.n</code> points away from it.
-v = add(v, h.n, -into * w * 1.2 + w * w * 0.9 * keen); ¦ Cancel that part, which gives sliding. Then add a push that grows quickly near the rock.
-if (s) room = Math.min(room, clamp(c / soft + 0.25, 0.2, 1)); ¦ If the point tested was ahead of the nose, slow down too.
+<x-code file="src/fish/fish.ts" cap="The heart of avoidance, in avoid()">
+const closeness = clamp(1 - gap / comfort, 0, 1); ¦ 0 at a comfortable distance, 1 when touching.
+const into = Math.min(dot(heading, rock.n), 0); ¦ How directly the wish <code>heading</code> points into the rock. <code>rock.n</code> points away from it.
+heading = add(heading, rock.n,
+  -into * closeness * 1.2 + closeness * closeness * 0.9 * caution); ¦ Cancel that part, which gives sliding. Then add a push that grows quickly near the rock.
+if (ahead) room = Math.min(room, clamp(gap / comfort + 0.25, 0.2, 1)); ¦ If the point tested was ahead of the nose, slow down too.
 </x-code>
-<p><code>c</code> is the gap to the rock, <code>soft</code> the gap at which the fish starts to care, <code>keen</code> how strongly it is pushed, <code>s</code> how far ahead the tested point is, and <code>room</code> scales its speed.</p>
-<p>Steering is only a wish, so after each move <code>keepOut</code> checks snout, middle and tail and pushes the fish clear of anything solid. Soft rules make the motion pretty; the hard rule makes it correct.</p>
+<p><code>gap</code> is the distance to the rock, <code>comfort</code> the gap at which the fish starts to care, <code>caution</code> how strongly it is pushed, <code>ahead</code> how far ahead the tested point is, and <code>room</code> scales its speed.</p>
+<p>Steering is only a wish, so after each move <code>keepOut</code> in <code>mind.ts</code> checks snout, middle and tail and pushes the fish clear of anything solid. Soft rules make the motion pretty; the hard rule makes it correct.</p>
 <div class="note"><p><strong>The school is an illusion.</strong> You might expect chromis to copy their neighbours, as flocking programs do. Here each has a personal slot around one invisible drifting point. It is simpler, never scatters, and a scare just shrinks every slot to 42%.</p></div>
 <h3>Swimming: one formula bends the model</h3>
 <p>There are no bones inside. The vertex shader takes each vertex, asks how far along the body it sits, and shifts it sideways by a wave that travels toward the tail and grows as it goes.</p>
-<figure class="win" id="d-spine"><h4>Bend a fish with four numbers</h4><canvas data-h="300" role="img" aria-label="Fish seen from above, its body bending in a travelling wave"></canvas><div class="ctl">[[range sp-g|Tail effort|0|1.2|0.05|0.9|]][[range sp-h|Beats per second|0.3|6|0.1|1.4|]][[range sp-f|Front bend|-0.8|0.8|0.05|0|]][[range sp-r|Rear bend|-0.8|0.8|0.05|0|]]<label class="chk" for="sp-play"><input type="checkbox" id="sp-play" checked>Let it swim</label></div><figcaption>The formula from <code>body.ts</code>, seen from above. The white line is the spine. Real turns set the front bend first and let the rear follow a moment later.</figcaption></figure>
+<figure class="win" id="d-spine"><h4>Bend a fish with four numbers</h4><canvas data-h="300" role="img" aria-label="Fish seen from above, its body bending in a travelling wave"></canvas><div class="ctl">[[range sp-g|Tail effort|0|1.2|0.05|0.9|]][[range sp-h|Beats per second|0.3|6|0.1|1.4|]][[range sp-f|Front bend|-0.8|0.8|0.05|0|]][[range sp-r|Rear bend|-0.8|0.8|0.05|0|]]<label class="chk" for="sp-play"><input type="checkbox" id="sp-play" checked>Let it swim</label></div><figcaption>The formula from <code>bendSpine</code> in <code>body.ts</code>, seen from above. The white line is the spine. Real turns set the front bend first and let the rear follow a moment later.</figcaption></figure>
 <x-code file="src/fish/body.ts" cap="How far, and when, each part swings">
 amp = X.mul(X).mul(0.28).sub(X.mul(0.13)).add(0.05).mul(mix(1, K.curl, X)).mul(0.5), ¦ Size of the swing. <code>X</code> is 0 at the nose and 1 at the tail, so it is smallest near the gills and largest at the tail.
 …
@@ -377,29 +401,33 @@ far.layers.set(close ? 2 : 0); ¦ …and leave the light one to the mirrors. Oth
 <p>A pixel on an edge is either coral or water, which gives stair-steps. <strong>Temporal anti-aliasing</strong> shifts the camera by less than a pixel each frame and averages many frames. For anything that moves, it must know how far, which is why every vertex shader here also works out last frame's position. Get that wrong and the fish smear.</p>
 <h3>Focus, bleed and film</h3>
 <x-code file="src/render/pipeline.ts" cap="The end of the chain">
-const steady: any = off.has('aa') ? main : traa(main, depth, pre.getTextureNode('velocity'), camera); ¦ Smooth the edges over time. Each stage wraps the one before.
-let image: any = steady;
-if (!off.has('dof')) image = lensBlur(image, pre.getViewZNode(), focus.distance, focus.range, focus.blur); ¦ Blur by distance from the focus point, as a close-up lens would. It grows as you lean in.
+const steady: any = off.has('aa')
+  ? mainPass
+  : traa(mainPass, depth, prePass.getTextureNode('velocity'), camera); ¦ Smooth the edges over time. Each stage wraps the one before.
+…
+if (!off.has('dof'))
+  image = lensBlur(image, prePass.getViewZNode(), focus.distance, focus.range, focus.blur); ¦ Blur by distance from the focus point, as a close-up lens would. It grows as you lean in.
 if (!off.has('bloom')) image = image.add(bloom(image, 0.06, 0.35, 1.2)); ¦ Let only the very brightest spots bleed a little.
 …
-const shown = (renderOutput(vec4(rich.mul(1.12).pow(1.12), 1)) as any).toVar(), ¦ Tone mapping. Real light has no upper limit but a screen does, so a curve called AgX squeezes it in, as film does.
-  yellow = max(min(shown.r, shown.g).sub(shown.b), 0);
+const shown = (renderOutput(vec4(rich.mul(1.12).pow(1.12), 1)) as any).toVar(); ¦ Tone mapping. Real light has no upper limit but a screen does, so a curve called AgX squeezes it in, as film does.
+const yellow = max(min(shown.r, shown.g).sub(shown.b), 0);
 return vec4(shown.rg, max(shown.b.sub(yellow.mul(0.52)), 0), 1); ¦ A repair. AgX turned the yellow tang cream, so this takes blue back out of strong yellows. Greys and blues are untouched.
 </x-code>
+<p>The last three lines are in a function called <code>develop</code>, after what a darkroom does. It sits higher up in the file but runs last.</p>
 </div></div></section>
 
 <section id="speed"><div class="w">
-<div class="h"><h2>Staying fast</h2><p>Where the time goes, and what we do not know yet.</p></div>
+<div class="h"><h2>Staying fast</h2><p>Where the time goes, and what is not known yet.</p></div>
 <div class="b">
 <p>The target is 95 of every 100 frames under 20 ms at 2560 × 1440, while the camera moves from the whole tank into a close-up.</p>
 <div class="bars" role="img" aria-label="Frame times: half of frames within 15.8 ms, 95 percent within 17.4, 99 percent within 19.4; limit 20">
 <div>Half of all frames within<i style="width:65.8%">15.8 ms</i></div><div>95 in 100 within<i style="width:72.5%">17.4 ms</i></div><div>99 in 100 within<i style="width:80.8%">19.4 ms</i></div><div class="lim">Limit for 95 in 100<i style="width:83.3%">20 ms</i></div></div>
-<p>Measured on 22 December on the finished scene, with nothing else using the graphics chip. In a real window, 958 frames in a row all arrived on time. The margin is thin: close-ups use nearly the whole budget.</p>
+<p>Measured on 22 December 2026 on the finished scene, on a Mac with an M5 Pro chip, with nothing else using the graphics chip. In a real window, 958 frames in a row all arrived on time. The margin is thin: close-ups use nearly the whole budget.</p>
 <p><strong>A target can hide a problem.</strong> A 4K screen has 2.25 times as many pixels as the target size, and there close-ups fell to 30 frames a second. So <code>src/render/density.ts</code> now limits the tank to 2560 × 1440 worth of pixels, and the browser stretches the picture to fit. It is slightly softer up close. Add <code>?sharp</code> to the address to draw every pixel and compare.</p>
 <p><strong>Not done yet:</strong> the 20-minute run that looks for slow leaks.</p>
 <h3>Getting it onto the screen</h3>
 <p>The model files add up to 265 MB, too much to send to another device. Three things fix that.</p>
-<ul><li><strong>Packing.</strong> <code>npm run build</code> ends with <code>tools/pack.mjs</code>, which squeezes shapes and pictures to about half with no difference you can see.</li>
+<ul><li><strong>Packing.</strong> <code>npm run build</code> runs <code>tools/pack.mjs</code>, which squeezes shapes and pictures to about half with no difference you can see.</li>
 <li><strong>Close-ups come later.</strong> The first view never shows the close-up models, so <code>src/util/detail.ts</code> fetches them once the tank is on screen. Until one arrives, its close-up version wears the light model's shape and pictures. Only 41 MB is needed to start.</li>
 <li><strong>Shaders built side by side.</strong> The first time a browser opens the page, it must turn about 170 shaders into programs for its graphics chip. One after another that took 20 seconds. <code>main.ts</code> now visits every view once just to collect them, then builds them all together: about 3 seconds.</li></ul>
 <h3>How the work is kept down</h3>
@@ -412,7 +440,8 @@ return vec4(shown.rg, max(shown.b.sub(yellow.mul(0.52)), 0), 1); ¦ A repair. Ag
 <h3>Measuring honestly</h3>
 <p>JavaScript only <em>hands over</em> work; the GPU finishes later. Stop the clock too soon and everything looks fast. In one run, with another job also using the GPU, the CPU part took 4 ms while the frame took 62. A clock stopped after the CPU part would have missed the problem completely.</p>
 <x-code file="tools/gate.mjs" cap="Stop the clock when the GPU is done">
-const a = performance.now(); renderFrame(true);
+const a = performance.now();
+renderFrame(true);
 const cpu = performance.now() - a; ¦ Only the time to hand the work over.
 await q.onSubmittedWorkDone(); ¦ Wait until the GPU reports that it has finished.
 out.push({ t: i / N, ms: performance.now() - a, cpu }); ¦ Now read the clock. This is the honest number.
@@ -432,9 +461,9 @@ out.push({ t: i / N, ms: performance.now() - a, cpu }); ¦ Now read the clock. T
 </ol>
 <x-code file="assets/common/coral_prep.py" cap="Measuring flesh by poking it with rays">
 for k in range(rays): ¦ From each vertex, 14 rays go inward in a cone.
-  h = tree.ray_cast(o, D[k].tolist(), cap); ¦ How far until the ray comes out of the other side? Give up at 10 mm.
-  s += (h[3] if h[0] is not None else cap)*d0[k, 2] ¦ Add it up, trusting the straightest rays most.
-out[i] = s/rays ¦ The average is the thickness. It takes minutes for a whole coral, which is why it is done here and not in the browser.
+    h = tree.ray_cast(o, D[k].tolist(), cap) ¦ How far until the ray comes out of the other side? Give up at 10 mm.
+    s += (h[3] if h[0] is not None else cap) * d0[k, 2] ¦ Add it up, trusting the straightest rays most.
+out[i] = s / rays ¦ The average is the thickness. It takes minutes for a whole coral, which is why it is done here and not in the browser.
 </x-code>
 <table class="stack"><thead><tr><th>Part</th><th>Made from</th></tr></thead><tbody>
 <tr><td>Six stony corals</td><td>Smithsonian museum scans with flesh added. Three also get polyps, and two of those get separate cups</td></tr>
@@ -446,18 +475,21 @@ out[i] = s/rays ¦ The average is the thickness. It takes minutes for a whole co
 </div></div></section>
 
 <section id="checks"><div class="w">
-<div class="h"><h2>How we know what works</h2><p>Three kinds of proof, because one is never enough.</p></div>
+<div class="h"><h2>How to know what works</h2><p>Three kinds of proof, because one is never enough.</p></div>
 <div class="b">
 <p>Most of this was built in six hours overnight, with nobody watching. So the checks had to stand in for a person.</p>
 <h3>Tests, for things with a right answer</h3>
 <p>Ten simulated minutes of fish life run at 30, 60 and 120 frames a second. No fish may ever enter rock or leave the water, and the same starting number must give the same life every time. Another test makes sure a mouse click lands on the coral you see.</p>
 <x-code file="tests/fish.test.ts" cap="A rule about behaviour, written as a test">
 for (let i = 0; i < 900 * 60; i++) { ¦ Fifteen simulated minutes, on a saved copy of the real reef.
-  m.step();
-  if (d3(f.p, from) > 0.5 * f.TL) { from = [...f.p]; since = m.time; } ¦ Restart the stopwatch whenever the tang has moved half its length.
-  longest = Math.max(longest, m.time - since);
+  mind.step();
+  if (distance(tang.p, from) > 0.5 * tang.TL) { ¦ Restart the stopwatch whenever the tang has moved half its length.
+    from = [...tang.p];
+    since = mind.time;
+  }
+  longestStay = Math.max(longestStay, mind.time - since);
 …
-expect(longest).toBeLessThan(60); ¦ It may rest, but never hang in one place for a minute.
+expect(longestStay).toBeLessThan(60); ¦ It may rest, but never hang in one place for a minute.
 </x-code>
 <h3>A robot visitor, for things you use</h3>
 <p>Scripts in <code>tools/</code> open the real page in a real browser. One uses the mouse, wheel and keys and checks what happened. One takes pictures from fixed viewpoints with time frozen, so two versions can be compared fairly. Every picture on this page was taken that way.</p>
@@ -465,7 +497,7 @@ expect(longest).toBeLessThan(60); ¦ It may rest, but never hang in one place fo
 <p>No test can say whether a coral looks alive. So AI reviewers that had never seen the work scored pictures beside real photographs, out of 10. They also chose between unlabelled before and after pairs.</p>
 <table class="stack"><thead><tr><th>Review</th><th>Coral</th><th>Tank</th><th>Fish</th></tr></thead><tbody>
 <tr><td>Round 1</td><td>3.5 to 6</td><td>5 to 6</td><td>2.5 to 6.5</td></tr><tr><td>Round 2</td><td>3.5 to 6.5</td><td>5 to 6.5</td><td>3.5 to 6.5</td></tr><tr><td>Round 3</td><td>4.5 to 7</td><td>5 to 6.5</td><td>4 to 6.5</td></tr></tbody></table>
-<p>In rounds 2 and 3 the newer picture won all six blind pairs, yet every round ended in “not yet”. We stopped after three rounds even though each was better than the last, because an earlier project had stalled in repeated look checks. The remaining faults, in their words: fish that look like plastic, above all the tang; a torch coral too solid; empty water with a dull surface; light too even; corals cut off cleanly at the sand.</p>
+<p>In rounds 2 and 3 the newer picture won all six blind pairs, yet every round ended in “not yet”. The reviews stopped after three rounds even though each was better than the last. That limit was set before the last round, because looks can be tuned for ever. The remaining faults, in their words: fish that look like plastic, above all the tang; a torch coral too solid; empty water with a dull surface; light too even; corals cut off cleanly at the sand.</p>
 </div></div></section>
 
 <section id="bugs"><div class="w">
@@ -478,7 +510,7 @@ expect(longest).toBeLessThan(60); ¦ It may rest, but never hang in one place fo
 <h3>One tang, stuck for good</h3>
 <p>It gave up on a feeding spot only if it was more than a body length away. Blocked right beside the spot, it waited for ever. The repair added a general rule: no progress for 2.5 seconds, back out. <strong>Lesson:</strong> ask what happens when something is <em>almost</em> there. Then keep the case as a test, on the real reef.</p>
 <h3>Blurred rock turned into bubbles</h3>
-<p>The library's lens blur keeps the brightest of 17 samples. That is lovely for points of light and terrible for rough rock. Ours averages them and keeps a little of the brightest. <strong>Lesson:</strong> read the library's source. It is often short, and it was written for someone else's scene.</p>
+<p>The library's lens blur keeps the brightest of 17 samples. That is lovely for points of light and terrible for rough rock. The one in <code>lens-blur.ts</code> averages them and keeps a little of the brightest. <strong>Lesson:</strong> read the library's source. It is often short, and it was written for someone else's scene.</p>
 <h3>The yellow fish went red at dusk</h3>
 <p>Deep blue light falls outside the colours a screen can show. Squeezing it in erased the little red and green the lamp really had, so yellow skin had nothing left to reflect. The code now carries that lost light separately. <strong>Lesson:</strong> what gets clipped on the way through is gone for everyone downstream.</p>
 </div></div></section>
@@ -487,15 +519,16 @@ expect(longest).toBeLessThan(60); ¦ It may rest, but never hang in one place fo
 <div class="h"><h2>Your turn</h2><p>Twelve experiments, easiest first. Guess what will happen before you press anything. Your ticks are kept in this browser.</p></div>
 <div class="b">
 <h3>Get it running</h3>
-<p>In a terminal, then open <strong>localhost:5340</strong> in desktop Chrome. If it says the port is in use, the tank is already running.</p>
-<x-do>npm run dev</x-do>
+<p>You need Git, Node.js 22 or newer, and desktop Chrome. Paste this in a terminal, then open <strong>localhost:5340</strong> in Chrome. If it says the port is in use, another copy of the tank is already running.</p>
+<x-do>git clone --depth 1 https://github.com/arolett2/reef-tank.git
+cd reef-tank && npm install && npm run dev</x-do>
 <p>Saving any source file reloads the page. Undo any edit with <code>git checkout -p</code>, or put the old number back.</p>
 
 <h3 style="margin-top:44px;font-size:25px">Look</h3>
 <div class="ex"><h3>Remove one effect</h3><p>Open these two addresses in separate tabs and flip between them. In both, <code>t=3</code> freezes time so nothing else differs. The second leaves out <code>ao</code>, crevice shading: look at the holes in the rock, which lose their soft shade.</p><x-do>http://localhost:5340/?view=corner&t=3</x-do><x-do>http://localhost:5340/?view=corner&t=3&off=ao</x-do><p>Then replace <code>ao</code> with <code>veil</code> (the blue haze goes), <code>dof</code> (everything turns sharp), <code>aa</code> (fine edges turn jagged) or <code>fish</code>. For <code>mirrors</code> and <code>bloom</code>, change <code>corner</code> to <code>wide</code> in both addresses, because no mirror is in the corner picture.</p></div>
 
 <h3 style="margin-top:44px;font-size:25px">Poke the running tank</h3>
-<p>Open Chrome's console (Option + Command + J on a Mac). Paste a line and press Return. The first time, Chrome may refuse and ask you to type <code>allow pasting</code>. It is a sensible guard: only paste code you trust. If the console answers <code>undefined</code>, that is fine; watch the tank. The page keeps its insides in one object, <code>__reef</code>. Reloading undoes everything.</p>
+<p>Open Chrome's console (Option + Command + J on a Mac, Control + Shift + J elsewhere). Paste a line and press Return. The first time, Chrome may refuse and ask you to type <code>allow pasting</code>. It is a sensible guard: only paste code you trust. If the console answers <code>undefined</code>, that is fine; watch the tank. The page keeps its insides in one object, <code>__reef</code>. Reloading undoes everything.</p>
 <div class="ex"><h3>Read the fish's minds</h3><p>A table of what each fish is doing, twice a second. Match a row to a fish you can see.</p><x-do>window.w = setInterval(() => { console.clear(); console.table(__reef.fish.mind.fish.map(f => ({ kind: f.kind, state: f.state, left: +f.left.toFixed(1), speed: +f.u.toFixed(2) }))) }, 500)</x-do><p>Stop it with <code>clearInterval(w)</code>.</p></div>
 <div class="ex"><h3>Scare the school</h3><p>Keep your eyes on the tank as you press Return: the burst lasts less than a second. The fish scatter, pull into a tighter group than before within about three seconds, and relax over the next ten. The tang and the clownfish may bolt too.</p><x-do>__reef.fish.mind.startle([...__reef.fish.mind.school.c])</x-do></div>
 <div class="ex"><h3>Turn up the current</h3><p>This leans in on the torch coral and makes the water four times stronger. The tentacles stream sideways and whip back. You will also see gaps and ragged roots: the coral was built for gentle water, and this is past what it can hide.</p><x-do>__reef.setSpot(0, 0.25, 24); __reef.flow.strength.value = 4</x-do><p>Now still water. The tentacles settle into the resting shape the workshop saved, and only the clownfish still push them.</p><x-do>__reef.flow.strength.value = 0</x-do></div>
@@ -503,18 +536,18 @@ expect(longest).toBeLessThan(60); ¦ It may rest, but never hang in one place fo
 <div class="ex"><h3>Kill a coral with one number</h3><p>Red means flesh thickness, and zero means dead. Set it to zero on the meat coral. The shape stays, but the red flesh turns dark grey with patches of purple: the same crust that covers the rocks.</p><x-do>__reef.setSpot(6, 0.3, 22); for (const m of __reef.corals[6].object.children.slice(0, 2)) { const a = m.geometry.getAttribute('mask'); for (let i = 0; i < a.count; i++) a.setX(i, 0); a.needsUpdate = true }</x-do></div>
 
 <h3 style="margin-top:44px;font-size:25px">Change the source</h3>
-<div class="ex"><h3>Repaint a coral</h3><p>In <code>src/coral/stony.ts</code>, line 17, <code>edge</code> is the tip colour of the table Acropora, as red, green and blue. Swap the lilac for hot pink:</p><x-do>edge: [0.80, 0.08, 0.30]</x-do><p>To see it properly, click the table coral at the upper left, or paste this in the console. Every branch tip should now be pink.</p><x-do>__reef.setSpot(1, 0.3, 24)</x-do></div>
-<div class="ex"><h3>A crowd of chromis</h3><p>In <code>src/fish/mind.ts</code>, line 220, change <code>length: 7</code> to <code>length: 20</code>. Nothing else in the tank needs to change. Work out why before you read on: slots, spacing, food and drawing all loop over the same list of fish.</p><p><strong>Put the 7 back before you go on.</strong> The fish tests assume seven chromis, and three of them fail with twenty.</p></div>
-<div class="ex"><h3>Make the reflection wild</h3><p>In <code>src/scene/shell.ts</code>, line 42, change <code>.mul(0.55)</code> to <code>.mul(3)</code>. Now look at the underside of the water, the strip just below the bright water line at the top of the opening view. The reflection breaks into black streaks and bright flecks, while the surface's edge stays perfectly straight. That is the fake, exposed: only the picture is bent, never the surface.</p></div>
-<div class="ex"><h3>Break a rule and get caught</h3><p>In <code>src/fish/mind.ts</code>, line 135, change <code>2.5</code> to <code>1e9</code>, so a stuck fish never backs out. Then run the fish tests, which take about half a minute.</p><x-do>npx vitest run tests/fish.test.ts</x-do><p>Expect one failure, “in the real reef the tang never gets stuck (seed 7)”: the tang sat in one place for 82 seconds, and the limit is 60. Put the 2.5 back afterwards.</p></div>
+<div class="ex"><h3>Repaint a coral</h3><p>In <code>src/coral/stony.ts</code>, find the <code>SKINS</code> table. Its first entry, <code>hyacinthus</code>, is the table Acropora, and <code>edge</code> is its tip colour, as red, green and blue. Find <code>edge: [0.195, 0.11, 0.46],</code> and swap the lilac for hot pink:</p><x-do>edge: [0.8, 0.08, 0.3],</x-do><p>To see it properly, click the table coral at the upper left, or paste this in the console. Every branch tip should now be pink.</p><x-do>__reef.setSpot(1, 0.3, 24)</x-do></div>
+<div class="ex"><h3>A crowd of chromis</h3><p>In <code>src/fish/mind.ts</code>, the constructor of <code>Mind</code> holds a list called <code>stock</code>. Change <code>length: 7</code> there to <code>length: 20</code>. Nothing else in the tank needs to change. Work out why before you read on: slots, spacing, food and drawing all loop over the same list of fish.</p><p>The fish tests still pass with twenty: they check habits, such as staying together and keeping out of rock, not how many fish there are. Put the 7 back before you go on, so that the next experiments behave as described.</p></div>
+<div class="ex"><h3>Make the reflection wild</h3><p>In <code>src/scene/shell.ts</code>, in the function <code>buildMirrors</code>, find the line that starts <code>top.uvNode =</code>. At its end, change <code>.mul(0.55)</code> to <code>.mul(3)</code>. Now look at the underside of the water, the strip just below the bright water line at the top of the opening view. The reflection breaks into black streaks and bright flecks, while the surface's edge stays perfectly straight. That is the fake, exposed: only the picture is bent, never the surface.</p></div>
+<div class="ex"><h3>Break a rule and get caught</h3><p>Near the top of <code>src/fish/fish.ts</code>, find <code>NO_HEADWAY_SECONDS = 2.5</code> and change <code>2.5</code> to <code>1e9</code>, so a stuck fish never backs out. Then run the fish tests, which take about a minute.</p><x-do>npx vitest run tests/fish.test.ts</x-do><p>Expect one failure, “in the real reef the tang never gets stuck (seed 7)”: the tang sat in one place for 82 seconds, and the limit is 60. Put the 2.5 back afterwards.</p></div>
 
 <h3 style="margin-top:44px;font-size:25px">Work like an expert</h3>
-<div class="ex"><h3>Fix a real bug</h3><p>The code draws 1,500 drifting specks so the water does not look empty. <strong>Nobody has ever seen one.</strong> We found this while writing this page, and it has not been fixed. Here is the open water beside the torch coral, enlarged. Drag to compare:</p>
+<div class="ex"><h3>Fix a real bug</h3><p>The code draws 1,500 drifting specks so the water does not look empty. <strong>Nobody has ever seen one.</strong> It was found while this page was being written, and it has been left in for you. Here is the open water beside the torch coral, enlarged. Drag to compare:</p>
 <figure class="win cmp" data-a="snow-now" data-b="snow-fixed" data-la="Now" data-lb="Repaired" data-x="12"></figure>
-<p>Here is the cause. A speck is a <strong>sprite</strong>: one point that Three.js spreads into a small square facing you. That spreading happens inside a method called <code>setupPositionView</code>. Our glass-bending wrapper, <code>InTank</code>, replaces that very method. So all four corners stay on one point and the speck has no size.</p>
-<p>Two small edits in <code>src/scene/shell.ts</code> mend it. Each changes part of a long line, so leave the rest of the line alone. On line 99, find this:</p><x-do>sm: any = new (InTank(THREE.SpriteNodeMaterial as any) as any)({</x-do><p>and leave the wrapper out:</p><x-do>sm: any = new (THREE.SpriteNodeMaterial as any)({</x-do>
-<p>On line 106, find <code>sm.positionNode = at;</code> and bend the centre of each speck yourself, so it still sits correctly behind the glass:</p><x-do>sm.positionNode = apparentWorld(at, cameraPosition);</x-do><p>Save, then open the address below and look at the dark water between the torch coral and the right-hand rock.</p><x-do>http://localhost:5340/?view=corner&t=3</x-do><p>From the opening view you will hardly see them. So ask the next question: are there enough specks, and are they the right size, for the water to stop looking empty?</p></div>
-<div class="ex"><h3>Three loose ends to pick up</h3><ul><li>Fish breathe and chew in <code>mind.ts</code>, and <code>body.ts</code> sends the value to the GPU, but the shader never reads it. Their mouths never move.</li><li>Lighter models of the tang and chromis exist on disk and are never loaded, so even reflections draw the full 30,000 triangles. Loading them could save time in every mirror and shadow pass.</li><li><code>tools/gate.mjs</code> prints frame times but never fails when they are too slow. Make it compare with 20 ms.</li></ul></div>
+<p>Here is the cause. A speck is a <strong>sprite</strong>: one point that Three.js spreads into a small square facing you. That spreading happens inside a method called <code>setupPositionView</code>. The glass-bending wrapper, <code>InTank</code>, replaces that very method. So all four corners stay on one point and the speck has no size.</p>
+<p>Two small edits in <code>src/scene/shell.ts</code> mend it, both in the function <code>buildSnow</code>. Its first line is this:</p><x-do>const material: any = new (InTank(THREE.SpriteNodeMaterial as any) as any)({</x-do><p>Leave the wrapper out:</p><x-do>const material: any = new (THREE.SpriteNodeMaterial as any)({</x-do>
+<p>Further down, find <code>material.positionNode = position;</code> and bend the centre of each speck yourself, so it still sits correctly behind the glass:</p><x-do>material.positionNode = apparentWorld(position, cameraPosition);</x-do><p>Save, then open the address below and look at the dark water between the torch coral and the right-hand rock.</p><x-do>http://localhost:5340/?view=corner&t=3</x-do><p>From the opening view you will hardly see them. So ask the next question: are there enough specks, and are they the right size, for the water to stop looking empty?</p></div>
+<div class="ex"><h3>Three loose ends to pick up</h3><ul><li>Fish breathe and chew in <code>mouthOpening</code> in <code>fish.ts</code>, and <code>body.ts</code> sends the value to the GPU, but the shader never reads it. Their mouths never move.</li><li>Lighter models of the tang and chromis exist on disk and are never loaded, so even reflections draw the full 30,000 triangles. Loading them could save time in every mirror and shadow pass.</li><li><code>tools/gate.mjs</code> prints frame times but never fails when they are too slow. Make it compare with 20 ms.</li></ul></div>
 <p class="dim" style="margin-top:28px">Finish these and you will have used every major part of the code: scene, materials, simulation, behaviour, layers, tests and speed.</p>
 </div></div></section>
 
@@ -541,7 +574,7 @@ expect(longest).toBeLessThan(60); ¦ It may rest, but never hang in one place fo
 <div><dt>Velocity</dt><dd>How far each pixel moved since the last frame.</dd></div>
 </dl>
 <h3>Where to go next</h3>
-<ul><li>In the project: <code>docs/m0/RENDERING.md</code> has the maths behind glass, ripples and passes. <code>docs/DECISIONS.md</code> lists all 40 choices, each with its reason.</li>
+<ul><li>In the repository: <code>docs/m0/RENDERING.md</code> has the maths behind glass, ripples and passes. <code>docs/DECISIONS.md</code> lists the choices made along the way, each with its reason. <code>PROMPTS.md</code> has the prompts the tank was made from.</li>
 <li><a href="https://threejs.org/examples/?q=webgpu">Three.js WebGPU examples</a>: small working pages for nearly every technique used here.</li>
 <li><a href="https://thebookofshaders.com">The Book of Shaders</a>: the gentlest way to learn to think in pixels.</li></ul>
 <h3>Credits</h3>
@@ -549,6 +582,5 @@ expect(longest).toBeLessThan(60); ¦ It may rest, but never hang in one place fo
 </div></div></section>
 </main>
 <script src="app.js"></script>
-<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

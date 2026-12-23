@@ -1008,7 +1008,7 @@
     s.cv.addEventListener('pointerleave', () => (mouse = null));
   }
 
-  // ---- steering, src/fish/mind.ts lines 114 to 190, flattened to the plan view
+  // ---- steering, steerTravel() and avoid() in src/fish/fish.ts, flattened to the plan view
   {
     const TL = 0.14,
       RAD = Math.PI / 180,
@@ -1268,7 +1268,7 @@
     });
   }
 
-  // ---- swimming spine, src/fish/body.ts lines 79 to 88 (clownfish: wave 0.95, curl 1.3)
+  // ---- swimming spine, bendSpine() in src/fish/body.ts (clownfish: wave 0.95, curl 1.3)
   {
     const A = [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.28, 0.36, 0.45, 0.55, 0.65, 0.75, 0.85, 0.92, 1],
       HW = [
