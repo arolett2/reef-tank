@@ -1,49 +1,124 @@
-// Is every tank in the list one that can be built and lived in?
-import { describe, expect, test, vi } from 'vitest';
+// Is every tank in the list one that can be built and lived in? Its reef is built here by the same code
+// as on the page, but every rock is made of the balls that stand in for it. Such a rock has gaps, and a
+// coral can sink into one. So heights are taken from the reef that was saved from the page, and the one
+// built here shows whether that is still the reef of the definition.
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CORALS } from '../src/coral/species';
-import { insideTank } from '../src/tank';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import rocks from '../public/assets/rock/rock.json';
+import { plantCorals } from '../src/coral/plant';
+import { ReefLights } from '../src/render/water';
+import { buildReef } from '../src/scene/aquascape';
+import type { Ball, TankContext } from '../src/scene/part';
+import { insideTank, SAND_DEPTH, type TankSize } from '../src/tank';
 import { TANKS } from '../src/tanks';
 import type { TankDefinition } from '../src/tanks/definition';
-import { ReefLights } from '../src/render/water';
-import type { TankContext } from '../src/scene/part';
 
-// Models cannot be read here. Tiny shapes and tables take their place, enough to plant a coral.
+/** The balls of every rock and coral of a tank, as tools/fish-track.mjs saves them from the page. */
+const savedReefs = import.meta.glob<{ solids: Ball[] }>('./solids/*.json', {
+  import: 'default',
+  eager: true,
+});
+
+/** What the .json files in public/assets say, by address. */
+const descriptions = import.meta.glob<object>('../public/assets/**/*.json', { import: 'default' });
+const describeFile = (url: string) => descriptions[`../public/${url}`]();
+
+/** Adds the numbers that the models carry for their shaders. */
+function withShaderData(geometry: THREE.BufferGeometry) {
+  const { count } = geometry.getAttribute('position');
+  for (const name of ['mask', 'color_1'])
+    geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * 4), 4));
+  geometry.setAttribute('uv1', geometry.getAttribute('uv').clone());
+  return geometry;
+}
+
+/** A flat bed of the size and depth of the sand model. */
+const flatSand = () =>
+  new THREE.PlaneGeometry(1.2, 0.5, 24, 10).rotateX(-Math.PI / 2).translate(0, SAND_DEPTH, -0.25);
+
+const crumb = () => new THREE.BoxGeometry(0.01, 0.01, 0.01);
+
+/** The balls of a rock as one shape, or a crumb for anything else. */
+function shapeOf(base: string) {
+  const rock = rocks.pieces.find(({ id }) => base === `assets/rock/${id}`);
+  if (!rock) return crumb();
+  const balls = rock.spheres.map(([x, y, z, radius]) =>
+    new THREE.SphereGeometry(radius, 8, 6).translate(x, y, z),
+  );
+  return mergeGeometries(balls);
+}
+
+// Models and pictures need a browser to be unpacked. Simple shapes and empty pictures take their place.
 vi.mock('../src/util/glb', () => {
-  const piece = () => ({
-    name: 'tiny',
-    geometry: new THREE.BoxGeometry(0.01, 0.01, 0.01),
+  const piece = (geometry: THREE.BufferGeometry) => ({
+    name: '',
+    geometry: withShaderData(geometry),
     map: null,
     normalMap: null,
     roughnessMap: null,
   });
   return {
-    loadPieces: async () => [piece()],
-    loadPair: async () => ({ mid: piece(), close: piece(), whenFull() {} }),
+    // The sand has a second piece, its cut faces against the glass.
+    loadPieces: async (url: string) =>
+      (url === 'assets/sand/sand.glb' ? [flatSand(), crumb()] : [crumb()]).map(piece),
+    loadPair: async (base: string) => {
+      const light = piece(shapeOf(base));
+      return { mid: light, close: { ...light }, whenFull() {} };
+    },
   };
 });
+vi.mock('../src/util/picture', () => ({ loadPicture: async () => new THREE.Texture() }));
+vi.mock('../src/util/fetch-file', () => ({
+  fetchFile: async (url: string) => ({ json: () => describeFile(url) }),
+}));
+// The tables of cups, polyps and tentacles are not needed here: one empty row of each will do.
 vi.mock('../src/util/blob', () => ({
-  loadBlob: async () => ({
-    meta: { tentacles: 1, points: 2, spheres: [] },
-    array: () => new Float32Array(8),
+  loadBlob: async (base: string) => ({
+    meta: { ...(await describeFile(`${base}.json`)), tentacles: 1, points: 2 },
+    array: () => new Float32Array(20),
   }),
 }));
 
-/** Plants the host coral of a tank with nothing but its own files. */
-async function plantHost({ size, lamp, host }: TankDefinition) {
+/** Builds the rocks of a tank and plants its corals, the host first. */
+async function buildTank({ size, lamp, rocks, host, corals }: TankDefinition) {
   const renderer = { compute() {} } as unknown as THREE.WebGPURenderer;
   const context: TankContext = { size, renderer, lights: new ReefLights(size, lamp), startTime: 0 };
-  const model = await CORALS[host.species].load(context);
-  const seat = { at: new THREE.Vector3(host.x, 0.1, host.z), turn: new THREE.Euler() };
-  return model.plant(seat, host.scale, () => 0);
+  const reef = await buildReef(context, rocks);
+  const planted = await plantCorals(context, reef, [host, ...corals]);
+  return { reef, planted };
 }
 
-describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (_, tank) => {
-  const { width, depth, height } = tank.size;
+/** Whether a ball lies wholly in the water, `gap` metres from the glass. Its lower part may be in the sand. */
+function isUnderWater({ width, depth, water }: TankSize, [x, y, z, radius]: Ball, gap = 0.01) {
+  const side = Math.abs(x) + radius;
+  return side < width / 2 - gap && y + radius < water && z + radius < -gap && z - radius > gap - depth;
+}
 
-  test('rocks and corals stand inside the glass', () => {
-    for (const { x, z } of [...tank.rocks, tank.host, ...tank.corals])
-      expect(insideTank(tank.size, x, 0.1, z, 0.02)).toBe(true);
+describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) => {
+  const { width, depth, height } = tank.size;
+  let built: Awaited<ReturnType<typeof buildTank>>;
+  beforeAll(async () => {
+    built = await buildTank(tank);
+  }, 60_000);
+
+  test('the saved reef is the one in the definition', () => {
+    const { reef, planted } = built;
+    const balls = [...reef.solids, ...planted.solids];
+    const saved = savedReefs[`./solids/${tankId}.json`]?.solids ?? [];
+    const isNear = ([x, , z]: Ball, i: number) => Math.hypot(x - saved[i][0], z - saved[i][2]) < 0.008;
+    expect(
+      saved.length === balls.length && balls.every(isNear),
+      `Save the reef again: node tools/fish-track.mjs 10 --save --tank ${tankId}`,
+    ).toBe(true);
+  });
+
+  test('rocks and corals end below the surface and inside the glass', () => {
+    // The host is soft and has no balls of its own, so the ball round it is looked at instead.
+    const { centre, radius } = built.planted.colonies[0];
+    const host: Ball = [centre.x, centre.y, centre.z, radius];
+    const balls = [...savedReefs[`./solids/${tankId}.json`].solids, host];
+    expect(balls.filter((ball) => !isUnderWater(tank.size, ball))).toEqual([]);
   });
 
   test('equipment hangs on its pane', () => {
@@ -58,8 +133,8 @@ describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (_, tank) => {
     }
   });
 
-  test('fish can live in the host coral', async () => {
-    const { host } = await plantHost(tank);
+  test('fish can live in the host coral', () => {
+    const { host } = built.planted.colonies[0];
     expect(host).toBeDefined();
     expect(host!.top).toBeGreaterThan(host!.at.y);
     expect(insideTank(tank.size, ...host!.at.toArray())).toBe(true);
