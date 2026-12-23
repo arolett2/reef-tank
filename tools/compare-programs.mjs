@@ -42,7 +42,7 @@ async function shaderCode(port) {
 const withoutNumbering = (code) =>
   code
     .replace(
-      /(node(Uniform|Var|Varying|Const|Buffer|Attribute)|NodeBuffer_|bufferAttribute|object|render|_)\d+\w*/g,
+      /(node(Uniform|Var|Varying|Const|Buffer|Attribute)|NodeBuffer_|bufferAttribute|object|render|fn|_)\d+\w*/g,
       '$1#',
     )
     .replace(/\s+/g, ' ');
