@@ -5,6 +5,7 @@ import { apparentDepth } from '../src/render/glass';
 import type { Spot } from '../src/scene/part';
 import { TANKS } from '../src/tanks';
 import type { TankDefinition } from '../src/tanks/definition';
+import { FakeCanvas } from './fake-canvas';
 
 const EYES = [
   [0.1, 0.3, 0.5],
@@ -33,19 +34,6 @@ describe('looking through the glass', () => {
   it('things look about a quarter nearer straight on', () =>
     expect(apparentDepth(0.4, 0, 1).z / 0.4).toBeCloseTo(1 / 1.339, 4));
 });
-
-/** As much of a canvas as the controls use. */
-class FakeCanvas extends EventTarget {
-  style = {};
-  tabIndex = -1;
-  clientWidth = 1280;
-  clientHeight = 720;
-  setPointerCapture() {}
-  /** Sends a mouse event at this point of the canvas. */
-  send(type: string, clientX: number, clientY: number, more = {}) {
-    this.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, clientX, clientY, ...more }));
-  }
-}
 
 function stand({ size, views }: TankDefinition) {
   const canvas = new FakeCanvas();

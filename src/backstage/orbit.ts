@@ -1,6 +1,7 @@
 // The tour's own camera, for walking round the outside of the tank.
 import * as THREE from 'three/webgpu';
 import { tidy, type TankSize } from '../tank';
+import { trackGestures } from '../util/gestures';
 
 /** The camera's place on a sphere round the tank: angles in radians, distance in metres. */
 interface Place {
@@ -16,6 +17,9 @@ const OUTSIDE_FOV = 38;
 /** Where it swings to first: to the right and a little above. */
 const FIRST_LOOK = { turn: 0.78, tilt: 0.34 };
 const TILT_RANGE = [-0.12, 1.35] as const;
+/** How far a drag turns and tilts, in radians for each pixel. */
+const DRAG_TURN = 0.006;
+const DRAG_TILT = 0.005;
 /** How turn and tilt change with one press of an arrow key. */
 const KEY_STEPS: Record<string, [turn: number, tilt: number]> = {
   ArrowLeft: [-0.15, 0],
@@ -37,9 +41,6 @@ export class Orbit {
   private readonly range: [nearest: number, farthest: number];
   private now: Place;
   private want: Place;
-  private pointers = new Map<number, PointerEvent>();
-  /** Distance between two fingers at the last move, in pixels; 0 when not pinching. */
-  private pinch = 0;
   private fov = OUTSIDE_FOV;
   private wantFov = OUTSIDE_FOV;
   /** Set while swinging back to the front: what to do on arrival. */
@@ -61,52 +62,27 @@ export class Orbit {
     this.want = { ...this.now };
     this.look = this.centre.clone();
     this.wantLook = this.centre.clone();
-    this.listenToPointers(element);
-    element.addEventListener(
-      'wheel',
-      (e) => {
-        // a pinch on a trackpad arrives as a wheel event with ctrlKey set, in smaller steps
-        if (this.active && !this.arrive) this.zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.008 : 0.0011)));
+    trackGestures(element, {
+      isListening: () => this.isSteered(),
+      drag: (dx, dy) => this.turn(-dx * DRAG_TURN, dy * DRAG_TILT),
+      zoom: (factor) => this.zoom(factor),
+      hover: () => {
+        element.style.cursor = 'grab';
       },
-      { passive: true },
-    );
+    });
     addEventListener('keydown', (e) => {
       const step = KEY_STEPS[e.key];
       const inSlider = /INPUT/.test((e.target as HTMLElement)?.tagName ?? '');
-      if (this.active && !this.arrive && step && !inSlider) {
+      if (this.isSteered() && step && !inSlider) {
         this.turn(...step);
         e.preventDefault();
       }
     });
   }
 
-  private listenToPointers(element: HTMLElement) {
-    element.addEventListener('pointerdown', (e) => {
-      if (!this.active) return;
-      element.setPointerCapture(e.pointerId);
-      this.pointers.set(e.pointerId, e);
-      this.pinch = 0;
-    });
-    const release = (e: PointerEvent) => {
-      this.pointers.delete(e.pointerId);
-      this.pinch = 0;
-    };
-    element.addEventListener('pointerup', release);
-    element.addEventListener('pointercancel', release);
-    element.addEventListener('pointermove', (e) => {
-      if (this.active) element.style.cursor = 'grab';
-      const old = this.pointers.get(e.pointerId);
-      if (!this.active || !old || this.arrive) return;
-      this.pointers.set(e.pointerId, e);
-      if (this.pointers.size === 2) {
-        const [a, b] = [...this.pointers.values()];
-        const apart = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        if (this.pinch) this.zoom(this.pinch / apart);
-        this.pinch = apart;
-        return;
-      }
-      this.turn(-(e.clientX - old.clientX) * 0.006, (e.clientY - old.clientY) * 0.005);
-    });
+  /** Whether the visitor may steer: not before it has left the seat, nor on the way back. */
+  private isSteered() {
+    return this.active && !this.arrive;
   }
 
   turn(turnBy: number, tiltBy: number) {

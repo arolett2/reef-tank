@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { WATER_N } from './render/glass';
 import type { Spot } from './scene/part';
 import { roomIn, type TankSize, type View } from './tank';
+import { trackGestures } from './util/gestures';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -27,8 +28,6 @@ const LOWEST = 0.06;
  * glass.
  */
 const LEAN_DEPTH = 0.12;
-/** Pixels a pointer may wander and still count as a click. */
-const CLICK_SLOP = 5;
 
 /**
  * Standing in front of a tank: slide along the glass, lean in, look around a little. The eye never
@@ -48,10 +47,6 @@ export class LeanIn {
   private readonly homeFov: number;
   /** Where the eye may go sideways (either way) and up, and the look sideways, up and back. */
   private readonly limits: { eyeX: number; eyeTop: number; lookX: number; lookTop: number; lookBack: number };
-  private drag: { x: number; y: number; moved: number } | null = null;
-  /** Distance between two fingers in pixels; 0 when not pinching. */
-  private pinch = 0;
-  private pointers = new Map<number, PointerEvent>();
   /** False while something else holds the camera. */
   enabled = true;
   /** Seconds since the visitor last did something. */
@@ -92,43 +87,16 @@ export class LeanIn {
     };
     element.style.touchAction = 'none';
     element.tabIndex = 0;
-    this.listenToPointers();
-    this.listenToWheel();
-    this.listenToKeys();
-  }
-
-  private listenToPointers() {
-    const { element } = this;
-    element.addEventListener('pointerdown', (e) => {
-      if (!this.enabled) return;
-      element.setPointerCapture(e.pointerId);
-      this.pointers.set(e.pointerId, e);
-      this.drag = { x: e.clientX, y: e.clientY, moved: 0 };
-      this.pinch = 0;
-      this.idle = 0;
-    });
-    element.addEventListener('pointermove', (e) => this.move(e));
-    const up = (e: PointerEvent) => {
-      this.pointers.delete(e.pointerId);
-      const still = this.drag && this.drag.moved < CLICK_SLOP;
-      if (still && e.type === 'pointerup' && !this.pointers.size) this.click(e);
-      this.drag = null;
-    };
-    element.addEventListener('pointerup', up);
-    element.addEventListener('pointercancel', up);
-  }
-
-  private listenToWheel() {
-    this.element.addEventListener(
-      'wheel',
-      (e) => {
-        e.preventDefault();
-        if (!this.enabled) return;
-        // A pinch on a trackpad arrives as a wheel event with ctrlKey set, in much smaller steps.
-        this.lean(Math.exp(e.deltaY * (e.ctrlKey ? 0.008 : 0.0011)), e.clientX, e.clientY);
+    trackGestures(element, {
+      isListening: () => this.enabled,
+      drag: (dx, dy) => this.drag(dx, dy),
+      zoom: (factor, x, y) => this.lean(factor, x, y),
+      click: (x, y) => this.click(x, y),
+      hover: (x, y) => {
+        element.style.cursor = this.pick(x, y) ? 'pointer' : 'grab';
       },
-      { passive: false },
-    );
+    });
+    this.listenToKeys();
   }
 
   private listenToKeys() {
@@ -186,10 +154,10 @@ export class LeanIn {
     return best;
   }
 
-  private click(e: PointerEvent) {
-    const { origin, dir } = this.ray(e.clientX, e.clientY);
+  private click(x: number, y: number) {
+    const { origin, dir } = this.ray(x, y);
     if (this.onClick(origin, dir)) return;
-    const spot = this.pick(e.clientX, e.clientY);
+    const spot = this.pick(x, y);
     if (spot) this.focus(spot);
   }
 
@@ -214,38 +182,13 @@ export class LeanIn {
     this.onFocus(null);
   }
 
-  private move(e: PointerEvent) {
-    if (!this.enabled) return;
-    if (!this.pointers.has(e.pointerId)) {
-      this.element.style.cursor = this.pick(e.clientX, e.clientY) ? 'pointer' : 'grab';
-      return;
-    }
-    this.pointers.set(e.pointerId, e);
+  /** Slides along the glass by a move of the pointer, in pixels. */
+  private drag(dx: number, dy: number) {
     this.idle = 0;
-    if (this.pointers.size === 2) {
-      this.movePinch();
-      return;
-    }
-    if (!this.drag) return;
-    const dx = e.clientX - this.drag.x;
-    const dy = e.clientY - this.drag.y;
-    this.drag.moved += Math.abs(dx) + Math.abs(dy);
-    this.drag.x = e.clientX;
-    this.drag.y = e.clientY;
-    if (this.drag.moved < CLICK_SLOP) return;
     // Metres per pixel at a plane 20 cm behind the glass, so what is there stays under the pointer.
     const scale =
       (2 * Math.tan((this.fov * Math.PI) / 360) * (this.wantEye.z + 0.2)) / this.element.clientHeight;
     this.pan(-dx * scale, dy * scale);
-  }
-
-  private movePinch() {
-    const [a, b] = [...this.pointers.values()];
-    const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-    if (this.pinch)
-      this.lean(this.pinch / distance, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
-    this.pinch = distance;
-    if (this.drag) this.drag.moved = CLICK_SLOP; // a pinch never ends in a click
   }
 
   /**

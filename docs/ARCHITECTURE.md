@@ -34,7 +34,8 @@ src/
   tank.ts              the size of a tank, and helpers for "this far from the glass"
   life-flow.ts         what living things feel, as shader code: the moving water, its clock, the night
   controls.ts          the visitor's camera
-  util/                loading files, repeatable random numbers, making parts of the page
+  util/                loading files, repeatable random numbers, making parts of the page, and
+                       gestures.ts: drag, zoom and click, for both cameras
   render/              light, water, glass, living tissue, and the steps that finish the picture
     pipeline.ts          the passes and steps from scene to finished picture
     water.ts             waves, lamps and the ripple light; reef-light.ts holds the lamp settings
