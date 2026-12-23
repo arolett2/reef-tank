@@ -1,5 +1,5 @@
-// Test page: the home reef's glass with plain round rocks, the fish, and plots of where they went and how fast. Not part
-// of the app.
+// Test page for the fish: the home reef's glass and fish with plain round rocks, and plots of where
+// the fish went and how fast. Not part of the app.
 //   fish.html?close=0  follow fish 0 closely   &reach=0.13  metres from the glass
 //             &flat=1  no post-processing      &off=a,b     leave out steps of the post-processing
 //             &night=1                         &light=name  lamp setting
@@ -7,8 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { LeanIn } from '../controls';
 import { CORALS } from '../coral/species';
-import { loadFish } from '../fish/drawing/load-fish';
-import type { Mind } from '../fish/mind';
+import { loadFish, type FishPart } from '../fish/drawing/load-fish';
 import { stockFor } from '../fish/species';
 import { flow } from '../life-flow';
 import { InTank, WATER_N } from '../render/glass';
@@ -18,28 +17,16 @@ import { MIXES } from '../render/reef-light';
 import { setGlassOutline } from '../render/stage';
 import { newFrame } from '../render/three-private';
 import { ReefLights } from '../render/water';
-import type { Ball, TankContext } from '../scene/part';
+import type { Ball, Frame, TankContext } from '../scene/part';
 import { buildShell, waterVeil } from '../scene/shell';
-import { SAND_DEPTH } from '../tank';
+import { roomIn, SAND_DEPTH } from '../tank';
 import { homeReef } from '../tanks/home-reef';
+import { plotTracks, STEPS_PER_SECOND, type Sample } from './plot-tracks';
 
 const { size, lamp, views } = homeReef;
+const room = roomIn(size);
 
-/** Line colour of each fish in the plots. */
-const COLOURS = [
-  '#ff7a2f',
-  '#ffb37a',
-  '#ffe14a',
-  '#4fe0c0',
-  '#58b8f0',
-  '#7fd6a0',
-  '#9a9cff',
-  '#e07fd0',
-  '#6fd3ff',
-  '#b5f06a',
-];
-
-/** The rocks: centre and radius, metres. The last two are the torch coral's foot. */
+/** The rocks. The last two are the torch coral's foot. */
 const ROCKS: Ball[] = [
   [-0.3, 0.12, -0.28, 0.12],
   [-0.12, 0.1, -0.33, 0.1],
@@ -51,15 +38,10 @@ const ROCKS: Ball[] = [
 ];
 /** Where the torch coral stands, home of the clownfish. */
 const TORCH_AT = new THREE.Vector3(0.06, 0.105, -0.22);
+/** Longest step of the clock, in seconds, when the page stalls. */
+const LONGEST_STEP = 0.1;
 
-const STEPS_PER_SECOND = 60;
-
-/** One fish at one moment: place, forward speed in body lengths per second, and what it is doing. */
-interface Sample {
-  p: number[];
-  u: number;
-  s: string;
-}
+type Aquarium = Awaited<ReturnType<typeof buildAquarium>>;
 
 async function createRenderer() {
   const renderer = new THREE.WebGPURenderer({ antialias: false });
@@ -72,166 +54,64 @@ async function createRenderer() {
 }
 
 /** Plain sand and round grey rocks. */
-function addGround(scene: THREE.Scene) {
-  const Material = InTank(THREE.MeshStandardNodeMaterial);
-  const grey = new Material({ color: 0x8d857a, roughness: 0.9 } as any);
+function plainGround() {
+  const Material = InTank(THREE.MeshStandardNodeMaterial) as any;
+  const ground = new THREE.Group();
   const add = (
-    geometry: THREE.BufferGeometry,
-    x: number,
-    y: number,
-    z: number,
-    material: THREE.Material = grey,
+    shape: THREE.BufferGeometry,
+    [x, y, z]: [number, number, number],
+    material: THREE.Material,
   ) => {
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(shape, material);
     mesh.position.set(x, y, z);
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     mesh.frustumCulled = false;
-    scene.add(mesh);
+    ground.add(mesh);
   };
-  add(
-    new THREE.BoxGeometry(size.width, SAND_DEPTH, size.depth, 48, 1, 32),
-    0,
-    SAND_DEPTH / 2,
-    -size.depth / 2,
-    new Material({ color: 0xcfc7b8, roughness: 1 } as any) as any,
-  );
-  for (const [x, y, z, r] of ROCKS) add(new THREE.IcosahedronGeometry(r, 5), x, y, z);
+  const sand = new THREE.BoxGeometry(size.width, SAND_DEPTH, size.depth, 48, 1, 32);
+  add(sand, [0, SAND_DEPTH / 2, -size.depth / 2], new Material({ color: 0xcfc7b8, roughness: 1 }));
+  const grey = new Material({ color: 0x8d857a, roughness: 0.9 });
+  for (const [x, y, z, radius] of ROCKS) add(new THREE.IcosahedronGeometry(radius, 5), [x, y, z], grey);
+  return ground;
 }
 
-/** Front view, top view, and speed over time, as a PNG data URL. `only` picks fish by number. */
-function plotTracks(tracks: Sample[][], { fish, world }: Mind, seconds: number, only?: number[]) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1800;
-  canvas.height = 1500;
-  const g = canvas.getContext('2d')!;
-  g.fillStyle = '#0c1116';
-  g.fillRect(0, 0, canvas.width, canvas.height);
-  g.font = '16px system-ui';
-  g.lineWidth = 1.4;
-
-  // layout, pixels
-  const scale = 700; // per metre
-  const left = 30;
-  const frontTop = 30;
-  const aboveTop = 460;
-  const chartLeft = 930;
-  const chartWidth = 830;
-  const fullSpeed = 3; // body lengths per second at the top of a chart
-
-  const samples = Math.round(seconds * STEPS_PER_SECOND);
-  const ids = only ?? tracks.map((_, i) => i);
-  const px = (x: number) => left + (x + size.width / 2) * scale;
-  const frontY = (y: number) => frontTop + (size.water - y) * scale;
-  const aboveY = (z: number) => aboveTop + (z + size.depth) * scale;
-
-  g.strokeStyle = '#38424c';
-  g.strokeRect(left, frontTop, size.width * scale, size.water * scale);
-  g.strokeRect(left, aboveTop, size.width * scale, size.depth * scale);
-  g.fillStyle = '#232b33';
-  for (const [x, y, z, r] of ROCKS) {
-    g.beginPath();
-    g.arc(px(x), frontY(y), r * scale, 0, 7);
-    g.arc(px(x), aboveY(z), r * scale, 0, 7);
-    g.fill();
-  }
-  g.fillStyle = '#5a4634';
-  g.beginPath();
-  g.arc(px(world.host.at[0]), aboveY(world.host.at[2]), world.host.radius * scale, 0, 7);
-  g.fill();
-
-  const line = (track: Sample[], x: (q: Sample, k: number) => number, y: (q: Sample) => number) => {
-    g.beginPath();
-    track.forEach((q, k) => (k ? g.lineTo(x(q, k), y(q)) : g.moveTo(x(q, k), y(q))));
-    g.stroke();
-  };
-  ids.forEach((id, row) => {
-    const track = tracks[id].slice(-samples);
-    g.strokeStyle = COLOURS[id];
-    line(
-      track,
-      (q) => px(q.p[0]),
-      (q) => frontY(q.p[1]),
-    );
-    line(
-      track,
-      (q) => px(q.p[0]),
-      (q) => aboveY(q.p[2]),
-    );
-
-    const height = 1400 / ids.length;
-    const base = 60 + height * (row + 0.9);
-    const chartX = (k: number) => chartLeft + (k / samples) * chartWidth;
-    g.strokeStyle = '#2a333b';
-    g.beginPath();
-    g.moveTo(chartLeft, base);
-    g.lineTo(chartLeft + chartWidth, base);
-    g.stroke();
-    g.strokeStyle = COLOURS[id];
-    line(
-      track,
-      (_, k) => chartX(k),
-      (q) => base - Math.min(q.u / fullSpeed, 1) * height * 0.8,
-    );
-
-    // what it was doing, written where that changes
-    g.fillStyle = '#c7d0d8';
-    let state = '';
-    track.forEach((q, k) => {
-      if (q.s === state) return;
-      state = q.s;
-      g.globalAlpha = 0.6;
-      g.font = '10px system-ui';
-      g.fillText(q.s, chartX(k), base + 11);
-      g.globalAlpha = 1;
-    });
-    g.font = '16px system-ui';
-    g.fillText(`${id} ${fish[id].kind}`, chartLeft, base - height * 0.72);
-  });
-
-  g.fillStyle = '#c7d0d8';
-  g.fillText('front view', 40, 24);
-  g.fillText('from above', 40, 454);
-  g.fillText(`forward speed, body lengths/s, full height 3, last ${seconds} s`, chartLeft, 24);
-  return canvas.toDataURL('image/png');
-}
-
-async function start() {
-  const params = new URLSearchParams(location.search);
-  const renderer = await createRenderer();
+/** Light, glass, ground, a torch coral and the fish. */
+async function buildAquarium(renderer: THREE.WebGPURenderer, params: URLSearchParams) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x01030a);
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.02, 4);
-  camera.layers.enable(VIEWER);
   const lights = new ReefLights(size, lamp);
-  scene.add(lights.group);
   lights.setMix(MIXES[(params.get('light') ?? 'day') as keyof typeof MIXES]);
   const context: TankContext = { size, renderer, lights, startTime: 0 };
   (scene as any).fogNode = waterVeil(context);
   setGlassOutline(size);
-  scene.add(buildShell(context, lamp, { mirrors: !params.has('nomirror') }).object);
-  addGround(scene);
-  const model = await CORALS.torch.load(context);
-  const torch = await model.plant({ at: TORCH_AT, turn: new THREE.Euler() }, 1, () => 0);
-  scene.add(torch.object);
-  const fish = await loadFish(context, { stock: stockFor(homeReef.fish), solids: ROCKS, host: torch.host! });
-  scene.add(fish.object);
+  const shell = buildShell(context, lamp, { mirrors: !params.has('nomirror') });
+  const torchModel = await CORALS.torch.load(context);
+  const torch = await torchModel.plant({ at: TORCH_AT, turn: new THREE.Euler() }, 1, () => 0);
+  if (!torch.host) throw new Error('Fish cannot live in this coral.');
+  const fish = await loadFish(context, {
+    stock: stockFor(homeReef.fish),
+    solids: ROCKS,
+    host: torch.host,
+  });
   if (params.has('night')) fish.setNight(1);
-  const post = params.has('flat')
-    ? { render: () => renderer.render(scene, camera) }
-    : buildPipeline(renderer, scene, camera, new Set((params.get('off') ?? '').split(',')), lights.eye);
+  scene.add(lights.group, shell.object, plainGround(), torch.object, fish.object);
+  return { renderer, scene, lights, torch, fish };
+}
 
+/** The visitor's camera. A click that passes through the water's surface drops food there. */
+function buildCamera({ renderer, fish }: Aquarium) {
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.02, 4);
+  camera.layers.enable(VIEWER);
   const lean = new LeanIn(camera, renderer.domElement, size, views.wide);
   lean.spots = [...fish.spots];
-  const { eye, target, fov } = views.wide;
-  lean.jump(eye, target, fov);
-  // A click that passes through the water's surface drops food there.
-  lean.onClick = (origin, dir) => {
-    const k = (size.water - origin.y) / dir.y;
-    if (dir.y > 0 && origin.z + dir.z * k > -size.depth) {
-      fish.feed(origin.x + dir.x * k, Math.max(origin.z + dir.z * k, -0.4));
-      return true;
-    }
-    return false;
+  lean.jump(views.wide.eye, views.wide.target, views.wide.fov);
+  lean.onClick = (origin, direction) => {
+    if (direction.y <= 0) return false;
+    const { x, z } = origin.clone().addScaledVector(direction, (size.water - origin.y) / direction.y);
+    if (z <= -size.depth) return false;
+    fish.feed(x, z);
+    return true;
   };
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight);
@@ -240,80 +120,103 @@ async function start() {
   };
   addEventListener('resize', resize);
   resize();
+  return { camera, lean };
+}
 
-  let close = params.has('close') ? Number(params.get('close')) : -1; // fish to follow, or -1
-  let reach = Number(params.get('reach') ?? 0.13); // metres from the glass when following
+/** Puts the camera `reach` metres in front of the glass and points it at one fish. */
+function followClosely(camera: THREE.PerspectiveCamera, fish: FishPart, index: number, reach: number) {
+  const at = fish.spots[index].moving!();
+  const side = room.side(0.05);
+  const apparentDepth = -at.z / WATER_N; // through the glass, things look nearer than they are
+  camera.position.set(THREE.MathUtils.clamp(at.x, -side, side), at.y + 0.01, reach);
+  camera.fov = 30;
+  camera.lookAt(at.x, at.y, -apparentDepth);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
+
+/** Remembers where every fish has been. */
+function recordTracks({ mind }: FishPart) {
+  const tracks: Sample[][] = mind.fish.map(() => []);
+  const record = () => {
+    mind.fish.forEach(({ p, u, state }, i) => tracks[i].push({ place: [...p], speed: u, state }));
+  };
+  return { tracks, record };
+}
+
+async function start() {
+  const params = new URLSearchParams(location.search);
+  const renderer = await createRenderer();
+  const aquarium = await buildAquarium(renderer, params);
+  const { scene, lights, torch, fish } = aquarium;
+  const { camera, lean } = buildCamera(aquarium);
+  const off = new Set((params.get('off') ?? '').split(','));
+  const picture = params.has('flat')
+    ? { render: () => renderer.render(scene, camera) }
+    : buildPipeline(renderer, scene, camera, off, lights.eye);
+  const { tracks, record } = recordTracks(fish);
+
+  /** Number of the fish to follow, or null; and how far from the glass, in metres. */
+  let followed = params.has('close') ? Number(params.get('close')) : null;
+  let reach = Number(params.get('reach') ?? 0.13);
   let clock = 0;
   let frames = 0;
-  const track: Sample[][] = fish.mind.fish.map(() => []);
 
-  const followClosely = () => {
-    const at = fish.spots[close].moving!();
-    camera.position.set(THREE.MathUtils.clamp(at.x, -0.55, 0.55), at.y + 0.01, reach);
-    camera.fov = 30;
-    const apparentDepth = -at.z / WATER_N; // through the glass, things look nearer than they are
-    camera.lookAt(at.x, at.y, -apparentDepth);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-  };
-
-  /** Move on by dt and draw; the capture tool calls this so a strip is evenly spaced in tank time. */
+  /** Moves on by dt and draws. Tools call this themselves, so their pictures are evenly spaced. */
   const frame = (dt: number, draw = true) => {
     clock += dt;
-    const moment = { renderer, time: clock, dt };
+    const moment: Frame = { renderer, time: clock, dt };
     fish.update(moment);
-    fish.mind.fish.forEach((f, i) => track[i].push({ p: [...f.p], u: f.u, s: f.state }));
+    record();
     if (!draw) return;
-    if (close >= 0) followClosely();
-    else lean.update(dt, clock, 0);
+    if (followed === null) lean.update(dt, clock, 0);
+    else followClosely(camera, fish, followed, reach);
     flow.time.value = clock;
     torch.update?.(moment);
     lights.update(renderer, clock);
     newFrame(renderer);
-    post.render();
+    picture.render();
     frames++;
   };
 
-  const plot = (seconds: number, only?: number[]) => plotTracks(track, fish.mind, seconds, only);
-
-  let last = performance.now();
   /** Starts or stops running in real time. */
-  const loop = (on: boolean) => {
-    last = performance.now();
+  const run = (on: boolean) => {
+    let last = performance.now();
     const tick = () => {
       const now = performance.now();
-      const dt = Math.min((now - last) / 1000, 0.1);
+      const dt = Math.min((now - last) / 1000, LONGEST_STEP);
       last = now;
       frame(dt);
     };
     renderer.setAnimationLoop(on ? tick : null);
   };
-  loop(!params.has('still'));
   if (params.has('still')) frame(1 / STEPS_PER_SECOND);
+  else run(true);
   document.getElementById('msg')!.textContent = '';
 
   /** For tools/fish-shoot.mjs and the browser console. */
   (window as any).__fish = {
-    fish,
-    frame,
-    plot,
-    track,
-    loop,
-    camera,
-    lean,
     THREE,
     renderer,
     lights,
-    setClose: (i: number, r?: number) => {
-      close = i;
-      if (r) reach = r;
+    camera,
+    lean,
+    fish,
+    frame,
+    run,
+    tracks,
+    plot: (seconds: number, only?: number[]) => plotTracks(tracks, fish.mind, { seconds, only }),
+    setClose(index: number, metres = reach) {
+      followed = index;
+      reach = metres;
     },
     get frames() {
       return frames;
     },
   };
 }
-start().catch((e) => {
-  console.error(e);
-  document.getElementById('msg')!.textContent = e.message;
+
+start().catch((error) => {
+  console.error(error);
+  document.getElementById('msg')!.textContent = error.message;
 });

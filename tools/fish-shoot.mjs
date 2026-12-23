@@ -1,7 +1,7 @@
 // Strips, stills and plots from fish.html, the fish's test page, stepped in tank time so spacing is
 // exact.
 //   node tools/fish-shoot.mjs [--run wide|close|plot|feed|night] [--out artifacts/fish]
-//                             [--tag name] [--size 1600x900] [--q "a=b"]
+//                             [--tag name] [--size 1600x900] [--q "a=b"] [--port 5340]
 // Pictures:  --n 8 of them, --gap 0.25 s apart, after --skip 5 s; --cols 4 to a row,
 //            --cell 480 pixels wide;
 //            --full 1 also saves each one by itself
@@ -134,7 +134,7 @@ let failed = false;
 try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   collectErrorsAndWarnings(page, logs);
-  await page.goto(`http://127.0.0.1:5340/fish.html?still=1&${option('q', '')}`);
+  await page.goto(`http://127.0.0.1:${option('port', '5340')}/fish.html?still=1&${option('q', '')}`);
   await page.waitForFunction(() => window.__fish, null, { timeout: 90000 });
   if (run === 'plot') await plot(page);
   else {
