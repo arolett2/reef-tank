@@ -1,10 +1,17 @@
 // What the pieces round the reef are made with: glass, mirrors, lamp and room are all plain shapes,
 // each put in its place once.
 import * as THREE from 'three/webgpu';
+import { vec3 } from 'three/tsl';
 import type { Triple } from '../tank';
 
 /** Left and right, as the sign of x. */
 export const SIDES = [-1, 1];
+
+/**
+ * The trace of light that every real room has at night, so that the tank's edges do not vanish. It is the
+ * same at every hour, but only shows by moonlight, when the eye has opened up (`eye` in reef-light.ts).
+ */
+export const roomLight = vec3(0.0008, 0.0012, 0.0026);
 
 /** A mesh at the given place. It is never culled: these pieces are nearly always in view. */
 export function pieceAt(

@@ -8,7 +8,7 @@ import { VIEWER } from '../render/layers';
 import { kit, on } from '../render/stage';
 import type { ShaderNode } from '../render/tsl';
 import type { TankContext } from './part';
-import { SIDES, dryMaterial, pieceAt } from './shell-piece';
+import { SIDES, dryMaterial, pieceAt, roomLight } from './shell-piece';
 
 const TankStandardMaterial = InTank(THREE.MeshStandardNodeMaterial);
 
@@ -34,14 +34,13 @@ export function buildBack({ size }: TankContext) {
  */
 function cutGlass({ lights }: TankContext, across: ShaderNode, along: ShaderNode): ShaderNode {
   const hairline = smoothstep(0.1, 0, across).add(smoothstep(0.93, 1, across).mul(0.7));
-  return lights.glowRGB.mul(
-    mix(vec3(0.004, 0.013, 0.013), vec3(0.03, 0.06, 0.056), hairline).mul(
-      sin(along.mul(7))
-        .mul(0.22)
-        .add(sin(along.mul(17.3).add(1)).mul(0.12))
-        .add(0.8),
-    ),
-  );
+  const uneven = sin(along.mul(7))
+    .mul(0.22)
+    .add(sin(along.mul(17.3).add(1)).mul(0.12))
+    .add(0.8);
+  return lights.glowRGB
+    .mul(mix(vec3(0.004, 0.013, 0.013), vec3(0.03, 0.06, 0.056), hairline).mul(uneven))
+    .add(roomLight.mul(mix(0.12, 1, hairline)).mul(uneven));
 }
 
 /** The cut edges that face the visitor: above, below and at both sides of the front pane. */

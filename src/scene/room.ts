@@ -6,7 +6,7 @@ import { VIEWER } from '../render/layers';
 import { Fn } from '../render/tsl';
 import { tidy, type TankSize } from '../tank';
 import type { TankContext } from './part';
-import { dryMaterial, pieceAt } from './shell-piece';
+import { dryMaterial, pieceAt, roomLight } from './shell-piece';
 
 /** The lamp's light on the wall behind the tank is brightest this far above the water, in metres. */
 const GLOW_ABOVE_WATER = 0.25;
@@ -44,7 +44,8 @@ function buildCabinet({ size, lights }: TankContext) {
   const material = dryMaterial();
   material.colorNode = lights.glowRGB
     .mul(vec3(0.6, 0.5, 0.42))
-    .mul(exp(positionWorld.y.mul(5)).mul(0.016).add(0.0025));
+    .mul(exp(positionWorld.y.mul(5)).mul(0.016).add(0.0025))
+    .add(roomLight.mul(exp(positionWorld.y.mul(5)).mul(0.4)));
   const box = new THREE.BoxGeometry(width + 0.05, 0.8, depth + 0.06);
   return pieceAt([0, -0.4 - glass, -depth / 2], box, material);
 }
