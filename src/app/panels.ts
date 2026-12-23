@@ -7,7 +7,7 @@ import type { Hour } from '../render/reef-light';
 import { kit } from '../render/stage';
 import { rebuildAll } from '../render/three-private';
 import { roomIn } from '../tank';
-import type { Tank } from './build-tank';
+import { nightAt, type Tank } from './build-tank';
 import type { Loop } from './loop';
 import type { Options } from './options';
 import { buildUI } from './ui';
@@ -40,10 +40,12 @@ function buildFeeding({ definition, fish }: Tank, lean: LeanIn) {
 export function buildPanels({ tank, post, lean, loop, options, prepare, makeRoom }: Running): Tour {
   const { definition, scene, camera, renderer, shell, reef, host, corals, fish, hardware } = tank;
   let hour = options.light;
+  /** The one way to change the hour, for the buttons and for the tour. */
   const setHour = (wanted: Hour) => {
     hour = wanted;
     loop.fadeTo(wanted);
-    fish?.setNight(wanted === 'moon' ? 1 : 0);
+    fish?.setNight(nightAt(wanted));
+    ui?.markHour(wanted);
   };
   /** Builds every graphics program again, now with the tour's switches in it. */
   const rebuild = async () => {
@@ -75,8 +77,7 @@ export function buildPanels({ tank, post, lean, loop, options, prepare, makeRoom
     fish,
     hardware: hardware.object,
     hour: () => hour,
-    // Without buttons there is no hour to keep: the tour changes the light alone.
-    setHour: ui?.setHour ?? loop.fadeTo,
+    setHour,
     toggleUI: (show) => ui?.show(show),
     rebuild,
     dock: makeRoom,

@@ -5,7 +5,7 @@ import type { Hour } from '../render/reef-light';
 import { tune } from '../render/stage';
 import { newFrame } from '../render/three-private';
 import type { Frame } from '../scene/part';
-import type { Tank } from './build-tank';
+import { nightAt, type Tank } from './build-tank';
 import { showMessage } from './loading-message';
 import type { Options } from './options';
 import type { Post, Views } from './views';
@@ -51,19 +51,22 @@ function buildClock(renderer: THREE.WebGPURenderer, stillAt: number | null) {
   return { tick, skipPause };
 }
 
-/** Moves the lamps, and the polyps that answer them, towards the hour that was asked for. */
+/**
+ * Moves the lamps, and the polyps that answer them, towards the hour that was asked for. A still has no
+ * time for a fade, so there they arrive at once.
+ */
 function buildDaylight({ lights }: Tank, still: boolean) {
   let nightTarget = night.value;
   return {
     fadeTo(hour: Hour) {
       lights.fadeTo(hour);
-      nightTarget = hour === 'moon' ? 1 : 0;
+      nightTarget = nightAt(hour);
     },
     /** `passed` is real time in seconds. */
     step(passed: number) {
       const share = still ? 1 : 1 - Math.exp(-passed / POLYP_PACE);
       night.value += (nightTarget - night.value) * share;
-      lights.step(still ? 0 : Math.min(passed, LONGEST_LAMP_STEP));
+      lights.step(still ? Infinity : Math.min(passed, LONGEST_LAMP_STEP));
     },
   };
 }

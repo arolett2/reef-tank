@@ -27,6 +27,7 @@ export interface World {
   fish: FishPart | null;
   hardware: THREE.Object3D;
   hour(): Hour;
+  /** Fades the lamps to this hour and tells everything alive in the tank. */
   setHour(hour: Hour): void;
   toggleUI(show: boolean): void;
   /** Keep this many pixels at the right and bottom of the window free of the tank. */

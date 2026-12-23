@@ -82,6 +82,7 @@ function fadeWhenQuiet(ui: HTMLElement, say: HTMLElement) {
 export function buildUI(options: {
   lean: LeanIn;
   start: Hour;
+  /** Asks for another hour; `markHour` then shows which one it is. */
   setHour(hour: Hour): void;
   feed(): void;
   backstage(): void;
@@ -95,13 +96,9 @@ export function buildUI(options: {
     return element;
   };
 
-  const hourButtons = HOURS.map(([hour, label]) => addButton(label, () => setHour(hour)));
+  const hourButtons = HOURS.map(([hour, label]) => addButton(label, () => options.setHour(hour)));
   const markHour = (hour: Hour) =>
     hourButtons.forEach((element, i) => element.setAttribute('aria-pressed', String(HOURS[i][0] === hour)));
-  const setHour = (hour: Hour) => {
-    options.setHour(hour);
-    markHour(hour);
-  };
   markHour(options.start);
   bar.append(el('i')); // a thin divider
 
@@ -127,7 +124,8 @@ export function buildUI(options: {
 
   const wake = fadeWhenQuiet(ui, say);
   return {
-    setHour,
+    /** Shows which hour it is. */
+    markHour,
     show: (yes: boolean) => {
       ui.hidden = !yes;
       if (yes) wake();

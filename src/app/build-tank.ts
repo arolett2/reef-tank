@@ -6,7 +6,7 @@ import { loadFish, type FishPart } from '../fish/drawing/load-fish';
 import { stockFor } from '../fish/species';
 import { flow, night } from '../life-flow';
 import { VIEWER } from '../render/layers';
-import { MIXES } from '../render/reef-light';
+import { MIXES, type Hour } from '../render/reef-light';
 import { setGlassOutline } from '../render/stage';
 import { ReefLights } from '../render/water';
 import { buildReef, type Reef } from '../scene/aquascape';
@@ -39,6 +39,9 @@ export interface Tank {
   hardware: ScenePart;
 }
 
+/** How much of a night an hour is for everything alive in the tank: 0 is day, 1 is night. */
+export const nightAt = (hour: Hour) => (hour === 'moon' ? 1 : 0);
+
 function createCamera() {
   const camera = new THREE.PerspectiveCamera(38, 1, 0.02, 4);
   camera.layers.enable(VIEWER);
@@ -48,10 +51,9 @@ function createCamera() {
 /** The parts wait for each other: corals stand on the finished rock, and fish steer round both. */
 export async function buildTank(renderer: THREE.WebGPURenderer, options: Options): Promise<Tank> {
   const { tank: definition, off, light, stillAt } = options;
-  const atNight = light === 'moon';
   const lights = new ReefLights(definition.size, definition.lamp);
   lights.setMix(MIXES[light]);
-  night.value = atNight ? 1 : 0;
+  night.value = nightAt(light);
   setGlassOutline(definition.size);
   flow.time.value = stillAt ?? 0;
   const context: TankContext = { size: definition.size, renderer, lights, startTime: flow.time.value };
@@ -66,7 +68,7 @@ export async function buildTank(renderer: THREE.WebGPURenderer, options: Options
   const fish = off.has('fish')
     ? null
     : await loadFish(context, { stock: stockFor(definition.fish), solids, host: host.host });
-  if (atNight) fish?.setNight(1);
+  fish?.setNight(nightAt(light));
   const hardware = await buildHardware(context, definition.equipment);
 
   // Fish come before corals: they push the host's tentacles aside in the same frame.
