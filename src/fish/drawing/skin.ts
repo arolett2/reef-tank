@@ -6,6 +6,7 @@ import {
   float,
   floor,
   fract,
+  frontFacing,
   hash,
   mix,
   normalMap,
@@ -25,7 +26,7 @@ import {
 import { InTank } from '../../render/glass';
 import { LivingMaterial } from '../../render/living-material';
 import { layer } from '../../render/stage';
-import type { ShaderNode } from '../../render/tsl';
+import { select, type ShaderNode } from '../../render/tsl';
 import type { ReefLights } from '../../render/water';
 import type { Look } from '../species/species';
 import type { Maps } from './model';
@@ -236,9 +237,11 @@ function skinColour(look: Look, maps: Maps, point: SkinPoint): ShaderNode {
   const vary = own.x.mul(0.05).add(random.sub(0.5).mul(0.05).mul(fin.oneMinus())).add(1);
   const base: ShaderNode = picture.mul(mix(vary, 1, eye));
   const night = own.w;
-  const paint: ShaderNode = look.skin
+  const outside: ShaderNode = look.skin
     ? look.skin({ base, picture, at, fin, eye, night, random })
     : base.mul(night.mul(-0.25).add(1)); // a little darker at night
+  // the inside of the body only shows through the open mouth, and no light gets in there
+  const paint: ShaderNode = select(frontFacing, outside, outside.mul(fin));
   if (!look.clearness) return paint;
   // from afar a clear fin darkens towards the water behind it
   return paint.mul(clear.mul(look.clearness).mul(far).mul(0.55).oneMinus());

@@ -7,7 +7,7 @@
 //   3  bend of the front and rear, bend up or down, spread of the fins (0 folded, 1 open)
 //   4  sweep of the left and right pectoral, then how far each is held out
 //   5  ripple phase, shiver size, eye angle, shiver phase
-//   6  tint, mouth (not used by the shaders yet), shift of the shine, night
+//   6  tint, mouth (0 closed, 1 wide open), shift of the shine, night
 //
 // The rows of the last frame follow those of this one: motion vectors need both.
 import * as THREE from 'three/webgpu';
@@ -87,6 +87,8 @@ export interface MotionRows {
   bend: ShaderNode;
   stroke: ShaderNode;
   extra: ShaderNode;
+  /** A single number, not a row: 0 closed, 1 wide open. */
+  mouth: ShaderNode;
 }
 
 /** Vertex stage: this fish's rows, `framesAgo` 0 for this frame or 1 for the last. */
@@ -97,7 +99,15 @@ export function readMotion(rows: ShaderNode, framesAgo: 0 | 1): MotionRows {
       .add(ROWS * framesAgo + number);
     return rows.element(index).toVar();
   };
-  return { place: row(0), turn: row(1), timing: row(2), bend: row(3), stroke: row(4), extra: row(5) };
+  return {
+    place: row(0),
+    turn: row(1),
+    timing: row(2),
+    bend: row(3),
+    stroke: row(4),
+    extra: row(5),
+    mouth: row(6).y,
+  };
 }
 
 /** Fragment stage: the row that sets fish number `who` apart: x tint, z shift of its shine, w night. */

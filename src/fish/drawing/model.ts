@@ -12,6 +12,8 @@ interface Measures {
   pivots: Record<'pectoralL' | 'pectoralR' | 'axisL' | 'axisR', Triple>;
   /** Middle of the left eye; the right one mirrors it. */
   eye: Triple;
+  /** Where the lips meet in front, and the left corner of the mouth. */
+  mouth: { middle: Triple; corner: Triple };
 }
 
 /** The pictures of the skin. */

@@ -2,6 +2,9 @@
 // to the graphics card.
 import { describe, expect, test } from 'vitest';
 import * as THREE from 'three/webgpu';
+import chromis from '../public/assets/fish/chromis.json';
+import clownfish from '../public/assets/fish/clownfish.json';
+import tang from '../public/assets/fish/tang.json';
 import { poseRows } from '../src/fish/drawing/pose-rows';
 import { foldHeights, PART, PART_IDS, restDirection } from '../src/fish/drawing/shape';
 import { passedOn } from '../src/fish/drawing/swim';
@@ -68,6 +71,18 @@ test('a side fin points from its joint to its middle', () => {
   expect(x).toBeCloseTo(-1, 6);
   expect(y).toBeCloseTo(0, 6);
   expect(z).toBeCloseTo(0, 6);
+});
+
+test.each([
+  ['tang', tang],
+  ['chromis', chromis],
+  ['clownfish', clownfish],
+])('the %s has its mouth at the front, with the left corner behind the middle', (_, { eye, mouth }) => {
+  const { middle, corner } = mouth;
+  expect(middle[0]).toBeGreaterThan(corner[0]);
+  expect(corner[0]).toBeGreaterThan(eye[0]);
+  expect(middle[2]).toBeCloseTo(0, 6);
+  expect(corner[2]).toBeLessThan(0);
 });
 
 test('the key of a species makes names that a shader accepts', () => {

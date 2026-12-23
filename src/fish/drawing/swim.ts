@@ -1,8 +1,9 @@
-// The vertex stage of the fish: beats the fins, turns the eyes and bends the spine, all from the
-// rows of pose-rows.ts. It works in the model's own axes, nose towards +x and y up, and puts the
-// fish in its place at the end.
+// The vertex stage of the fish: moves the mouth, beats the fins, turns the eyes and bends the spine,
+// all from the rows of pose-rows.ts. It works in the model's own axes, nose towards +x and y up, and
+// puts the fish in its place at the end.
 //
-// The steps change one vertex in place, one after another: side fins, upright fins, eyes, spine.
+// The steps change one vertex in place, one after another: mouth, side fins, upright fins, eyes,
+// spine.
 import type * as THREE from 'three/webgpu';
 import {
   attribute,
@@ -22,6 +23,7 @@ import {
   tangentGeometry,
   tangentLocal,
   varying,
+  vec2,
   vec3,
   vec4,
 } from 'three/tsl';
@@ -92,6 +94,7 @@ export function swimmingPosition(swimmer: Swimmer, shape: THREE.BufferGeometry, 
 function swim(swimmer: Swimmer, framesAgo: 0 | 1, directions: ShaderNode[]) {
   const rows = readMotion(swimmer.rows, framesAgo);
   const vertex = readVertex(directions);
+  moveMouth(vertex, rows, swimmer.model);
   beatPectorals(vertex, rows, swimmer.model);
   const tail = foldAndRipple(vertex, rows, swimmer.model);
   turnEyes(vertex, rows, swimmer.model);
@@ -137,6 +140,63 @@ function readVertex(startDirections: ShaderNode[]): Vertex {
         .and(partId.lessThan(part + 0.5))
         .and(fin.greaterThan(0.5)),
   };
+}
+
+// How far a wide open mouth moves and how far the gill covers swell, in body lengths.
+const LIPS_FORWARD = 0.01;
+const JAW_DROP = 0.012;
+const GILL_SWELL = 0.007;
+/** How much of the head the push stretches, in body lengths. */
+const SNOUT_LENGTH = 0.08;
+/** How far behind the lips the lower jaw still moves, in body lengths. */
+const JAW_LENGTH = 0.07;
+/** Quiet breathing opens the mouth this far at most; see mouthOpening() in fins.ts. */
+const BREATH = 0.2;
+
+/**
+ * Breathing and biting: the snout pushes forward and the lower jaw drops. The gill covers swell
+ * while the mouth is closed.
+ */
+function moveMouth({ position, fin, partId }: Vertex, { mouth }: MotionRows, model: FishModel) {
+  const { length } = model.measures;
+  const isEye = partId.greaterThan(PART.eye - 0.5);
+  const skin: ShaderNode = select(isEye, 0, fin.oneMinus());
+  const along: ShaderNode = float(model.nose).sub(position.x).div(length).toVar(); // 0 at the snout
+
+  const push = smoothstep(0, SNOUT_LENGTH, along).oneMinus();
+  const closed = mouth.div(BREATH).saturate().oneMinus();
+  const forward: ShaderNode = push.mul(mouth).mul(LIPS_FORWARD);
+  const down: ShaderNode = shareOfJaw(position, along, model).mul(mouth).mul(JAW_DROP);
+  const outward: ShaderNode = shareOfGillCover(position, along, model).mul(closed).mul(GILL_SWELL);
+  const move = vec3(forward, down.negate(), outward.mul(position.z.sign()));
+  position.addAssign(move.mul(skin).mul(length));
+}
+
+/**
+ * 1 in the middle of the lower lip, less towards the corners of the mouth and the throat, so that
+ * the skin there does not tear, and 0 on everything above the mouth.
+ */
+function shareOfJaw(position: ShaderNode, along: ShaderNode, { measures }: FishModel): ShaderNode {
+  const { middle, corner } = measures.mouth;
+  const across: ShaderNode = position.z.div(corner[2]).abs().toVar(); // 1 at the corners
+  // the lips meet along an arch, rather flat in the middle
+  const lips = across
+    .pow(3)
+    .mul(corner[1] - middle[1])
+    .add(middle[1]);
+  const fromLips = vec2(across, along.div(JAW_LENGTH)).length();
+  return select(position.y.lessThan(lips), smoothstep(0, 1, fromLips).oneMinus(), 0);
+}
+
+/** 1 on the rear of the gill covers, which end just before the joints of the side fins. */
+function shareOfGillCover(position: ShaderNode, along: ShaderNode, { measures, nose }: FishModel) {
+  const { length, pivots } = measures;
+  const [jointX, jointY] = pivots.pectoralL;
+  const beforeJoint = float((nose - jointX) / length).sub(along);
+  const fromMiddle = position.y.sub(jointY).div(length).abs();
+  return smoothstep(0.005, 0.025, beforeJoint)
+    .mul(smoothstep(0.03, 0.12, beforeJoint).oneMinus())
+    .mul(smoothstep(0.05, 0.14, fromMiddle).oneMinus());
 }
 
 /**

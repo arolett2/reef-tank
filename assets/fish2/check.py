@@ -88,7 +88,7 @@ for n, (lo, hi) in WANT.items():
         )
         t(len(g['images']) == 3, 'images')
         m = json.load(open(f'{D}{n.split("-")[0]}.json'))
-        t(abs(m['length'] - size[0]) < 0.002 and {'length', 'height', 'pivots', 'eye'} <= set(m), 'json')
+        t(abs(m['length'] - size[0]) < 0.002 and {'length', 'height', 'pivots', 'eye', 'mouth'} <= set(m), 'json')
         # triangle winding against the stored normals
         s = 0
         for q in range(0, len(I), 3):

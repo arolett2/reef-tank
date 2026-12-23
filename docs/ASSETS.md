@@ -21,7 +21,7 @@ Tissue: living flesh covers skeleton. Push out along smoothed normals 0.2-0.4 mm
 ## Fish: `assets/fish/` builds `public/assets/fish/<species>.glb` + `.json`
 
 Nose towards +x, y up, metres at adult aquarium size. 15-30k triangles, fins as thin two-sided geometry with modelled rays. COLOR_0: **r** 0 body, 1 fin; **g** fin flex, 0 at its base to 1 at its free edge; **b** fin id / 7 (1 dorsal, 2 anal, 3 caudal, 4 left pectoral, 5 right pectoral, 6 pelvics, 7 eye); **a** translucency. On the tang, body skin under the dorsal and anal fins has r = 1 with fin id 0 and g up to 0.36: skin that is lit like fin, so the join does not show.
-JSON: `{length, height, pivots:{pectoralL:[x,y,z],pectoralR:[...],axisL:[...],axisR:[...]}, eye:[x,y,z]}`.
+JSON: `{length, height, pivots:{pectoralL:[x,y,z],pectoralR:[...],axisL:[...],axisR:[...]}, eye:[x,y,z], mouth:{middle:[x,y,z], corner:[x,y,z]}}`. `mouth` says where the lips meet in front and at the left corner; the runtime splits the lips there, so the model needs a real opening with a pocket behind it.
 Textures 2048: base colour, normal (scales), and `arm`-packed roughness. The eye is separate geometry with a clear cornea bulge.
 
 ## Evidence for every asset

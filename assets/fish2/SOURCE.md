@@ -54,5 +54,5 @@
 - `render.py` shows an orange band along the tang's back and belly that the tank page does not have: its light model is a stand-in.
 - Pelvic fins: the front corner of the root stands out of the belly slightly.
 - Tang: small mottled highlight on the nape in some light.
-- The mouths do not open (no morph target).
+- The mouths have no morph target; `src/fish/drawing/swim.ts` opens them along the line that `mouth` in the JSON gives. The pocket behind the lips is open at its end, so the runtime paints the inside of the body black.
 - Not compared with a photo. Seen in the tank page in held poses and at t=3, not in motion.

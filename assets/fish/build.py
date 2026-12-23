@@ -164,6 +164,9 @@ def piv(m):
 pR, aR = piv(np.ones(3))
 pL, aL = piv(M)
 E = {s: g(out(e.E)) for s, e in eyes.items()}
+lips = out(body.Pm[:, np.argmin(np.abs(body.t[0] - 0.035))])  # the ring where skin turns into the mouth
+corner = lips[np.argmin(lips[:, 2])]
+front = lips[np.abs(lips[:, 2]) < 0.1 * np.abs(corner[2])]
 json.dump(
     dict(
         length=round(float(np.ptp(A[:, 0])), 6),
@@ -171,6 +174,7 @@ json.dump(
         pivots=dict(pectoralL=pL, pectoralR=pR, axisL=aL, axisR=aR),
         eye=E[-1],
         eyeR=E[1],
+        mouth=dict(middle=g((front.min(0) + front.max(0)) / 2), corner=g(corner)),
         eyeRadius=round(sp.EYE['dia'] / 2 * SL, 6),
         standardLength=round(SL, 6),
         triangles=tris,
