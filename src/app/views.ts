@@ -22,7 +22,8 @@ const MOST_BLUR = 7;
  */
 export function buildViews({ definition, camera, renderer, spots }: Tank, post: Post, options: Options) {
   const canvas = renderer.domElement;
-  const lean = new LeanIn(camera, canvas, definition.size, definition.views.wide);
+  const { views } = definition;
+  const lean = new LeanIn(camera, canvas, definition.size, views.wide);
   lean.spots.push(...spots);
   let held = options.posed;
 
@@ -41,8 +42,12 @@ export function buildViews({ definition, camera, renderer, spots }: Tank, post: 
 
   /** Goes to one of the tank's views, by name. */
   const setView = (name: string) => {
+    if (!Object.hasOwn(views, name)) {
+      console.warn(`This tank has no view "${name}". Known: ${Object.keys(views).join(', ')}.`);
+      return;
+    }
     held = true;
-    place(definition.views[name]);
+    place(views[name]);
   };
   /** Looks at a spot, by its number, from `distance` metres in front of it. */
   const setSpot = (index: number, distance = 0.42, fov = 26) => {
@@ -63,6 +68,6 @@ export function buildViews({ definition, camera, renderer, spots }: Tank, post: 
   canvas.addEventListener('wheel', release);
   addEventListener('keydown', release);
 
-  place(definition.views[options.view ?? 'wide']);
+  place(views[options.view ?? 'wide']);
   return { lean, place, setView, setSpot, follow, isHeld: () => held };
 }
