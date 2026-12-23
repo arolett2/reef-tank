@@ -32,7 +32,10 @@ const LONGEST_LAMP_STEP = 2;
 /** Seconds in which the polyps get about two thirds of the way to opening or closing. */
 const POLYP_PACE = 5;
 
-/** The only place that knows about slow motion and stills. */
+/**
+ * Real time and the tank's own time. Slow motion and stills are made here: nothing that is updated with
+ * the frame needs to know about them.
+ */
 function buildClock(renderer: THREE.WebGPURenderer, stillAt: number | null) {
   const timer = new THREE.Timer();
   let time = stillAt ?? 0;

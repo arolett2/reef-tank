@@ -395,7 +395,7 @@ The normal tank and the tour walk the same list. The passes before it (depth and
 
 `app/loop.ts` does this, in this order:
 
-1. Read the clock. Slow motion and stills are decided here and nowhere else.
+1. Read the clock. Slow motion and stills are made here; the parts only see the time and the step.
 2. Move the camera, or let the tour move it.
 3. Move the light and the time of day towards what was asked for, and set the water's clock. It keeps the time of the frame before as well: the shaders of soft corals, polyps and tentacles need both to say how far they moved, and in a still the two are equal.
 4. Call `update(frame)` on every part, fish before corals: the fish push the host's tentacles aside in the same frame.
