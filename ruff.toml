@@ -1,0 +1,5 @@
+line-length = 110
+exclude = ["assets/src-cache", "node_modules"]
+
+[format]
+quote-style = "preserve"

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+artifacts/
+assets/
+public/
+docs/explainer/index.html
+docs/m0/
+package-lock.json
+tests/reef-solids.json
