@@ -5,7 +5,6 @@
 import * as THREE from 'three/webgpu';
 import {
   float,
-  Fn as FnT,
   cameraPosition,
   cameraViewMatrix,
   mix,
@@ -14,7 +13,6 @@ import {
   positionPrevious,
   positionWorld,
   renderGroup,
-  select,
   sub,
   uniform,
   varying,
@@ -22,8 +20,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { stage, swap } from './stage';
-
-const Fn = FnT as any; // three's types for TSL are incomplete
+import { Fn, select, type ShaderNode } from './tsl';
 
 /** Refractive index of sea water. */
 export const WATER_N = 1.339;
@@ -36,8 +33,8 @@ export const WATER_N = 1.339;
  * of it, r distance between the two along the pane, t tangent of the angle in air, and
  * g = 1 / sqrt(n2 + k t^2), so that t g is the tangent in water.
  */
-const seen: any = Fn(
-  ([P, E]: any) => {
+const seen = Fn(
+  ([P, E]: ShaderNode) => {
     const n2 = WATER_N * WATER_N;
     const k = n2 - 1;
     const d = P.z.negate().max(0).toVar();
@@ -60,7 +57,7 @@ const seen: any = Fn(
   { P: 'vec3', E: 'vec3', return: 'vec3' },
 );
 /** Apparent position of the world point P for the eye E. The tour can switch the bending off. */
-export const apparentWorld = (P: any, E: any): any => {
+export const apparentWorld = (P: ShaderNode, E: ShaderNode): ShaderNode => {
   const apparent = seen(P, E);
   return swap('vec3', apparent, mix(P, apparent, stage.bend));
 };
@@ -99,7 +96,7 @@ export const InTank = <T extends new (...a: any[]) => THREE.NodeMaterial>(Base: 
     liveNode = float(1);
     setupPositionView() {
       return cameraViewMatrix.mul(
-        vec4(apparentWorld((modelWorldMatrix as any).mul(positionLocal).xyz, cameraPosition), 1),
+        vec4(apparentWorld((modelWorldMatrix as ShaderNode).mul(positionLocal).xyz, cameraPosition), 1),
       ).xyz;
     }
     setup(builder: any) {
@@ -114,13 +111,14 @@ export class TankVelocityNode extends (THREE as any).VelocityNode {
     return 'TankVelocityNode';
   }
   /** Eye position now and one frame ago, and the present view matrix. */
-  eye: any;
-  previousEye: any;
-  view: any;
+  eye: ShaderNode;
+  previousEye: ShaderNode;
+  view: ShaderNode;
   private scratch = new THREE.Matrix4();
   constructor() {
     super();
-    const frameUniform = (value: any) => (uniform(value) as any).setGroup(renderGroup);
+    const frameUniform = (value: THREE.Vector3 | THREE.Matrix4) =>
+      (uniform(value as THREE.Vector3) as ShaderNode).setGroup(renderGroup);
     this.eye = frameUniform(new THREE.Vector3());
     this.previousEye = frameUniform(new THREE.Vector3());
     this.view = frameUniform(new THREE.Matrix4());
@@ -136,17 +134,17 @@ export class TankVelocityNode extends (THREE as any).VelocityNode {
   }
   setup(builder: any) {
     const self = this as any;
-    const appear = builder.material.isInTank ? apparentWorld : (P: any) => P;
-    const now = (modelWorldMatrix as any).mul(positionLocal).xyz;
-    const before = self.previousModelWorldMatrix.mul(vec4(positionPrevious as any, 1)).xyz;
-    const clipNow = varying(
+    const appear = builder.material.isInTank ? apparentWorld : (P: ShaderNode) => P;
+    const now = (modelWorldMatrix as ShaderNode).mul(positionLocal).xyz;
+    const before = self.previousModelWorldMatrix.mul(vec4(positionPrevious as ShaderNode, 1)).xyz;
+    const clipNow: ShaderNode = varying(
       self.currentProjectionMatrix.mul(this.view).mul(vec4(appear(now, this.eye), 1)),
-    ) as any;
-    const clipBefore = varying(
+    );
+    const clipBefore: ShaderNode = varying(
       self.previousProjectionMatrix
         .mul(self.previousCameraViewMatrix)
         .mul(vec4(appear(before, this.previousEye), 1)),
-    ) as any;
+    );
     return sub(clipNow.xy.div(clipNow.w), clipBefore.xy.div(clipBefore.w));
   }
 }

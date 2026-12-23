@@ -1,7 +1,6 @@
 /** Living tissue: skin, flesh and glowing pigments. Used by the corals and, extended, by the fish. */
 import * as THREE from 'three/webgpu';
 import {
-  Fn,
   If,
   cameraViewMatrix,
   diffuseColor,
@@ -18,6 +17,7 @@ import {
 import { InTank } from './glass';
 import { PIGMENT } from './reef-light';
 import { extra, kit, on, stage, swap } from './stage';
+import { Fn, type ShaderNode } from './tsl';
 import type { ReefLights } from './water';
 
 type Pigment = keyof typeof PIGMENT;
@@ -31,17 +31,17 @@ const LAMBERT = 1 / Math.PI;
 /** What a skin looks like in the tour once its paint is taken off. */
 const CLAY = vec3(0.36, 0.345, 0.33);
 /** Direction a triangle really faces, in the world: every pixel of one triangle agrees. */
-const facet = () => (positionWorld.dFdx() as any).cross(positionWorld.dFdy()).normalize();
+const facet = () => (positionWorld.dFdx() as ShaderNode).cross(positionWorld.dFdy()).normalize();
 
 /** What `LivingMaterial` adds to the stock lighting. Nodes are null where a surface lacks that part. */
 interface Tissue {
-  glow: any;
-  flesh: any;
-  thicknessMM: any;
-  wrap: any;
-  scatter: any;
+  glow: ShaderNode;
+  flesh: ShaderNode;
+  thicknessMM: ShaderNode;
+  wrap: ShaderNode;
+  scatter: ShaderNode;
   /** Gives light back the red and green that the lamp's screen colour leaves out. */
-  fullColour: (light: any) => any;
+  fullColour: (light: ShaderNode) => ShaderNode;
 }
 
 /** Adds glow and light through the flesh to what each lamp does. */
@@ -60,7 +60,7 @@ function addToDirect(model: any, tissue: Tissue) {
               .add(wrap)
               .div(wrap.add(1))
               .saturate()
-              .add(thicknessMM ? (exp(thicknessMM.negate().div(1.0)) as any).mul(0.35) : 0),
+              .add(thicknessMM ? (exp(thicknessMM.negate().div(1.0)) as ShaderNode).mul(0.35) : 0),
           )
           .mul(LAMBERT),
       );
@@ -113,35 +113,37 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
     return 'LivingMaterial';
   }
   /** Colour given off per unit of blue light that arrives. */
-  glowNode: any = null;
+  glowNode: ShaderNode = null;
   /** Colour of the flesh, for light that passes through it. */
-  tissueNode: any = null;
+  tissueNode: ShaderNode = null;
   /** Thickness of the flesh in millimetres. */
-  thicknessMM: any = null;
+  thicknessMM: ShaderNode = null;
   /** How far the glow reaches round to the side that faces away from the lamp. */
-  wrapNode: any = float(0.35);
+  wrapNode: ShaderNode = float(0.35);
   /** Strength of light that has wandered between neighbouring parts and arrives from all sides. */
-  scatterNode: any = null;
+  scatterNode: ShaderNode = null;
   /** Red and green of the lamp that its screen colour leaves out, per unit of blue (see resolveMix). */
-  spillNode: any = null;
+  spillNode: ShaderNode = null;
   /**
    * For the behind-the-scenes view: `hintNode` shows the numbers a skin is coloured from; `bumpy` says
    * the normal comes from a picture and can be left out.
    */
-  hintNode: any = null;
+  hintNode: ShaderNode = null;
   bumpy = false;
-  _shadow: any = null;
+  _shadow: ((shadow: ShaderNode) => ShaderNode) | null = null;
   get receivedShadowNode() {
     const own = this._shadow;
-    return kit.in ? (shadow: any) => (own ? own(shadow) : shadow).sub(1).mul(on('shadow')).add(1) : own;
+    return kit.in
+      ? (shadow: ShaderNode) => (own ? own(shadow) : shadow).sub(1).mul(on('shadow')).add(1)
+      : own;
   }
-  set receivedShadowNode(shadowFunction: any) {
+  set receivedShadowNode(shadowFunction: ((shadow: ShaderNode) => ShaderNode) | null) {
     this._shadow = shadowFunction;
   }
   setupDiffuseColor(builder: any) {
     super.setupDiffuseColor(builder);
     if (!kit.in) return;
-    const colour = (diffuseColor as any).rgb;
+    const colour = (diffuseColor as ShaderNode).rgb;
     If(stage.paint.lessThan(1).or(stage.hint.greaterThan(0)), () => {
       colour.assign(mix(mix(CLAY, colour, on('paint')), this.hintNode ?? CLAY.mul(0.25), extra('hint')));
     });
@@ -162,16 +164,18 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
     const full = super.setupNormal(builder);
     const bumpy = this.bumpy;
     if (!kit.in) return full;
-    return (Fn as any)(() => {
-      const normal = (full as any).toVar();
+    return Fn(() => {
+      const normal = (full as ShaderNode).toVar();
       if (bumpy)
         If(stage.bump.lessThan(1), () => {
-          normal.assign((mix(normalViewGeometry, normal, on('bump')) as any).normalize());
+          normal.assign((mix(normalViewGeometry, normal, on('bump')) as ShaderNode).normalize());
         });
       If(stage.facets.greaterThan(0), () => {
-        const flat = (cameraViewMatrix as any).transformDirection(facet());
+        const flat = (cameraViewMatrix as ShaderNode).transformDirection(facet());
         normal.assign(
-          (mix(normal, flat.mul(flat.dot(normalViewGeometry).sign()), extra('facets')) as any).normalize(),
+          (
+            mix(normal, flat.mul(flat.dot(normalViewGeometry).sign()), extra('facets')) as ShaderNode
+          ).normalize(),
         );
       });
       return normal;
@@ -189,7 +193,7 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
       thicknessMM: this.thicknessMM,
       wrap: this.wrapNode,
       scatter: this.scatterNode,
-      fullColour: (light: any) => (spill ? light.add(spill.mul(light.b)) : light),
+      fullColour: (light: ShaderNode) => (spill ? light.add(spill.mul(light.b)) : light),
     };
     addToDirect(model, tissue);
     addToIndirect(model, tissue);
@@ -213,31 +217,32 @@ export function pigment(lights: ReefLights, name: Pigment, strength = 1) {
   };
   update();
   lights.onMix.push(update);
-  return colour as any;
+  return colour as ShaderNode;
 }
 
 /**
  * Lets light into thin tissue instead of having the near skin shadow the far skin: shadows are looked up
  * one tissue thickness higher.
  */
-export const shadowInside = (thicknessMM: any) => positionWorld.add(vec3(0, 1, 0).mul(thicknessMM.mul(1e-3)));
+export const shadowInside = (thicknessMM: ShaderNode) =>
+  positionWorld.add(vec3(0, 1, 0).mul(thicknessMM.mul(1e-3)));
 
 /** Makes a coral skin. See `LivingMaterial` for the parts that share a name. */
 export function living(options: {
-  color: any;
-  glow?: any;
-  tissue?: any;
-  thicknessMM?: any;
-  normal?: any;
-  roughness?: any;
-  ao?: any;
+  color: ShaderNode;
+  glow?: ShaderNode;
+  tissue?: ShaderNode;
+  thicknessMM?: ShaderNode;
+  normal?: ShaderNode;
+  roughness?: ShaderNode;
+  ao?: ShaderNode;
   wrap?: number;
-  scatter?: any;
+  scatter?: ShaderNode;
   /** Thickness to use for shadows only, where it differs from `thicknessMM`. */
-  softShadowMM?: any;
+  softShadowMM?: ShaderNode;
   /** Colour of the light that still arrives in full shadow. */
-  seep?: any;
-  hint?: any;
+  seep?: ShaderNode;
+  hint?: ShaderNode;
 }) {
   const material: any = new (LivingMaterial as any)();
   material.colorNode = options.color;
@@ -259,6 +264,7 @@ export function living(options: {
   if (options.thicknessMM)
     material.receivedShadowPositionNode = shadowInside(options.softShadowMM ?? options.thicknessMM);
   // Flesh in the way dims and warms the light instead of blocking it.
-  if (options.seep) material.receivedShadowNode = (shadow: any) => mix(options.seep, vec3(1), vec3(shadow));
+  if (options.seep)
+    material.receivedShadowNode = (shadow: ShaderNode) => mix(options.seep, vec3(1), vec3(shadow));
   return material as THREE.MeshPhysicalNodeMaterial;
 }

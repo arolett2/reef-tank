@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, float, mix, smoothstep, varying, vec3 } from 'three/tsl';
 import { living } from '../render/living-material';
+import type { ShaderNode } from '../render/tsl';
 import type { TankSize, Triple } from '../tank';
 import { loadPieces } from '../util/glb';
 import type { Frame, TankContext } from './part';
@@ -26,7 +27,7 @@ const PROPELLER_SPEED = 21; // radians per second
 
 /** Black plastic, with a purple crust where it is overgrown (green channel of the baked mask). */
 const plasticMaterial = () => {
-  const mask = varying(attribute('mask', 'vec4'), 'vHwMask') as any;
+  const mask: ShaderNode = varying(attribute('mask', 'vec4'), 'vHwMask');
   const grown = smoothstep(0.6, 0.85, mask.g);
   return living({
     color: mix(vec3(0.022, 0.023, 0.026), vec3(0.085, 0.03, 0.052), grown),

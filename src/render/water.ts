@@ -8,7 +8,6 @@
 import * as THREE from 'three/webgpu';
 import {
   Discard,
-  Fn as FnT,
   cos,
   dFdx,
   dFdy,
@@ -16,7 +15,6 @@ import {
   mix,
   positionWorld,
   refract,
-  select,
   sin,
   smoothstep,
   texture,
@@ -28,12 +26,12 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import type { TankSize } from '../tank';
+import { tidy, type TankSize } from '../tank';
 import { WATER_N } from './glass';
+import { EVERYONE, VIEWER } from './layers';
 import { MIXES, resolveMix, type Hour, type Setting } from './reef-light';
 import { layer } from './stage';
-
-const Fn = FnT as any; // three's types for TSL are incomplete
+import { Fn, select, type ShaderNode } from './tsl';
 
 /** Lamp height above the water, metres. */
 export const LAMP_HEIGHT = 0.2;
@@ -41,8 +39,15 @@ export const LAMP_HEIGHT = 0.2;
 const LAMP_APPARENT_HEIGHT = LAMP_HEIGHT * WATER_N;
 /** Width and height of each lamp's shadow picture, in pixels. */
 const SHADOW_SIZE = 4096;
+/**
+ * The depths a shadow picture covers, in metres from the lamp that casts it. That lamp hangs at the
+ * apparent height, so the near end lies 3 cm above the water; SHADOW_SPARE puts the far end 13 cm under
+ * the floor.
+ */
+const SHADOW_NEAR = tidy(LAMP_HEIGHT + 0.04);
+const SHADOW_SPARE = 0.16;
 /** Depths in metres at which the ripple pattern is computed; blended between. */
-const LAYERS = [0.08, 0.24, 0.46];
+const RIPPLE_DEPTHS = [0.08, 0.24, 0.46];
 /** Emitters in one fixture, metres from its centre. */
 const LEDS = [
   [-0.022, -0.01],
@@ -99,10 +104,10 @@ const WAVES = Array.from({ length: 22 }, (_, i) => {
 });
 
 /** Water surface at tank position q (metres): height, dh/dx, dh/dz. */
-export const surface = (q: any): any => {
-  let height: any = null;
-  let slopeX: any = null;
-  let slopeZ: any = null;
+export const surface = (q: ShaderNode): ShaderNode => {
+  let height: ShaderNode = null;
+  let slopeX: ShaderNode = null;
+  let slopeZ: ShaderNode = null;
   for (const wave of WAVES) {
     const phase = q.x
       .mul(wave.kx)
@@ -122,9 +127,9 @@ export const surface = (q: any): any => {
 };
 
 /** Area covered by one pixel, measured in p. */
-const pixelArea = (p: any) => {
-  const alongX: any = dFdx(p);
-  const alongY: any = dFdy(p);
+const pixelArea = (p: ShaderNode) => {
+  const alongX: ShaderNode = dFdx(p);
+  const alongY: ShaderNode = dFdy(p);
   return alongX.x.mul(alongY.y).sub(alongX.y.mul(alongY.x)).abs();
 };
 
@@ -133,7 +138,7 @@ export class ReefLights {
   readonly lamps: THREE.SpotLight[] = [];
   readonly group = new THREE.Group();
   /** Lamp colour as delivered at unit intensity, and how strongly it drives each pigment band. */
-  readonly rgb = uniform(new THREE.Color(1, 1, 1));
+  readonly rgb: ShaderNode = uniform(new THREE.Color(1, 1, 1));
   /** Extra strength of coral glow in the present setting. */
   glow = 1;
   /** What eye adaptation multiplies the picture by in the present setting. */
@@ -149,7 +154,7 @@ export class ReefLights {
   readonly xs: readonly number[];
   /** Lamps hang a little in front of the middle of the tank. */
   private readonly lampZ: number;
-  /** The ripple light: one column for each lamp and one row for each of LAYERS. */
+  /** The ripple light: one column for each lamp and one row for each of RIPPLE_DEPTHS. */
   private atlas: THREE.RenderTarget;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -190,15 +195,16 @@ export class ReefLights {
     lamp.target.position.set(x, 0, -size.depth / 2 + 0.02);
     lamp.castShadow = true;
     lamp.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
-    lamp.shadow.camera.near = 0.24;
-    lamp.shadow.camera.far = 0.95;
+    lamp.shadow.camera.near = SHADOW_NEAR;
+    lamp.shadow.camera.far = tidy(SHADOW_NEAR + size.water + SHADOW_SPARE);
     lamp.shadow.bias = -0.0004;
     lamp.shadow.normalBias = 0.0006;
     lamp.shadow.radius = 2.2;
     lamp.shadow.autoUpdate = false;
     // Full models cast shadows, never the mirrors' light versions.
-    lamp.shadow.camera.layers.mask = 0b11;
-    (lamp as any).colorNode = Fn(() => this.caustic(positionWorld, index));
+    lamp.shadow.camera.layers.set(EVERYONE);
+    lamp.shadow.camera.layers.enable(VIEWER);
+    Object.assign(lamp, { colorNode: Fn(() => this.caustic(positionWorld, index)) });
     return lamp;
   }
 
@@ -262,7 +268,7 @@ export class ReefLights {
   }
 
   /** Light multiplier at a point under water for one lamp; averages 1 over the tank. */
-  caustic(P: any, lamp: number): any {
+  caustic(P: ShaderNode, lamp: number): ShaderNode {
     const { size } = this;
     const lampAt = vec2(this.xs[lamp], this.lampZ);
     const depth = P.y
@@ -277,20 +283,22 @@ export class ReefLights {
     const at = vec2(entry.x.div(size.width).add(0.5), entry.y.negate().div(size.depth))
       .clamp(0.004, 0.996)
       .toVar();
-    const tile = (row: number): any =>
-      texture(this.atlas.texture, vec2(at.x.add(lamp).div(this.xs.length), at.y.add(row).div(LAYERS.length)))
-        .rgb;
+    const tile = (row: number): ShaderNode =>
+      texture(
+        this.atlas.texture,
+        vec2(at.x.add(lamp).div(this.xs.length), at.y.add(row).div(RIPPLE_DEPTHS.length)),
+      ).rgb;
     /** 0 at one depth, 1 at another. */
-    const between = (from: number, to: number): any =>
+    const between = (from: number, to: number): ShaderNode =>
       depth
         .sub(from)
         .div(to - from)
         .clamp(0, 1);
-    const [a, b, c] = LAYERS;
+    const [a, b, c] = RIPPLE_DEPTHS;
     const shallow = mix(vec3(1), tile(0), depth.div(a).clamp(0, 1));
     const middle = mix(tile(0), tile(1), between(a, b));
     const deep = mix(tile(1), tile(2), between(b, c));
-    const pattern = select(depth.lessThan(a), shallow, select(depth.lessThan(b), middle, deep)) as any;
+    const pattern = select(depth.lessThan(a), shallow, select(depth.lessThan(b), middle, deep));
     // On the upright back pane the pattern would smear into long streaks; photos show almost none.
     return mix(
       vec3(1),
@@ -302,8 +310,8 @@ export class ReefLights {
   private buildCaustics() {
     const geometry = new THREE.PlaneGeometry(1, 1, 200, 84);
     const material = this.createCausticMaterial();
-    const mesh: any = new THREE.Mesh(geometry, material);
-    mesh.count = LEDS.length * LAYERS.length * this.xs.length;
+    const mesh: THREE.Mesh & { count?: number } = new THREE.Mesh(geometry, material);
+    mesh.count = LEDS.length * RIPPLE_DEPTHS.length * this.xs.length;
     mesh.frustumCulled = false;
     this.scene.add(mesh);
     this.atlas.texture.wrapS = this.atlas.texture.wrapT = THREE.ClampToEdgeWrapping;
@@ -312,41 +320,34 @@ export class ReefLights {
   /** Draws one copy of the grid for each emitter, depth and lamp, all added together in the atlas. */
   private createCausticMaterial() {
     const { size, lampZ } = this;
-    const material: any = new THREE.NodeMaterial();
-    const leds = uniformArray(
-      LEDS.map(([x, z]) => new THREE.Vector4(x, z, 0, 0)),
-      'vec4',
-    ) as any;
-    const tints = uniformArray(this.ledRGB, 'vec4') as any;
-    const lampXs = uniformArray(
-      this.xs.map((x) => new THREE.Vector4(x, 0, 0, 0)),
-      'vec4',
-    ) as any;
-    const depths = uniformArray(
-      LAYERS.map((depth) => new THREE.Vector4(depth, 0, 0, 0)),
-      'vec4',
-    ) as any;
+    const material = new THREE.NodeMaterial();
+    const list = (values: THREE.Vector4[]): ShaderNode => uniformArray(values, 'vec4');
+    const leds = list(LEDS.map(([x, z]) => new THREE.Vector4(x, z, 0, 0)));
+    const tints = list(this.ledRGB);
+    const lampXs = list(this.xs.map((x) => new THREE.Vector4(x, 0, 0, 0)));
+    const depths = list(RIPPLE_DEPTHS.map((depth) => new THREE.Vector4(depth, 0, 0, 0)));
     // place in the tile: of the undisturbed ray, and of the ray bent by the waves
-    const flatAt = varying(vec2(0), 'cP0') as any;
-    const bentAt = varying(vec2(0), 'cP1') as any;
-    const tint = varying(vec3(1), 'cTint') as any;
+    const flatAt: ShaderNode = varying(vec2(0), 'cP0');
+    const bentAt: ShaderNode = varying(vec2(0), 'cP1');
+    const tint: ShaderNode = varying(vec3(1), 'cTint');
 
     material.vertexNode = Fn(() => {
       const led = instanceIndex.mod(LEDS.length);
-      const row = instanceIndex.div(LEDS.length).mod(LAYERS.length);
-      const lamp = instanceIndex.div(LEDS.length * LAYERS.length);
+      const row = instanceIndex.div(LEDS.length).mod(RIPPLE_DEPTHS.length);
+      const lamp = instanceIndex.div(LEDS.length * RIPPLE_DEPTHS.length);
       // overscan, so light from outside a tile still lands in it
       const start = uv().mul(1.24).sub(0.12).toVar();
       const q = vec2(start.x.sub(0.5).mul(size.width), start.y.negate().mul(size.depth)).toVar(); // metres
       const depth = depths.element(row).x;
       const lampAt = vec2(lampXs.element(lamp).x, lampZ);
-      const water = (surface(q) as any).toVar() as any;
+      const water = surface(q).toVar();
       const eta = 1 / WATER_N;
       const flat = vec3(0, 1, 0);
       const normal = vec3(water.y.negate(), 1, water.z.negate()).normalize();
-      const rayFrom = (source: any) => vec3(q.x.sub(source.x), -LAMP_HEIGHT, q.y.sub(source.y)).normalize();
+      const rayFrom = (source: ShaderNode) =>
+        vec3(q.x.sub(source.x), -LAMP_HEIGHT, q.y.sub(source.y)).normalize();
       /** How far sideways a ray travels on its way down to this depth. */
-      const drift = (ray: any) => ray.xz.div(ray.y.negate()).mul(depth);
+      const drift = (ray: ShaderNode) => ray.xz.div(ray.y.negate()).mul(depth);
       const moved = drift(refract(rayFrom(lampAt.add(leds.element(led).xy)), normal, eta))
         .sub(drift(refract(rayFrom(lampAt), flat, eta)))
         .div(depth.div(LAMP_APPARENT_HEIGHT).add(1));
@@ -356,7 +357,7 @@ export class ReefLights {
       tint.assign(tints.element(led).xyz);
       const inAtlas = vec2(
         end.x.add(lamp.toFloat()).div(this.xs.length),
-        end.y.add(row.toFloat()).div(LAYERS.length),
+        end.y.add(row.toFloat()).div(RIPPLE_DEPTHS.length),
       );
       return vec4(inAtlas.x.mul(2).sub(1), inAtlas.y.mul(-2).add(1), 0, 1);
     })();
@@ -382,7 +383,7 @@ export class ReefLights {
   update(renderer: THREE.WebGPURenderer, t: number) {
     waterTime.value = t;
     const oldTarget = renderer.getRenderTarget();
-    const oldClear = renderer.getClearColor(new THREE.Color() as any) as any;
+    const oldClear = renderer.getClearColor(new THREE.Color());
     const oldAlpha = renderer.getClearAlpha();
     renderer.setRenderTarget(this.atlas);
     renderer.setClearColor(0x000000, 1);

@@ -42,7 +42,10 @@ src/
   scene/
     part.ts              ScenePart, Frame, TankContext, Ball, Spot, Host
     two-models.ts        switches between the full and the light model
-    aquascape.ts         sand and rock
+    aquascape.ts         sets the rocks on the sand, and finds the surface for the corals
+    sand.ts              the sand bed; fit-sand.ts stretches it to the tank
+    drifts.ts            sand and chips heaped against rock and coral
+    ground-materials.ts  what sand, chips and rock look like
     shell.ts             glass, mirrors, lamp, room
     hardware.ts          pumps and other equipment
   coral/

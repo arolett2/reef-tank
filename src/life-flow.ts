@@ -1,4 +1,5 @@
 // The moving water that corals and fish feel, as shader code.
+import type { Node } from 'three/webgpu';
 import { Fn, float, sin, uniform, vec3 } from 'three/tsl';
 
 /** One clock (seconds) and one overall strength for everything that moves with the water. */
@@ -8,7 +9,7 @@ export const flow = { time: uniform(0), strength: uniform(1) };
  * Water velocity in m/s at a point in metres: a steady drift, a slow swell, and moving patches
  * about 10 cm across, so neighbours move alike but not in step.
  */
-export const waterVelocity = Fn(([p, t]: any) => {
+export const waterVelocity = Fn(([p, t]: [Node<'vec3'>, Node<'float'>]) => {
   const x = p.x.mul(38);
   const y = p.y.mul(31);
   const z = p.z.mul(43);
