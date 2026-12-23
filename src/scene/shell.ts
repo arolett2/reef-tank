@@ -35,6 +35,9 @@ const MIRROR_LAYERS = (1 << EVERYONE) | (1 << MIRRORS);
 
 const SIDES = [-1, 1];
 
+/** The wall behind the tank, and how far it stands from the back pane, in metres. */
+const WALL = { width: 7, height: 4, gap: 0.12 };
+
 /** The lamp's light on the wall behind the tank is brightest this far above the water, in metres. */
 const GLOW_ABOVE_WATER = 0.25;
 
@@ -170,7 +173,7 @@ function buildMirrors(group: THREE.Group, { size }: TankContext) {
   return panes;
 }
 
-/** Plain panes that only the mirrors see, in place of the mirrors they cannot see themselves. */
+/** Plain panes that only the mirrors see, in place of what they cannot see or should not show. */
 function buildMirrorStandIns(group: THREE.Group, { size, lights }: TankContext) {
   const { width, depth, water } = size;
   // The side mirrors cannot see the mirrored surface; without this they would look out through it
@@ -202,6 +205,20 @@ function buildMirrorStandIns(group: THREE.Group, { size, lights }: TankContext) 
       water / 2,
       -depth / 2,
     ).layers.set(MIRRORS);
+
+  // Near the edges the waves bend the view past the top of the panes, onto the wall behind the tank. In
+  // the mirrors a wall in the colour of the lit back pane takes its place, or brown flecks would dot the
+  // surface. It stands outside the water, so its colour already holds the blue veil.
+  const backdrop = dryMaterial();
+  backdrop.colorNode = lights.glowRGB.mul(vec3(0.012, 0.018, 0.028));
+  put(
+    group,
+    new THREE.PlaneGeometry(WALL.width, WALL.height),
+    backdrop,
+    0,
+    tidy(water + GLOW_ABOVE_WATER),
+    -depth - WALL.gap,
+  ).layers.set(MIRRORS);
 }
 
 /** Painted back pane. */
@@ -238,7 +255,15 @@ function buildRoom(group: THREE.Group, { size, lights }: TankContext) {
           .add(0.985),
       );
   })();
-  const wall = put(group, new THREE.PlaneGeometry(7, 4), wallMaterial, 0, glowY, -depth - 0.12);
+  const wall = put(
+    group,
+    new THREE.PlaneGeometry(WALL.width, WALL.height),
+    wallMaterial,
+    0,
+    glowY,
+    -depth - WALL.gap,
+  );
+  wall.layers.set(VIEWER);
 
   const cabinetMaterial = dryMaterial();
   cabinetMaterial.colorNode = lights.glowRGB
