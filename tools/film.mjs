@@ -17,8 +17,10 @@ const hour = option('hour', null);
 /** In the page: go to a named view, or to a spot written as s<number>[@<lens degrees>]. */
 function showView(name) {
   const spot = name.match(/^s(\d+)(?:@([\d.]+))?$/);
-  if (spot) window.__reef.setSpot(+spot[1], undefined, spot[2] ? +spot[2] : undefined);
-  else window.__reef.setView(name);
+  const reef = window.__reef;
+  if (spot) reef.setSpot(+spot[1], undefined, spot[2] ? +spot[2] : undefined);
+  else if (name in reef.tank.views) reef.setView(name);
+  else throw new Error(`This tank has no view "${name}".`);
 }
 
 /** In the page: from now on, note after every frame how each fish moved. Kept in window.__log. */
@@ -96,18 +98,22 @@ function readLog() {
 }
 
 /**
- * Saves the pictures, evenly spread over the whole time, and feeds the fish on the way if asked to.
+ * Saves the pictures, evenly spread from the start to the end, and feeds the fish on the way if asked
+ * to. A single picture is taken at the end.
  */
 async function takeShots(page) {
   const start = Date.now();
+  /** Waits until this many seconds after the start. */
+  const waitUntil = (moment) => page.waitForTimeout(Math.max(0, moment * 1000 - (Date.now() - start)));
   let fed = false;
   for (let i = 0; i < shots; i++) {
-    const at = (i / (shots - 1)) * seconds * 1000;
-    if (feedAt !== null && !fed && at >= +feedAt * 1000) {
+    const at = shots === 1 ? seconds : (i / (shots - 1)) * seconds;
+    if (feedAt !== null && !fed && at >= +feedAt) {
       fed = true;
+      await waitUntil(+feedAt);
       await page.evaluate(() => window.__reef.fish.feed(0, -0.2));
     }
-    await page.waitForTimeout(Math.max(0, at - (Date.now() - start)));
+    await waitUntil(at);
     await page.screenshot({ path: `${out}/f${String(i).padStart(2, '0')}.png` });
   }
 }
