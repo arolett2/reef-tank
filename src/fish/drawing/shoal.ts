@@ -2,7 +2,8 @@
 // sends the few numbers of pose-rows.ts.
 import * as THREE from 'three/webgpu';
 import type { ReefLights } from '../../render/water';
-import type { Mind, Pose } from '../mind';
+import type { Mind } from '../mind';
+import type { Pose } from '../pose';
 import type { StockGroup } from '../species/species';
 import type { FishModel } from './model';
 import { poseRows } from './pose-rows';

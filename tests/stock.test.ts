@@ -2,10 +2,12 @@
 // feeding, a fright and a night for every tank in the list, and for the home reef with fish added,
 // missing, in another order, or of species made up here.
 import { describe, expect, test, vi } from 'vitest';
+import type { MindWorld } from '../src/fish/field';
+import type { Fish } from '../src/fish/fish';
 import { hang } from '../src/fish/lives/school';
 import { roam } from '../src/fish/lives/grazing';
-import { POSE_CHANNELS, Mind } from '../src/fish/mind';
-import type { Fish, MindWorld } from '../src/fish/mind';
+import { Mind } from '../src/fish/mind';
+import { POSE_CHANNELS } from '../src/fish/pose';
 import { stockFor, type FishGroup } from '../src/fish/species';
 import { chromis } from '../src/fish/species/chromis';
 import { clownfish } from '../src/fish/species/clownfish';

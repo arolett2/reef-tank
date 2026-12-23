@@ -8,7 +8,8 @@
 // computer named in the file; elsewhere the test is skipped. To record on another kind, write its
 // `platform` and `arch` into the file first.
 import { describe, expect, test, vi } from 'vitest';
-import { POSE_CHANNELS, Mind } from '../src/fish/mind';
+import { Mind } from '../src/fish/mind';
+import { POSE_CHANNELS } from '../src/fish/pose';
 import recorded from './fish-trace.json';
 import { frozenWorld } from './frozen-world';
 

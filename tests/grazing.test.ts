@@ -1,7 +1,7 @@
 // The grazing life in a tank that has nothing to graze on.
 import { expect, test } from 'vitest';
+import type { MindWorld } from '../src/fish/field';
 import { Mind } from '../src/fish/mind';
-import type { MindWorld } from '../src/fish/mind';
 import { insideTank } from '../src/tank';
 import { frozenWorld } from './frozen-world';
 

@@ -9,7 +9,8 @@
 //   flakes.ts     the food
 import * as THREE from 'three/webgpu';
 import type { Ball, Frame, Host, ScenePart, Spot, TankContext } from '../../scene/part';
-import { Mind, type Pose } from '../mind';
+import { Mind } from '../mind';
+import type { Pose } from '../pose';
 import type { StockGroup } from '../species/species';
 import { buildFlakes } from './flakes';
 import { loadModel, type FishModel } from './model';

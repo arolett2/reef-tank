@@ -55,7 +55,7 @@ export class Field {
         }
   }
 
-  /** Clear distance d (at most 0.13) and the direction n away from the surface. */
+  /** Clear distance to the nearest surface, at most RANGE, and the direction away from it. */
   at(p: Vec3): { distance: number; normal: Vec3 } {
     const [countX, countY, countZ] = this.counts;
     const [left, below, behind] = this.offset;

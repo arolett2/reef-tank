@@ -1,7 +1,11 @@
 // Fish behaviour, checked by simulating minutes of tank life without drawing anything.
 import { describe, expect, test, vi } from 'vitest';
-import { POSE_CHANNELS, LIMITS, Mind, STEP } from '../src/fish/mind';
-import type { Fish, MindWorld, Pose } from '../src/fish/mind';
+import { STEP } from '../src/fish/clock';
+import type { MindWorld } from '../src/fish/field';
+import type { Fish } from '../src/fish/fish';
+import { Mind } from '../src/fish/mind';
+import { LIMITS } from '../src/fish/moving';
+import { POSE_CHANNELS, type Pose } from '../src/fish/pose';
 import { dist } from '../src/fish/vec';
 import type { Ball } from '../src/scene/part';
 import { insideTank, type Vec3 } from '../src/tank';

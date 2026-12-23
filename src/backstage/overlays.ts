@@ -16,7 +16,7 @@ import {
   vec4,
 } from 'three/tsl';
 import type { Colony } from '../coral/species/species';
-import type { Fish, Mind } from '../fish/mind';
+import type { Mind } from '../fish/mind';
 import { InTank, apparentWorld } from '../render/glass';
 import { EVERYONE, VIEWER } from '../render/layers';
 import { onlyHere } from '../render/stage';
@@ -221,7 +221,7 @@ function buildGoals(mind: Mind) {
 
   const matrix = new THREE.Matrix4();
   const update = (spots: { moving?: () => THREE.Vector3 }[]) => {
-    mind.fish.forEach((fish: Fish, i) => {
+    mind.fish.forEach((fish, i) => {
       const from = spots[i].moving!();
       const to = fish.intent.at;
       positions.set([from.x, from.y, from.z, ...to], i * 6);

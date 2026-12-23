@@ -20,8 +20,8 @@ import {
 } from 'three/tsl';
 import { InTank } from '../../render/glass';
 import { Fn, type ShaderNode } from '../../render/tsl';
-import { MAX_FLAKES, SETTLED_SECONDS } from '../food';
-import type { Flake, Mind } from '../mind';
+import { MAX_FLAKES, SETTLED_SECONDS, type Flake } from '../food';
+import type { Mind } from '../mind';
 import { TAU } from '../vec';
 import { turnAbout } from './turning';
 
