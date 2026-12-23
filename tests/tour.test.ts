@@ -1,10 +1,10 @@
 // Does everything the tour's words point at exist: source files, corals and addresses?
 import { describe, expect, test, vi } from 'vitest';
-import { BUILD, buildAt } from '../src/backstage/build-up';
+import { BUILD, buildAt, FROM_THE_START } from '../src/backstage/build-up';
 import type { SliderControl, Step } from '../src/backstage/step';
 import { STEPS, addressOf, stepAtAddress } from '../src/backstage/words';
 import { CORALS } from '../src/coral/species';
-import { LAYERS } from '../src/render/stage';
+import { LAYER_NAMES, LAYERS } from '../src/render/stage';
 import { homeReef } from '../src/tanks/home-reef';
 
 // The list of corals brings the model loader along, which needs a browser. Nothing is loaded here.
@@ -84,6 +84,13 @@ describe('the last step', () => {
     expect(slider.min).toBe(0);
     expect(slider.max).toBe(BUILD.length - 1);
     expect(slider.steps).toBe(BUILD.length - 1);
+  });
+
+  test('starts without any layer that a stop could add', () => {
+    const { look } = buildAt(slider.min);
+    const start = { ...LAYERS, ...look };
+    const present = LAYER_NAMES.filter((layer) => LAYERS[layer] === 1 && start[layer] !== 0);
+    expect(present, 'Add new layers to TRIANGLES and to a stop in build-up.ts').toEqual(FROM_THE_START);
   });
 
   test('ends with the finished tank', () => {

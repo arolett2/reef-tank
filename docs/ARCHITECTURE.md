@@ -586,7 +586,7 @@ Add one entry to `finishing` in `src/render/pipeline.ts`, where it belongs in th
 },
 ```
 
-`layer` is only needed for a switch in the tour. For that, add `corners: 1` to `LAYERS` in `src/render/stage.ts` (1 means: present in the finished picture) and a control in `src/backstage/words.ts`. Every step costs time on every pixel, so run `node tools/gate.mjs` afterwards.
+`layer` is only needed for a switch in the tour. For that, add `corners: 1` to `LAYERS` in `src/render/stage.ts` (1 means: present in the finished picture), a control in `src/backstage/words.ts`, and a place in `src/backstage/build-up.ts`, where the last step of the tour builds the picture up: 0 in `TRIANGLES`, and 1 in one of the stops. Every step costs time on every pixel, so run `node tools/gate.mjs` afterwards.
 
 ## How to add a tour step
 

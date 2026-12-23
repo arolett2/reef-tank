@@ -11,7 +11,10 @@ interface Stop {
   mirrors?: boolean;
 }
 
-/** Where the slider starts. */
+/**
+ * Where the slider starts. Every layer of the finished picture is either off here, for a stop to add, or
+ * named in FROM_THE_START.
+ */
 const TRIANGLES: Look = {
   paint: 0,
   bump: 0,
@@ -26,6 +29,9 @@ const TRIANGLES: Look = {
   grade: 0,
   facets: 1,
 };
+
+/** Layers that are there from the first stop on: small shapes, and the blending of earlier frames. */
+export const FROM_THE_START: readonly Layer[] = ['cups', 'polyps', 'tentacles', 'smooth'];
 
 export const BUILD: Stop[] = [
   { name: 'Triangles', adds: {} },
