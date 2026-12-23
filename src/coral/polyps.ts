@@ -284,8 +284,10 @@ export function polypField(source: Float32Array, colony: THREE.Object3D, look: P
       limit.value = Math.min(DRAWN_WITHIN, visible);
       list(nearView.inCoral(Math.min(DRAWN_WITHIN + 0.01, visible)));
     },
+    /** Forgets the view as well, so that `update` brings them back even if the eye has not moved. */
     hide() {
       mesh.visible = false;
+      nearView.forget();
     },
   };
 }
