@@ -1,4 +1,13 @@
-#!/bin/sh
-# Rebuild everything except the tentacles, in order. Stops at the first failure.
-set -e; cd "$(dirname "$0")"
-for s in ${*:-donor skeleton disc turntable}; do /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P $s.py 2>&1 | grep -E "^(SKEL|DISC|DONOR|GLB|SHOT|Trace|  File|[A-Za-z]*Error)" ; done
+#!/bin/zsh
+# Rebuilds everything except the tentacles, in order, and stops at the first failure.
+#   usage: run.sh [step...]     steps: donor skeleton disc turntable
+set -e -o pipefail
+cd "$(dirname "$0")"
+
+blender=${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}
+steps=(donor skeleton disc turntable)
+[ $# -gt 0 ] && steps=("$@")
+
+for step in $steps; do
+  "$blender" -b --factory-startup --python-exit-code 1 -P "$step.py"
+done

@@ -1,6 +1,6 @@
 """Torch coral: place heads on a colony, grow tentacles, settle them against each other in a current.
 
-  /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P assets/torch/settle.py
+  Blender -b --factory-startup --python-exit-code 1 -P assets/torch/settle.py
 
 Units are metres, y up, colony base at the origin. Writes public/assets/torch/torch.json + torch.bin:
   heads      float32 [H, 8]     centre xyz, disc radius, axis xyz, seed
@@ -15,10 +15,7 @@ import numpy as np
 SEED, K = 7, 14
 HEADS, COLONY_R, COLONY_H = 8, 0.056, 0.080
 PER_HEAD = (84, 100)
-LENGTH = (
-    0.034,
-    0.048,
-)  # shorter and fatter than CORAL.md 7.1: measured against reference/private/torch-green.png
+LENGTH = (0.034, 0.048)  # shorter and fatter than docs/m0/CORAL.md 7.1 says: measured on a photo
 MAX_BEND = math.radians(14)  # per link; sharper reads as a broken straw
 RADIUS, BULB = 0.00250, 0.00196  # belly and knob radius
 FLOW = np.array([0.80, 0.10, 0.25])

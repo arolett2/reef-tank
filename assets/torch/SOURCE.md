@@ -9,7 +9,7 @@
 
 No reference photo was used in any texture.
 
-**Rebuild:** `sh assets/torch/run.sh` runs `donor.py` (3 s), `skeleton.py` (about 90 s), `disc.py` (10 s), `turntable.py` (40 s) in that order; `sh run.sh skeleton disc` runs only those.
+**Rebuild:** `assets/torch/run.sh` runs `donor.py` (3 s), `skeleton.py` (about 90 s), `disc.py` (10 s), `turntable.py` (40 s) in that order; `assets/torch/run.sh skeleton disc` runs only those. `donor.py` and `skeleton.py` leave `build/donor.npz` and `build/skeleton.npz` for the steps after them. `settle.py` runs apart: it writes `public/assets/torch/torch.json`, and everything else has to follow it.
 
 | Output | Triangles | Textures (embedded JPEG) |
 |---|---|---|
@@ -25,9 +25,9 @@ No reference photo was used in any texture.
 `turntable.png`: front, right, back, left (tentacles hidden to show the discs), top, close-up. Tentacle and flesh colours there are placeholders.
 
 ## Known faults
-- **Placement:** standing free, the colony is still a crown on about 100 mm of stalks. Rock should reach local y -0.02 to 0, or the colony should sink 60-80 mm. That is a change in `src/main.ts`, not here.
+- **Placement:** standing free, the colony is still a crown on about 100 mm of stalks. Rock should reach local y -0.02 to 0, or the colony should sink 60-80 mm. That is a change in `src/tanks/home-reef.ts`, not here.
 - The stems stand rather upright and are 20-25 mm wide in places below y -0.04, against a brief of 14-20.
 - Below y -0.045 there are only 4 texels/mm: soft at under 100 mm distance.
 - Tentacles start as open tubes and overlap heavily at the root (median spacing 1.6 mm, tube radius 2.4 mm), so they still meet the disc in a hard line; the blend belongs in the tentacle shader.
 - The bare disc is smooth and shiny in the turntable; the gloss is the placeholder material.
-- Tentacles (`settle.py`, not changed here) cross, and tips bunch in the close-up. Against the private reference photo ours are fewer and more tangled, and gaps show.
+- Tentacles (`settle.py`) cross, and tips bunch in the close-up. In life they are more and less tangled; here gaps show.

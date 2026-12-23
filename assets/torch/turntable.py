@@ -1,8 +1,13 @@
 """Step 4. Evidence: 6 views, clay above and textured below, tentacles swept from the settled chains.
-blender -b --factory-startup --python-exit-code 1 -P assets/torch/turntable.py            -> assets/torch/turntable.png
-... -- <out.png> <view[,view]> <clay|tex|attr|base> [size] [notent|cut]      cut = keep only the tentacle roots                       one-off test pictures"""
 
-import sys, pathlib, time
+  Blender -b --factory-startup --python-exit-code 1 -P assets/torch/turntable.py
+  Blender -b --factory-startup --python-exit-code 1 -P assets/torch/turntable.py --
+      <out.png> <view[,view]> <clay|tex|attr|base> [size] [notent|cut]
+
+The first form writes assets/torch/turntable.png, the second one test picture; `cut` keeps only the roots of
+the tentacles."""
+
+import sys, pathlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from torchlib import *
@@ -95,7 +100,6 @@ def mat(name, col, rough=0.5, sss=0, radius=(1, 0.6, 0.3), coat=0):
 
 
 clay = mat('clay', (0.45, 0.44, 0.42), 0.65)
-skel_m = skel.data.materials[0]
 disc_src = disc.data.materials[0]
 
 
@@ -152,19 +156,17 @@ link_tint(flesh, dd, None, (0.36, 0.27, 0.18), (0.52, 0.46, 0.33), att)
 normal(flesh, dn)
 clayd = mat('clayd', (0.45, 0.44, 0.42), 0.65)
 normal(clayd, dn)
-clays = mat('clays', (0.45, 0.44, 0.42), 0.8)
-normal(
-    clays, next(n.image for n in skel_m.node_tree.nodes if n.type == 'TEX_IMAGE' and 'normal' in n.image.name)
-)
-skel_m = mat('skel', (0.5, 0.5, 0.5), 0.85)
-st = {
-    ('n' if 'normal' in n.image.name else 'b'): n.image
+skel_images = {
+    ('normal' if 'normal' in n.image.name else 'base'): n.image
     for n in skel.data.materials[0].node_tree.nodes
     if n.type == 'TEX_IMAGE'
 }
-normal(skel_m, st['n'])  # COLOR_0 is data, so it must not multiply the texture
+clays = mat('clays', (0.45, 0.44, 0.42), 0.8)
+normal(clays, skel_images['normal'])
+skel_m = mat('skel', (0.5, 0.5, 0.5), 0.85)
+normal(skel_m, skel_images['normal'])  # COLOR_0 is data, so it must not multiply the texture
 bt = skel_m.node_tree.nodes.new('ShaderNodeTexImage')
-bt.image = st['b']
+bt.image = skel_images['base']
 skel_m.node_tree.links.new(bt.outputs[0], skel_m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
 tm = mat('tent', (0.4, 0.3, 0.2), 0.38, 0.85, (1, 0.75, 0.5), 0.35)
 nt = tm.node_tree

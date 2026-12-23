@@ -1,5 +1,9 @@
-"""Step 2. The branching skeleton: 4 stems with 4 buds on one encrusting foot, with growth stops, ribs, algae film and coralline plates. Needs donor.py first.
-blender -b --factory-startup --python-exit-code 1 -P assets/torch/skeleton.py     -> public/assets/torch/torch-skeleton.glb, build/skeleton.npz"""
+"""Step 2. The branching skeleton: 4 stems with 4 buds on one encrusting foot, with growth stops, ribs,
+algae film and coralline plates. Needs donor.py first.
+
+  Blender -b --factory-startup --python-exit-code 1 -P assets/torch/skeleton.py
+
+Writes public/assets/torch/torch-skeleton.glb and assets/torch/build/skeleton.npz."""
 
 import sys, pathlib, time
 
@@ -203,7 +207,8 @@ pit = smooth(0.52, 0.70, fbm(p, 0.0019, 2, 14)) * wear
 relief = relief - pit * 0.42  # bore holes in the worn parts
 
 # --- 3. what has grown on it, each layer where its cause is ---
-# Coralline likes dim light and old surfaces: a few big plates low down and on faces that look down or inward. Each plate is a sheet with its own thickness.
+# Coralline likes dim light and old surfaces: a few big plates low down and on faces that look down or inward.
+# Each plate is a sheet with its own thickness.
 wp = p + 0.0030 * np.stack([fbm(p, 0.008, 3, 100 + i) for i in range(3)], 1)
 cf = (
     0.52 * noise(wp, 0.027, 71)
@@ -337,7 +342,8 @@ fc, fn = fc.reshape(-1, 3), fn.reshape(-1, 3)
 lv, lf = arrays(lowo)
 fo = unit(np.c_[fc[:, 0], np.zeros(nf), fc[:, 2]])
 inward = ((fn * fo).sum(1) < -0.30) & (fc[:, 1] < 0.03)
-# each stalk is unrolled round its own axis, so a stalk is one or two clean strips; what does not unroll (foot, stubs, tops) is projected
+# each stalk is unrolled round its own axis, so a stalk is one or two clean strips; what does not unroll
+# (foot, stubs, tops) is projected
 score, dF, tF, rF = np.empty((nf, NH)), np.empty((nf, NH)), np.empty((nf, NH)), np.empty((nf, NH))
 for h in range(NH):
     dF[:, h], tF[:, h], rF[:, h] = stalk_coords(fc.astype(np.float64), h)
@@ -399,7 +405,8 @@ cls = np.where(low_f == 1, 1, np.where(inw, 2, 0))
 cls[hidden] = 3
 cls[(fn[:, 1] < -0.9) & (fc[:, 1] < -0.1035)] = 4
 ok &= cls < 3
-# texels go where the camera goes: full rate on the upper outside, less low down and inside, almost none under the flesh and under the foot
+# texels go where the camera goes: full rate on the upper outside, less low down and inside, almost none under
+# the flesh and under the foot
 RATE = (1.0, 0.47, 0.55, 0.10, 0.06)
 sc = bpy.context.scene
 sc.tool_settings.use_uv_select_sync = True
@@ -520,7 +527,8 @@ NM = bake(high, lowo, 'NORMAL', SIZE, SIZE, 0.0012, 0.003, 8)
 
 
 def fill(a, bad):
-    """Texels the bake missed (thin feathered edge) or never touched take the mean of their good neighbours."""
+    """Texels the bake missed (thin feathered edge) or never touched take the mean of their good
+    neighbours."""
     a = a.copy()
     a[bad] = 0
     g = (~bad).astype(np.float32)

@@ -1,5 +1,9 @@
-"""Step 3. The fleshy oral discs, one per head, in one mesh. Needs skeleton.py first (for tissue thickness and shading).
-blender -b --factory-startup --python-exit-code 1 -P assets/torch/disc.py     -> public/assets/torch/torch-disc.glb"""
+"""Step 3. The fleshy oral discs, one per head, in one mesh. Needs skeleton.py first (for tissue thickness
+and shading).
+
+  Blender -b --factory-startup --python-exit-code 1 -P assets/torch/disc.py
+
+Writes public/assets/torch/torch-disc.glb."""
 
 import sys, pathlib, time
 
@@ -55,7 +59,8 @@ sk = np.load(BUILD / 'skeleton.npz')
 bs = BVHTree.FromPolygons(sk['v'].tolist(), sk['f'].tolist())
 hv, hf, hu, hd = build(720, 9, True)
 flat = lambda ds, key: np.concatenate([np.broadcast_to(d[key], d['p'].shape[:2]).ravel() for d in ds])
-# Grey pattern only: pale lip and grooves, streaks running out from the mouth, speckle of algae cells in the tissue. Hue is the shader's job.
+# Grey pattern only: pale lip and grooves, streaks running out from the mouth, speckle of algae cells in the
+# tissue. Hue is the shader's job.
 sp = fbm(hv, 0.0007, 3, 51)
 streak = np.concatenate(
     [

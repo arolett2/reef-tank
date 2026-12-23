@@ -1,5 +1,9 @@
-"""Step 1. Lift real dead-coral surface (relief and tone) off the side of the Goniastrea scan, for use on the torch stalks.
-blender -b --factory-startup --python-exit-code 1 -P assets/torch/donor.py      (about 20 s)  -> assets/torch/build/donor.npz, donor.png"""
+"""Step 1. Lifts real dead-coral surface (relief and tone) off the side of the Goniastrea scan, for use on
+the torch stalks. About 20 s.
+
+  Blender -b --factory-startup --python-exit-code 1 -P assets/torch/donor.py
+
+Writes assets/torch/build/donor.npz and donor.png."""
 
 import sys, pathlib
 

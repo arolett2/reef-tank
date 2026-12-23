@@ -1,5 +1,6 @@
-"""Shared shapes for the torch coral's base: where the heads are, how the stalks run, noise, baking and GLB writing.
-Everything is in metres, y up (glTF space). Blender objects get the same numbers unrotated; the GLB is written here directly."""
+"""Shared shapes for the torch coral's base: where the heads are, how the stalks run, noise, baking and GLB
+writing. Everything is in metres, y up (glTF space). Blender objects get the same numbers unrotated; the GLB
+is written here directly."""
 
 import bpy, json, math, pathlib, struct
 import numpy as np
@@ -94,7 +95,8 @@ def ring_noise(th, n, seed):
 
 
 # ---------- stalks ----------
-# Four stems reach the rock. Every other head buds off one of them, at its own depth, and leaves it at an angle, so crotches stay sharp.
+# Four stems reach the rock. Every other head buds off one of them, at its own depth, and leaves it at an
+# angle, so crotches stay sharp.
 _stems = {
     4: ((-13, -36, 33), (-20, -118, 25)),
     6: ((31, -52, 5), (30, -118, -6)),
@@ -149,7 +151,7 @@ def _path(h):
         w = unit(w - T[i] * (w @ T[i]))
         U[i] = w
     return dict(
-        s=q, P=P, T=T, U=U, V=np.cross(U, T) * 1.0, end=q[-1] if bud else 9.0, joint=joint
+        s=q, P=P, T=T, U=U, V=np.cross(U, T), end=q[-1] if bud else 9.0, joint=joint
     )  # at the head V equals the head's v
 
 
@@ -195,7 +197,8 @@ def stalk_radius(h, d, th, y=None):
 
 
 def ribs(h, d, th, p):
-    """48 ribs round a stalk, every second one stronger, -1..1. The skeleton is cut with them and the hem of the flesh shows them."""
+    """48 ribs round a stalk, every second one stronger, -1..1. The skeleton is cut with them and the hem of
+    the flesh shows them."""
     t2 = (
         th
         + 0.10 * np.sin(d / MM / 19 + h)
@@ -244,7 +247,8 @@ def _lip(h, th):
 
 
 def disc_surface(h, th, k):
-    """Points for angles th (N) and ring positions k (M, 0..RINGS-1): returns [N, M, 3], radius, depth below the head, lip mask, distance above the hem."""
+    """Points for angles th (N) and ring positions k (M, 0..RINGS-1): returns [N, M, 3], radius, depth below
+    the head, lip mask, distance above the hem."""
     R = outline(h, th) / MM
     L = _lip(h, th) / MM
     rad, dep = [], []
@@ -400,7 +404,8 @@ def disc_detail(h, th, k, fine):
 
 
 def disc_mesh(h, nth, sub, fine, spend=False):
-    """Quad sheet for one head. sub = samples per ring step. spend: every second column is dropped on the flat middle and the hidden tuck."""
+    """Quad sheet for one head. sub = samples per ring step. spend: every second column is dropped on the flat
+    middle and the hidden tuck."""
     th = np.linspace(0, 2 * np.pi, nth + 1)
     k = np.linspace(0, RINGS - 1, (RINGS - 1) * sub + 1)
     d = disc_detail(h, th, k, fine)
