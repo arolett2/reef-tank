@@ -22,7 +22,7 @@ listed at the top of its file.
 | Tool | What it answers | How to run it |
 | --- | --- | --- |
 | `controls.mjs` | Do mouse, wheel, keys and buttons all work? | Needs dev. `node tools/controls.mjs` |
-| `gate.mjs` | Is it fast enough during a scripted camera move? | Needs dev. `node tools/gate.mjs`, or with `--headed` in a visible window |
+| `gate.mjs` | Is it fast enough during a scripted camera move? Fails if 95% of the frames are not done within 20 ms | Needs dev. `node tools/gate.mjs`, with `--limit 25` for another limit, or with `--headed` in a visible window |
 | `soak.mjs` | Does it leak memory, stall or lose fish when left running? | Needs dev. `node tools/soak.mjs --minutes 20` |
 | `compare-programs.mjs` | Did a change alter the generated graphics programs? | Serve the old build on port 5348 and the new one on 5346 with `share.mjs`, then `node tools/compare-programs.mjs` |
 | `compare-scene.mjs` | Does everything still stand in the same place, with the same shape and light? | Serve both builds in the same way, then `node tools/compare-scene.mjs` |

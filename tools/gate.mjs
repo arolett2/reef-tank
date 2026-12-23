@@ -1,6 +1,8 @@
 // The performance gate: a scripted wide -> lean in -> slide -> back move, with every simulation
 // step running.
-//   node tools/gate.mjs [--size 2560x1440] [--seconds 16] [--headed] [--q "off=ao"] [--port 5340]
+//   node tools/gate.mjs [--size 2560x1440] [--seconds 16] [--limit 20] [--headed]
+//                       [--q "off=ao"] [--port 5340]
+// Ends with exit code 1 if 95% of the frames are not done within --limit milliseconds.
 // Default: time from submit to GPU done for each frame of the move, drawn off-screen (headless
 // hand-off is not a real display).
 // --headed: opens a visible window and reports the intervals a person would see.
@@ -19,6 +21,7 @@ import {
 const headed = process.argv.includes('--headed');
 const [width, height] = sizeOption('size', '2560x1440');
 const seconds = Number(option('seconds', '16'));
+const limit = Number(option('limit', '20')); // milliseconds
 const SPIKE_MS = 40;
 
 /**
@@ -140,10 +143,16 @@ try {
   await page.evaluate(prepareMove);
   const measured = await page.evaluate(headed ? timeWindow : timeGpu, seconds);
   const mode = headed ? 'visible window' : 'submit to GPU done';
-  const result = JSON.stringify({ mode, width, height, seconds, ...summarize(measured) }, null, 1);
+  const summary = summarize(measured);
+  const result = JSON.stringify({ mode, width, height, seconds, limit, ...summary }, null, 1);
   console.log(result);
   mkdirSync('artifacts/gate', { recursive: true });
   writeFileSync(`artifacts/gate/${headed ? 'window' : 'gpu'}.json`, result);
+  const { p95 } = summary.all;
+  failed = !(p95 <= limit); // also when the limit is not a number
+  console.log(
+    `${failed ? 'FAIL' : 'PASS'}: 95% of the frames took up to ${p95} ms, the limit is ${limit} ms`,
+  );
 } catch (error) {
   failed = true;
   console.error(String(error));
