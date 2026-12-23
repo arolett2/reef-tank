@@ -87,7 +87,13 @@ async function start() {
   };
   // Show every close-up once behind the loading screen, so leaning in never stops to prepare anything.
   const shown = [camera.position.clone(), lean.eye.clone(), lean.target.clone(), lean.fov] as const;
-  for (const s of lean.spots) { lean.jump([s.at.x, s.at.y + 0.02, 0.12], s.at.toArray(), 30); (renderer as any)._nodes.nodeFrame.update(); for (const c of corals) c.update(camera); lights.update(renderer, 0); post.render(); await new Promise((r) => setTimeout(r)); }
+  const draw = () => { (renderer as any)._nodes.nodeFrame.update(); for (const c of corals) c.update(camera); lights.update(renderer, 0); post.render(); };
+  const tour = async () => { lean.jump(shown[1].toArray(), shown[2].toArray(), shown[3]); draw(); for (const s of lean.spots) { lean.jump([s.at.x, s.at.y + 0.02, 0.12], s.at.toArray(), 30); draw(); await new Promise((r) => setTimeout(r)); } };
+  // A browser's first visit has to build some 170 graphics programs: 20 s one after another. So the first tour only collects them (what is not ready is not drawn), and they are built side by side.
+  const pipelines = (renderer as any)._pipelines, build: Promise<void>[] = [], one = pipelines.getForRender;
+  pipelines.getForRender = function (o: unknown, promises: Promise<void>[] | null = null) { return one.call(this, o, promises ?? build); };
+  try { await tour(); THREE.DefaultLoadingManager.onProgress = () => {}; msg.textContent = 'Getting the light ready… (longer on the first visit)'; await Promise.all(build); } finally { delete pipelines.getForRender; }
+  await tour();
   await (renderer.backend as any).device.queue.onSubmittedWorkDone(); lean.jump(shown[1].toArray(), shown[2].toArray(), shown[3]); focusLens(); timer.reset?.();
   // After loading, so the hint is on screen when there is something to look at.
   if (!params.has('t') && !params.has('view')) buildUI({ lean, start: mode, spots: () => lean.spots, feed: () => fish?.feed(THREE.MathUtils.clamp(lean.eye.x, -0.45, 0.45), -0.2), setHour: (h) => { lights.fadeTo(h); fish?.setNight(h === 'moon' ? 1 : 0); nightTarget = h === 'moon' ? 1 : 0; } });
@@ -97,4 +103,4 @@ async function start() {
   pause(false); if (!full) void bring();
   (window as any).__reef = { THREE, reef, fish, solids, lean, corals, torch, flow, lights, post, renderer, scene, camera, setView, setSpot, renderFrame, pause, get frames() { return frames; }, get full() { return full; } };
 }
-start().catch((e) => { console.error(e); msg.textContent = e.message; });
+start().catch((e) => { console.error(e); THREE.DefaultLoadingManager.onProgress = () => {}; msg.textContent = e.message; });

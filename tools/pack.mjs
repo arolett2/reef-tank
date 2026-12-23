@@ -52,6 +52,13 @@ async function model(file) {
       made.set(a.bufferView, { data: Enc.encodeVertexBuffer(ready, count, stride), count, stride, mode: 'ATTRIBUTES', ...(bits ? { filter: 'EXPONENTIAL' } : {}) }); a.count = count;
     }
   }
+  // Only the fish use their roughness and shade pictures; nothing else in src/ reads them, so they are not sent.
+  if (basename(dirname(file)) !== 'fish') {
+    for (const m of g.materials ?? []) { delete m.pbrMetallicRoughness?.metallicRoughnessTexture; delete m.occlusionTexture; }
+    const slots = (g.materials ?? []).flatMap((m) => [m.pbrMetallicRoughness?.baseColorTexture, m.normalTexture, m.emissiveTexture].filter(Boolean)), keepT = [...new Set(slots.map((s) => s.index))], keepI = [...new Set(keepT.map((i) => g.textures[i].source))];
+    (g.images ?? []).forEach((im, i) => { if (keepI.includes(i)) return; if (im.uri) spent.add(join(dirname(file), im.uri)); else raw[im.bufferView] = Buffer.alloc(4); });
+    for (const s of slots) s.index = keepT.indexOf(s.index); if (g.textures) { g.textures = keepT.map((i) => ({ ...g.textures[i], source: keepI.indexOf(g.textures[i].source) })); g.images = keepI.map((i) => g.images[i]); if (!keepT.length) { delete g.textures; delete g.images; } }
+  }
   const pics = new Map(), ext = new Set(g.extensionsUsed ?? []);
   await Promise.all((g.images ?? []).map(async (im, i) => {
     if (im.uri) { const p = join(dirname(file), im.uri), a = await picture(readFileSync(p)); if (a) { const name = im.uri.replace(/\.\w+$/, '.avif'); writeFileSync(join(dirname(file), name), a); spent.add(p); im.uri = name; im.mimeType = 'image/avif'; pics.set(i, null); } }
@@ -83,9 +90,11 @@ function table(file) {
 }
 
 const files = walk(root), size = (l) => l.reduce((a, f) => a + statSync(f).size, 0) / 1e6, before = size(files), spent = new Set(), t0 = Date.now();
-if (files.some((f) => extname(f) === '.avif')) { console.log('pack: already packed'); process.exit(0); }
+const done = join(root, 'packed.json'); if (existsSync(done)) { console.log('pack: already packed'); process.exit(0); }
+if (files.some((f) => extname(f) === '.avif')) { console.error('pack: this folder was only partly packed; run npm run build again'); process.exit(1); }
 await Promise.all(files.filter((f) => f.endsWith('.glb')).map(model));
 for (const f of files) if (f.endsWith('.json') && existsSync(f.replace(/json$/, 'bin'))) table(f);
 for (const f of spent) rmSync(f);
+writeFileSync(done, JSON.stringify({ recipe: RECIPE, crf: CRF }));
 const after = walk(root), late = after.filter((f) => existsSync(f.replace(/\.glb$/, '-mid.glb')) && f.endsWith('.glb') && !dirname(f).endsWith('fish'));
 console.log(`pack: ${before.toFixed(0)} MB -> ${size(after).toFixed(1)} MB in ${((Date.now() - t0) / 1000).toFixed(0)} s; ${size(late).toFixed(1)} MB of it is close-up detail (${late.map((f) => basename(f, '.glb')).join(', ')})`);

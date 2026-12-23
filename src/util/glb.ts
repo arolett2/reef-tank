@@ -22,13 +22,15 @@ export async function loadPieces(url: string): Promise<Piece[]> {
 export interface Pair { mid: Piece; close: Piece; /** Called with the full shape when it has arrived. */ whenFull(fn: (g: THREE.BufferGeometry) => void): void; }
 /** A model with a light version for afar. Only the light one is loaded now: `close` wears its shape and pictures until the full ones arrive, in the same texture objects, so materials made from it need no change. */
 export async function loadPair(base: string, renderer: THREE.WebGPURenderer, at: THREE.Vector3): Promise<Pair> {
-  const [mid] = await loadPieces(`${base}-mid.glb`), ready: ((g: THREE.BufferGeometry) => void)[] = [], MAPS = ['map', 'normalMap', 'roughnessMap'] as const;
+  const [mid] = await loadPieces(`${base}-mid.glb`), ready: ((g: THREE.BufferGeometry) => void)[] = [], MAPS = ['map', 'normalMap'] as const;
   const copy = (t: THREE.Texture | null) => { const c = t?.clone() ?? null; if (c) c.needsUpdate = true; return c; };
-  const close: Piece = { ...mid, map: copy(mid.map), normalMap: copy(mid.normalMap), roughnessMap: copy(mid.roughnessMap) };
+  const close: Piece = { ...mid, map: copy(mid.map), normalMap: copy(mid.normalMap) };
   later({ url: `${base}.glb`, at, load: async () => {
-    const [full] = await loadPieces(`${base}.glb`), steps: (() => void)[] = [];
-    for (const k of MAPS) { const to = close[k], from = full[k]; if (to && from) steps.push(() => { to.dispose(); to.source = from.source; to.needsUpdate = true; renderer.initTexture(to); }); } // a new size needs a new texture on the graphics card
-    steps.push(() => { close.geometry = full.geometry; for (const f of ready) f(full.geometry); }); return steps;
+    const [full] = await loadPieces(`${base}.glb`);
+    return () => { // pictures and shape change in the same frame: a rock's two versions lay their pictures out differently
+      for (const k of MAPS) { const to = close[k], from = full[k]; if (!to || !from) continue; to.dispose(); to.source = from.source; to.needsUpdate = true; renderer.initTexture(to); } // a new size needs a new texture on the graphics card
+      close.geometry = full.geometry; for (const f of ready) f(full.geometry);
+    };
   } });
   return { mid, close, whenFull: (fn) => { ready.push(fn); } };
 }

@@ -22,8 +22,9 @@ Run it: `npm run dev`, then open http://localhost:5340 in desktop Chrome (WebGPU
 - After the cap (decision 43): type check, 4K timing, `vitest` (40 pass) and `npm run build` are good. **Still to repeat, uses the GPU:** `gate`
 - `node tools/soak.mjs --minutes 20`: **still to do**, only tried for 1.5 minutes. The owner paused testing on 12-22 because it got in the way: run it hidden, when they say they are away
 
-- Download size, 12-22: 275 MB before the first picture became 45 MB, the other 105 MB (close-up models) follows by itself. At 100 Mbit: 7.1 s to the first picture (was 25.5), all detail at 16 s, no frame over 17 ms meanwhile. `node tools/pack-check.mjs` compares every packed shape with its original
-- With this build `controls` and `vitest` pass; eight frozen close-ups and wide views look the same as before. `gate` was not repeated
+- Loading, 12-22: 275 MB before the first picture became 41 MB; the other 94 MB (close-up models) follows by itself. First visit from a new browser at 100 Mbit: 8.7 s to the first picture, all detail about 8 s later, slowest frame meanwhile 33 ms. Later visits 3 to 4 s on this Mac
+- A browser's first visit also had to build about 170 graphics programs, 20 s one after another whatever the connection. They are now built side by side: 23 s became 5.6 s with instant download
+- `node tools/pack-check.mjs` compares the packed shapes with their originals. With this build `controls` and `vitest` pass, and eight fixed views look the same as before. `gate` was not repeated
 
 ## For the owner
 

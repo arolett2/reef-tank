@@ -3,6 +3,7 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { pipeline } from 'node:stream';
 import { readFile } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,6 @@ createServer(async (q, r) => {
       r.writeHead(200, { ...head, 'content-encoding': 'br', vary: 'accept-encoding', 'content-length': b.data.length }); return r.end(q.method === 'HEAD' ? undefined : b.data);
     }
     r.writeHead(200, { ...head, 'content-length': s.size }); if (q.method === 'HEAD') return r.end();
-    createReadStream(file).on('error', () => r.destroy()).pipe(r);
+    pipeline(createReadStream(file), r, () => {}); // also closes the file when the visitor leaves halfway
   } catch { if (!r.headersSent) r.writeHead(404); r.end(); }
 }).listen(port, '127.0.0.1', () => console.log(`sharing ${root} on http://127.0.0.1:${port}`));
