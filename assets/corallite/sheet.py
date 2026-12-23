@@ -1,10 +1,12 @@
-"""Piece sheet (turntable.png) from the exported GLBs, clay. Columns: pieces. Rows: close 3/4 with normal map, into the opening, side (tip to the right), low level, COLOR_0 as tip/pit/ao"""
+"""Piece sheet (turntable.png) from the exported GLBs, clay. Columns: pieces. Rows: close 3/4 with normal map,
+into the opening, side (tip to the right), low level, COLOR_0 as tip/pit/ao"""
 
 import sys, pathlib
 
 H = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(H.parent / 'common'))
 from meshkit import *
+from studio import *
 from mathutils import Vector
 
 OUT = ROOT / 'public/assets/corallite'
@@ -14,19 +16,9 @@ px = 300
 names = ['radial-a', 'radial-b', 'radial-c', 'radial-d', 'axial-a', 'axial-b', 'polyp-a', 'polyp-b']
 clear()
 sc = bpy.context.scene
-sc.render.engine = 'CYCLES'
-sc.cycles.samples = 40
-sc.cycles.use_denoising = True
-p = bpy.context.preferences.addons['cycles'].preferences
-p.compute_device_type = 'METAL'
-p.get_devices()
-[setattr(d, 'use', True) for d in p.devices]
-sc.cycles.device = 'GPU'
-sc.render.resolution_x = sc.render.resolution_y = px
+use_cycles(sc, 40, px, px)
 sc.view_settings.view_transform = 'Standard'
-sc.world = bpy.data.worlds.new('w')
-sc.world.use_nodes = True
-sc.world.node_tree.nodes['Background'].inputs[0].default_value = (0.3, 0.3, 0.32, 1)
+set_sky(sc, (0.3, 0.3, 0.32))
 c = bpy.data.cameras.new('c')
 c.type = 'ORTHO'
 c.clip_start = 0.01
@@ -97,13 +89,5 @@ for ci, n in enumerate(names):
         R = v.to_track_quat('Z', 'Y')
         co.rotation_euler = R.to_euler()
         lo.rotation_euler = (R @ Vector((-0.7, 0.8, 0.6))).to_track_quat('Z', 'Y').to_euler()
-        sc.render.filepath = bpy.app.tempdir + 't.png'
-        bpy.ops.render.render(write_still=True)
-        i = bpy.data.images.load(sc.render.filepath)
-        S[(4 - ri) * px : (5 - ri) * px, ci * px : (ci + 1) * px] = pixels(i)
-        bpy.data.images.remove(i)
-i = bpy.data.images.new('s', S.shape[1], S.shape[0])
-i.pixels.foreach_set(S.ravel())
-i.filepath_raw = out
-i.file_format = 'PNG'
-i.save()
+        S[(4 - ri) * px : (5 - ri) * px, ci * px : (ci + 1) * px] = still(sc)
+save_png(S, out)

@@ -1,20 +1,23 @@
 """Makes the stem of the table coral cleanly dead below the first branches, in the exported files:
   Blender -b --factory-startup --python-exit-code 1 -P assets/hyacinthus/foot_mask.py
-Rewrites COLOR_0 r, g, b of hyacinthus.glb and hyacinthus-mid.glb in place, gives the dead skin a rock-like grain in the two textures (once; marked in asset.extras), and drops the polyp rows that stood on it. Positions and vertex order stay.
-Run it after coral_prep.py and before assets/corallite/colony.py, which leaves out cups on dead skin. It only takes tissue away: to move the line up or down again, rebuild first."""
+Rewrites COLOR_0 r, g, b of hyacinthus.glb and hyacinthus-mid.glb in place, gives the dead skin a rock-like
+grain in the two textures (once; marked in asset.extras), and drops the polyp rows that stood on it.
+Positions and vertex order stay. Run it after coral_prep.py and before assets/corallite/colony.py, which
+leaves out cups on dead skin. It only takes tissue away: to move the line up or down again, rebuild first."""
 
-import sys, json, struct, pathlib
+import sys, json, struct, pathlib, tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'common'))
+from detail import Grain
 from flesh import *
 
-HIGH, LOW, SPAN, FRONT, SOFT = (
-    29.0,
-    13.0,
-    (-25, 20),
-    36.5,
-    3.0,
-)  # mm: the stem ends at y = HIGH on the left (x < SPAN[0], where a stump sticks out) and at LOW on the right; in front of z = FRONT the first branches begin
+# mm: the stem ends at y = HIGH on the left (x < SPAN[0], where a stump sticks out) and at LOW on the right;
+# in front of z = FRONT the first branches begin
+HIGH = 29.0
+LOW = 13.0
+SPAN = (-25, 20)
+FRONT = 36.5
+SOFT = 3.0
 for lv in ('', '-mid'):
     p = ROOT / f'public/assets/hyacinthus/hyacinthus{lv}.glb'
     b = bytearray(p.read_bytes())
@@ -52,9 +55,6 @@ for lv in ('', '-mid'):
     )
 
 # ---- rock grain on the dead skin, in both textures
-import tempfile
-from coral_prep import Grain
-
 BANDS = ((5.0, 0.13, 0.28), (1.8, 0.08, 0.12), (0.7, 0.05, 0.035))  # wave mm, tone, height mm
 for lv in ('', '-mid'):
     p = ROOT / f'public/assets/hyacinthus/hyacinthus{lv}.glb'
@@ -141,9 +141,7 @@ for lv in ('', '-mid'):
         q = ROOT / 'public/assets/hyacinthus'
         J = json.loads((q / 'hyacinthus.json').read_text())
         P = np.frombuffer((q / 'hyacinthus.bin').read_bytes(), '<f4').reshape(-1, 8)
-        kd = mathutils.kdtree.KDTree(len(dead))
-        [kd.insert(v, i) for i, v in enumerate(A['POSITION'].tolist())]
-        kd.balance()
+        kd = kdtree(A['POSITION'])
         ok = np.array(
             [np.mean([A['COLOR_0'][i, 0] for _, i, _ in kd.find_n(r[:3].tolist(), 4)]) > 7 for r in P]
         )

@@ -1,11 +1,14 @@
 """Evidence sheet, rendered from the exported GLB (so it also proves the file imports):
-  Blender -b --factory-startup --python-exit-code 1 -P assets/common/turntable.py -- <name> [--level mid] [--polyps] [--px 560] [--only close] [--out file.png]
-Top row clay, bottom row a living-colour preview made only from COLOR_0 and the two textures; where red is 0 (dead skeleton) it shows coralline rock. Columns: front, right, back, left, top, close-up."""
+  Blender -b --factory-startup --python-exit-code 1 -P assets/common/turntable.py -- <name>
+      [--level mid] [--polyps] [--px 560] [--only close] [--out file.png]
+Top row clay, bottom row a living-colour preview made only from COLOR_0 and the two textures; where red is 0
+(dead skeleton) it shows coralline rock. Columns: front, right, back, left, top, close-up."""
 
 import sys, json, pathlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from meshkit import *
+from studio import *
 from mathutils import Vector
 
 a = sys.argv[sys.argv.index('--') + 1 :]
@@ -84,7 +87,6 @@ ao = at.outputs['Alpha']
 c = mix(b, L['body'], L['pit'])
 c = mix(math_('MULTIPLY', g, L.get('tip_amount', 0.9)), c, L['tip'])
 dv = math_('MULTIPLY', tex['detail'].outputs[0], 1.0)
-dm = math_('ADD', math_('MULTIPLY', dv, L.get('detail', 0.9)), 1 - L.get('detail', 0.9) * 0.5 - 0.0)
 mm = node('ShaderNodeVectorMath', operation='SCALE')
 dead = node('ShaderNodeMapRange', interpolation_type='SMOOTHSTEP')
 K.new(r, dead.inputs[0])
@@ -111,27 +113,15 @@ K.new(math_('MULTIPLY', live_w, L.get('sss', 0.6)), bs.inputs['Subsurface Weight
 K.new(math_('ADD', math_('MULTIPLY', dead.outputs[0], 0.45), 0.38), bs.inputs['Roughness'])
 bs.inputs['Subsurface Radius'].default_value = (1, 0.7, 0.5)
 bs.inputs['Subsurface Scale'].default_value = L.get('sss_mm', 0.8) * 1e-3
-for m in (clay,):
-    q = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-    for s in ('Base Color', 'Alpha'):
-        [m.node_tree.links.remove(l) for l in list(q.inputs[s].links)]
-    q.inputs['Base Color'].default_value = (0.55, 0.55, 0.55, 1)
-    q.inputs['Roughness'].default_value = 0.75
-    q.inputs['Subsurface Weight'].default_value = 0
-sc.render.engine = 'CYCLES'
-sc.cycles.samples = int(opt('--samples', 64))
-sc.cycles.use_denoising = True
-p = bpy.context.preferences.addons['cycles'].preferences
-p.compute_device_type = 'METAL'
-p.get_devices()
-[setattr(d, 'use', True) for d in p.devices]
-sc.cycles.device = 'GPU'
-sc.render.resolution_x = sc.render.resolution_y = px
+q = next(n for n in clay.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+for s in ('Base Color', 'Alpha'):
+    [clay.node_tree.links.remove(l) for l in list(q.inputs[s].links)]
+q.inputs['Base Color'].default_value = (0.55, 0.55, 0.55, 1)
+q.inputs['Roughness'].default_value = 0.75
+q.inputs['Subsurface Weight'].default_value = 0
+use_cycles(sc, int(opt('--samples', 64)), px, px)
 sc.view_settings.view_transform = 'Standard'
-sc.world = bpy.data.worlds.new('w')
-sc.world.use_nodes = True
-sc.world.node_tree.nodes['Background'].inputs[0].default_value = (0.32, 0.32, 0.32, 1)
-sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0.8
+set_sky(sc, (0.32, 0.32, 0.32), 0.8)
 if '--polyps' in a or '--dots' in a:
     J = json.loads((D / f'{name}.json').read_text())
     n = J['layout']['polyps']['shape'][0]
@@ -188,7 +178,6 @@ only = opt('--only')
 views = [v for v in views if (v[0] != 'low' if not only else v[0] in only.split(','))]
 out = pathlib.Path(opt('--out', ROOT / f'assets/{name}/turntable{level}.png'))
 sheet = np.zeros((2 * px, len(views) * px, 4), 'f4')
-tmp = pathlib.Path(bpy.app.tempdir) / 'v.png'
 dg = bpy.context.evaluated_depsgraph_get()
 for i, (tag, d) in enumerate(views):
     v = yup(d)
@@ -197,7 +186,6 @@ for i, (tag, d) in enumerate(views):
     cam.data.lens = 70
     if tag == 'close':
         w = float(opt('--w', L.get('close_mm', 40))) * 1e-3
-        aim = yup(L['aim']) if 'aim' in L else None
         s = c + Vector((L.get('aim_x', 0) * R, 0, L.get('aim_y', 0.2) * R))
         h = sc.ray_cast(dg, s + v * R * 4, -v)
         at = (
@@ -205,7 +193,6 @@ for i, (tag, d) in enumerate(views):
             if '--at' not in a
             else Vector([float(opt('--at').split(',')[k]) * g * 1e-3 for k, g in ((0, 1), (2, -1), (1, 1))])
         )
-        cam.data.dof.use_dof = False
     cam.location = at + v * (w * 70 / 36)
     cam.rotation_euler = (-v).to_track_quat('-Z', 'Y').to_euler()
     s = v.cross(Vector((0, 0, 1))) if tag != 'top' else Vector((-1, 0, 0))
@@ -213,15 +200,6 @@ for i, (tag, d) in enumerate(views):
     key.rotation_euler = kd.to_track_quat('Z', 'Y').to_euler()
     for row, mt in ((1, clay), (0, mat)):
         me.materials[0] = mt
-        sc.render.filepath = str(tmp)
-        bpy.ops.render.render(write_still=True)
-        I = bpy.data.images.load(str(tmp))
-        q = pixels(I)
-        sheet[row * px : (row + 1) * px, i * px : (i + 1) * px] = q
-        bpy.data.images.remove(I)
-I = bpy.data.images.new('s', sheet.shape[1], 2 * px)
-I.pixels.foreach_set(sheet.ravel())
-I.filepath_raw = str(out)
-I.file_format = 'PNG'
-I.save()
+        sheet[row * px : (row + 1) * px, i * px : (i + 1) * px] = still(sc)
+save_png(sheet, out)
 print('SHEET', out)

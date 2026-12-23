@@ -3,7 +3,7 @@
 **Source:** Acropora hyacinthus (labelled Madrepora surculosa), Smithsonian NMNH, USNM 251. File `assets/src-cache/USNM_251-150k-4096-high.glb`. Record: http://n2t.net/ark:/65665/398ef4571-5243-47c0-80b9-d53341f85819
 **Licence:** CC0 1.0 for the 3D media (see docs/m0/SCANS.md and DOWNLOADS.md).
 
-**Rebuild:** `Blender -b --factory-startup --python-exit-code 1 -P assets/common/coral_prep.py -- hyacinthus`, then the same with `assets/common/turntable.py`, then `assets/common/check.py`. After a rebuild run `assets/hyacinthus/foot_mask.py`, then `assets/corallite/colony.py`. Settings are in `config.json`; measured results in `report.json`.
+**Rebuild:** `Blender -b --factory-startup --python-exit-code 1 -P assets/common/coral_prep.py -- hyacinthus`, then the same with `assets/common/turntable.py`, then `assets/common/check.py`. After a rebuild run `assets/hyacinthus/foot_mask.py`, then `assets/corallite/colony.py -- hyacinthus`, then `assets/corallite/pores.py -- hyacinthus`. Settings are in `config.json`; measured results in `report.json`.
 
 ## Result
 
@@ -30,7 +30,7 @@ The scan is then rebuilt as one closed surface through a distance field, which r
 
 Polyp rows are otherwise in random order, so any shorter prefix still covers the colony evenly.
 
-**Branch tips and pores:** after the build, `assets/corallite/colony.py -- hyacinthus` and then `assets/corallite/pores.py -- hyacinthus` change the exported files (see `assets/corallite/SOURCE.md`). 414 branch ends reshaped, 409 carry an axial corallite; five thin splinters smoothed away; 28 of 16,400 polyp rows dropped. `turntable.png` predates this.
+**Branch tips and pores:** after the build, `assets/corallite/colony.py -- hyacinthus` and then `assets/corallite/pores.py -- hyacinthus` change the exported files (see `assets/corallite/SOURCE.md`). 414 branch ends reshaped, 409 carry an axial corallite; five thin splinters smoothed away; 28 of 16,400 polyp rows dropped. `turntable.png` shows the colony before this. `before-tips.npz` and `before-tips-mid.npz` hold the skin as it was before the tips were shaped, so `colony.py` can run again without the scan; `colony.py` writes them itself after a fresh `coral_prep.py` build.
 
 ## Known faults
 

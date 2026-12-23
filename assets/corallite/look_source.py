@@ -1,4 +1,6 @@
-"""Clay views of the source macro scan (millimetres). args: out.png width_mm samples then "x,y,z,dx,dy,dz" views (Blender z-up axes)"""
+"""Clay views of the source macro scan (millimetres). args: out.png width_mm samples then "x,y,z,dx,dy,dz"
+views
+(Blender z-up axes)"""
 
 import bpy, sys, os
 import numpy as np

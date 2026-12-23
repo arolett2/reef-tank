@@ -1,12 +1,14 @@
-"""Fine porous tissue between the cups, in the two textures of the close level. Run once after colony.py on a fresh coral_prep build (marked in asset.extras.pores; geometry and masks stay):
+"""Fine porous tissue between the cups, in the two textures of the close level. Run once after colony.py on a
+fresh coral_prep build (marked in asset.extras.pores; geometry and masks stay):
   Blender -b --factory-startup --python-exit-code 1 -P assets/corallite/pores.py -- <name>
-Pits about 0.35 mm apart at the finest wave a 4096 map can hold (0.1 mm a texel), with softer swells under them. Nothing on dead rock."""
+Pits about 0.35 mm apart at the finest wave a 4096 map can hold (0.1 mm a texel), with softer swells under
+them. Nothing on dead rock."""
 
 import sys, json, struct, pathlib, tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'common'))
 from flesh import *
-from coral_prep import Grain
+from detail import Grain
 
 name = sys.argv[sys.argv.index('--') + 1]
 p = ROOT / f'public/assets/{name}/{name}.glb'

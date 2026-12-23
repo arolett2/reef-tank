@@ -3,7 +3,7 @@
 **Source:** Acropora secale, Smithsonian NMNH, USNM 268. File `assets/src-cache/usnm_268-150k-4096-high.glb`. Record: http://n2t.net/ark:/65665/3efb74358-0814-465f-8c7e-263836c4f72d
 **Licence:** CC0 1.0 for the 3D media (see docs/m0/SCANS.md and DOWNLOADS.md).
 
-**Rebuild:** `Blender -b --factory-startup --python-exit-code 1 -P assets/common/coral_prep.py -- secale`, then the same with `assets/common/turntable.py`, then `assets/common/check.py`. Settings are in `config.json`; measured results in `report.json`.
+**Rebuild:** `Blender -b --factory-startup --python-exit-code 1 -P assets/common/coral_prep.py -- secale`, then the same with `assets/common/turntable.py`, then `assets/common/check.py`. After a rebuild run `assets/corallite/colony.py -- secale`, then `assets/corallite/pores.py -- secale`. Settings are in `config.json`; measured results in `report.json`.
 
 ## Result
 
@@ -30,7 +30,7 @@ The scan is then rebuilt as one closed surface through a distance field, which r
 
 Polyp rows are otherwise in random order, so any shorter prefix still covers the colony evenly.
 
-**Branch tips and pores:** after the build, `assets/corallite/colony.py -- secale` and then `assets/corallite/pores.py -- secale` change the exported files (see `assets/corallite/SOURCE.md`). 228 branch ends reshaped, all carry an axial corallite; 1 of 10,164 polyp rows dropped. `turntable.png` predates this.
+**Branch tips and pores:** after the build, `assets/corallite/colony.py -- secale` and then `assets/corallite/pores.py -- secale` change the exported files (see `assets/corallite/SOURCE.md`). 228 branch ends reshaped, all carry an axial corallite; 1 of 10,164 polyp rows dropped. `turntable.png` shows the colony before this. `before-tips.npz` and `before-tips-mid.npz` hold the skin as it was before the tips were shaped, so `colony.py` can run again without the scan; `colony.py` writes them itself after a fresh `coral_prep.py` build.
 
 ## Known faults
 

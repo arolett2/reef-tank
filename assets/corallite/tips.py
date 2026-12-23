@@ -1,10 +1,12 @@
-"""Turns every real branch end of a scanned colony into a smooth taper that an axial corallite can grow out of. Used by colony.py, which finds the ends, calls shape() and then places the cups on the new skin.
-Edits POSITION, NORMAL, TANGENT and COLOR_0 g, a of <name>.glb and <name>-mid.glb in place; index, UVs and textures stay. What it replaces is kept in assets/<name>/before-tips*.npz, so a rerun starts from the scan again. A fresh coral_prep build carries no mark and replaces that file.
-The end becomes a paraboloid, height = -r^2 / (2 A) below the apex: narrow at the corallite, as wide as the branch about 4 mm down. Units mm, glTF axes."""
+"""Turns every real branch end of a scanned colony into a smooth taper that an axial corallite can grow out
+of. Used by colony.py, which finds the ends, calls shape() and then places the cups on the new skin. Edits
+POSITION, NORMAL, TANGENT and COLOR_0 g, a of <name>.glb and <name>-mid.glb in place; index, UVs and textures
+stay. What it replaces is kept in assets/<name>/before-tips*.npz, so a rerun starts from the scan again. A
+fresh coral_prep build carries no mark and replaces that file. The end becomes a paraboloid, height = -r^2 /
+(2 A) below the apex: narrow at the corallite, as wide as the branch about 4 mm down. Units mm, glTF axes."""
 
-import json, struct, pathlib, numpy as np
-from meshkit import bvh, unit, smoothstep, lerp, vertex_normals, Lap, face_normals
-from mathutils import kdtree
+import json, struct, numpy as np
+from meshkit import bvh, kdtree, unit, smoothstep, lerp, vertex_normals, Lap, face_normals
 
 C0 = lambda R: np.clip(
     4.5 + 1.9 * (np.asarray(R) - 1.7), 4.5, 6.0
@@ -91,9 +93,7 @@ def rows(root, name, new=None):
 
 def carry(P, V, mv, V2, N2, F):
     """polyp rows follow the skin; the few that end up under a fold are dropped"""
-    kd = kdtree.KDTree(len(V))
-    [kd.insert(v, i) for i, v in enumerate(V)]
-    kd.balance()
+    kd = kdtree(V)
     T = bvh(V2 * 1e-3, F)
     out = []
     for r in P.astype('f8'):
@@ -116,7 +116,8 @@ def carry(P, V, mv, V2, N2, F):
 
 
 def branch_fit(p, d, P, N, kd, ray):
-    """fit a branch to the skin below an end: axis = the direction its normals avoid, centre = where its normals meet. -> apex, axis, A, why-not"""
+    """fit a branch to the skin below an end: axis = the direction its normals avoid, centre = where its
+    normals meet. -> apex, axis, A, why-not"""
     c = p - d * 3.0
     for _ in range(5):
         m = np.array([i for _, i, _ in kd.find_range(c, 5.2)])
@@ -173,14 +174,12 @@ def branch_fit(p, d, P, N, kd, ray):
 
 
 def shape(root, name, T, D, A, R, reach, blunt=(), seed=11):
-    """T apex, D axis, A curvature, reach = how far down the tip colour runs. blunt = foil-thin spikes no cup can sit on: melted down. Reshapes both levels and repaints g (tip) and a (shade)"""
+    """T apex, D axis, A curvature, reach = how far down the tip colour runs. blunt = foil-thin spikes no cup
+    can sit on: melted down. Reshapes both levels and repaints g (tip) and a (shade)"""
     T, D, A, reach = (np.asarray(x, 'f8') for x in (T, D, A, reach))
     C = C0(R)
     stout = smoothstep(2.1, 3.0, np.asarray(R, 'f8'))
     cen = T - D * C[:, None]
-    kt = kdtree.KDTree(len(T))
-    [kt.insert(c, i) for i, c in enumerate(cen)]
-    kt.balance()
     prev = None
     for lv in ('', '-mid'):
         m = Glb(root / f'public/assets/{name}/{name}{lv}.glb')
@@ -197,7 +196,8 @@ def shape(root, name, T, D, A, R, reach, blunt=(), seed=11):
         lap = Lap(V, F)
         Nv = vertex_normals(V, F)
         if prev is None:
-            # daylight: share of the open sky above each end that nothing of the colony covers. Ends low under the plate stay body-coloured
+            # daylight: share of the open sky above each end that nothing of the colony covers. Ends low under
+            # the plate stay body-coloured
             B = bvh(V, F)
             k = np.arange(48) + 0.5
             rr = np.sqrt(k / 48) * 0.80
@@ -268,9 +268,7 @@ def shape(root, name, T, D, A, R, reach, blunt=(), seed=11):
             prev = (V, mv, An, aw, np.clip(1.5 * bw[:, 0], 0, 1))
             revive = prev[4]
         else:
-            kd = kdtree.KDTree(len(prev[0]))
-            [kd.insert(v, i) for i, v in enumerate(prev[0])]
-            kd.balance()
+            kd = kdtree(prev[0])
             mv = np.zeros_like(V)
             An = mv.copy()
             aw = np.zeros(len(V))
@@ -325,7 +323,8 @@ def shape(root, name, T, D, A, R, reach, blunt=(), seed=11):
         g = (
             lap.smooth(g, 1) * smoothstep(0.02, 0.10, live) * lerp(0.12, 1, sky)
         )  # growing tips are pale only where they stand in the light
-        # shade: the scan's occlusion was lifted in the depths (0.3 where a cosine-weighted 60 mm sky count gives 0.06); put the depths back
+        # shade: the scan's occlusion was lifted in the depths (0.3 where a cosine-weighted 60 mm sky count
+        # gives 0.06); put the depths back
         a = Cl[:, 3] / 255.0
         curve = SHADE[name]
         a2 = np.interp(a, *curve)

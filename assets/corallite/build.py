@@ -1,7 +1,8 @@
-"""Corallite and polyp pieces -> public/assets/corallite. Blender's Python only for numpy and its BVH; GLBs are written directly.
-Cup outlines (outer wall and pit, radius against angle) come from cups.json, measured on real cups by measure.py.
-Every cup is one sheet P(u, v): u round the calice, v from the hidden foot, up the outer wall, over the rim, down past the septa to the mouth.
-Units here are mm; skin of the branch is y = SKIN, origin is below it."""
+"""Corallite and polyp pieces -> public/assets/corallite. Blender's Python only for numpy and its BVH; GLBs
+are written directly. Cup outlines (outer wall and pit, radius against angle) come from cups.json, measured on
+real cups by measure.py. Every cup is one sheet P(u, v): u round the calice, v from the hidden foot, up the
+outer wall, over the rim, down past the septa to the mouth. Units here are mm; skin of the branch is y = SKIN,
+origin is below it."""
 
 import sys, json, pathlib, struct
 
@@ -19,7 +20,8 @@ VO, VR = 0.46, 0.62  # v at the top of the outer wall, at the inside of the rim
 
 
 def outline(name, what, lo, hi, order=5):
-    """mean-1 periodic radius curve of a real cup, low harmonics only; missing or merged rays are filled from the fit"""
+    """mean-1 periodic radius curve of a real cup, low harmonics only; missing or merged rays are filled from
+    the fit"""
     c = CUPS[name]
     h = np.array(c['h'])
     r = np.array([[np.nan if x is None else x for x in q] for q in c[what]], 'f8')[
@@ -94,7 +96,8 @@ TILE = 2.4  # mm, repeat of the skin-grain tile
 
 
 def grain_height(P, seed, wrap=False):
-    """the one tissue pattern of cups and skin, mm: rounded grains about 0.15 across, each its own size, on a soft swell"""
+    """the one tissue pattern of cups and skin, mm: rounded grains about 0.15 across, each its own size, on a
+    soft swell"""
     k = (lambda f: int(round(TILE * f))) if wrap else (lambda f: 1 << 20)
     q = P + 0.03 * np.stack([vnoise(P * 5, seed + j, k(5)) for j in (5, 6, 7)], -1)
     return (
@@ -105,7 +108,8 @@ def grain_height(P, seed, wrap=False):
 
 
 def skin0(x, z, axial):
-    """skin height the foot is baked for, relative to the skin point; the runtime swaps it for the instance's own quadric"""
+    """skin height the foot is baked for, relative to the skin point; the runtime swaps it for the instance's
+    own quadric"""
     return -(x * x + z * z) / (2 * AXR) if axial else -x * x / (2 * RAR)
 
 
@@ -117,8 +121,9 @@ AXR, RAR, SINK = (
 
 
 class Cup:
-    """R rim, r mouth, L height of the rim centre, tilt of the opening up the branch, lip overshoot, reach of the rim centre towards the tip, foot half-axes,
-    bulge = degrees by which the wall leans in where it meets the rim, so it swells below it, oval = mouth and rim wider across than along"""
+    """R rim, r mouth, L height of the rim centre, tilt of the opening up the branch, lip overshoot, reach of
+    the rim centre towards the tip, foot half-axes, bulge = degrees by which the wall leans in where it meets
+    the rim, so it swells below it, oval = mouth and rim wider across than along"""
 
     def __init__(
         s,
@@ -328,7 +333,6 @@ def colour(cup, P, N, F, uv):
     k = np.arange(59)[:, None] * 97 + np.arange(96)
     A = k.ravel()
     DF = np.concatenate([np.stack([A, A + 1, A + 98], 1), np.stack([A, A + 98, A + 97], 1)])
-    r = rays(D[::1][:0] if 0 else P, N, F, 24, 3.0, True, 0.7)
     B = bvh(D, DF)
     th = thick(P, N, B, 3.0)
     ao = 1 - np.clip(occ(P, N, B, 2.0), 0, 1)
@@ -434,7 +438,9 @@ def glb(name, P, N, T, uv, C, F, mat='corallite'):
 
 
 rd = np.radians
-SPEC = {  # name: real cup whose outline is used, then mm: outer and pit radius, height above skin, tilt of the opening up the branch, lip overshoot, reach of the rim centre up (+) the branch, foot half-axes, pit depth
+# name: real cup whose outline is used, then mm: outer and pit radius, height above skin, tilt of the opening
+# up the branch, lip overshoot, reach of the rim centre up (+) the branch, foot half-axes, pit depth
+SPEC = {
     'radial-a': Cup(
         'r1', 0.40, 0.185, 0.66, rd(48), 0.24, 0.10, (0.56, 0.66), 0.17, 1, bulge=44, bend=0.05, neck=0.46
     ),  # nariform: swollen lower lip, opening up the branch
@@ -519,7 +525,8 @@ def cell_uv(n, uv):
 
 
 def tentacles(kind, seed, sides, rings, disc_n):
-    """12 tapering tentacles in two rings of 6 round a small oral disc; P, N, T, uv, C, F with y out of the cup"""
+    """12 tapering tentacles in two rings of 6 round a small oral disc; P, N, T, uv, C, F with y out of the
+    cup"""
     g = np.random.default_rng(seed)
     P, N, T, uv, C, F = [], [], [], [], [], []
     n0 = 0
@@ -625,8 +632,7 @@ def tentacles(kind, seed, sides, rings, disc_n):
             [
                 np.full(len(p), 0.02),
                 0 * p[:, 0],
-                np.repeat(smoothstep(0.5, 0.1, q[:, 0]) if 0 else 1 - smoothstep(0.15, 0.7, q[:, 0]), m) * 0.8
-                + 0.2,
+                np.repeat(1 - smoothstep(0.15, 0.7, q[:, 0]), m) * 0.8 + 0.2,
                 np.full(len(p), 0.6),
             ],
             1,
@@ -648,7 +654,8 @@ RING = np.concatenate(
 
 
 def fit_quadric(B, p, X, y, Z, s, foot, axial=False, drop=0.9, start=1.0):
-    """least-squares quadric (a, b, c, d, e, f) of the surface B round a foot, in piece mm; None and the reason = refuse the cup"""
+    """least-squares quadric (a, b, c, d, e, f) of the surface B round a foot, in piece mm; None and the
+    reason = refuse the cup"""
     q = RING * foot
     h = []
     for x, z in q:
@@ -675,7 +682,8 @@ def fit_quadric(B, p, X, y, Z, s, foot, axial=False, drop=0.9, start=1.0):
 
 
 def whorls(cup, seed, layouts=24):
-    """buds growing on an axial, every layout different: a lower crowd of 2-5 and 1-4 smaller ones anywhere up to 0.5 mm below the lip. Position, axes, scale and foot quadric in the axial's own frame"""
+    """buds growing on an axial, every layout different: a lower crowd of 2-5 and 1-4 smaller ones anywhere up
+    to 0.5 mm below the lip. Position, axes, scale and foot quadric in the axial's own frame"""
     u, v = np.meshgrid(np.arange(97) / 96, np.linspace(0, 1, 60))
     D = cup(u, v).reshape(-1, 3)
     k = np.arange(59)[:, None] * 97 + np.arange(96)
@@ -836,9 +844,7 @@ if __name__ == '__main__':
     )
     for n, kind, seed in (('polyp-a', 'half', 21), ('polyp-b', 'open', 22)):
         k, size, _ = glb(n, *tentacles(kind, seed, 6, 6, 12), mat='polyp')
-        k2, _, _ = glb(
-            n + '-low', *tentacles(kind, seed, 3, 2, 12) if 0 else tentacles(kind, seed, 3, 2, 6), mat='polyp'
-        )
+        k2, _, _ = glb(n + '-low', *tentacles(kind, seed, 3, 2, 6), mat='polyp')
         pol[n] = dict(state=kind, size=R3(size), discRadius=0.2, triangles=k, triangles_low=k2)
         print(n, k, k2, R3(size))
     J = dict(

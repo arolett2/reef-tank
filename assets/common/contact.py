@@ -1,7 +1,7 @@
 """Contact sheet of the raw scans: size, triangle count and a neutral render of each.
 Blender -b --factory-startup --python-exit-code 1 -P assets/common/contact.py -- <outdir> [name ...]"""
 
-import bpy, sys, math, pathlib, mathutils
+import bpy, sys, pathlib, mathutils
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / 'assets/src-cache'

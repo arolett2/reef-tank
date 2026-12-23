@@ -1,602 +1,327 @@
-"""Proof render: the pieces instanced on the real colony (public/assets/hyacinthus/hyacinthus.glb), living material left, clay right.
-args: [out.png] [--px 1000] [--samples 160] [--only live|clay] [--low] [--view x,y,z,dx,dy,dz (glTF axes, m)] [--w mm] [--fstop f]  Also the reference implementation of the placement and foot-conform rules in corallite.json."""
+"""Where the cups of a branching colony go: finds the branch ends on its skin, then sets one axial cup on each
+end and radial cups all over the rest. Used by colony.py. Sizes, spacing and shares come from `placement` in
+corallite.json. Units mm, Blender axes (z up)."""
 
-import sys, json, struct, pathlib, time
-
-H = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(H.parent / 'common'))
-sys.path.insert(1, str(H))
+import collections
 from build import *
-from mathutils import kdtree
 
-a = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
-opt = lambda k, d: a[a.index(k) + 1] if k in a else d
-out = a[0] if a and a[0][0] != '-' else str(H / 'branch.png')
-px = int(opt('--px', 1000))
-OUT = ROOT / 'public/assets/corallite'
-RULE = json.loads((OUT / 'corallite.json').read_text())
-PL = RULE['placement']
-CF = RULE['conform']
-SK = RULE['skinY'] * 1e3
-rg = np.random.default_rng(7)
-clear()
-sc = bpy.context.scene
-t0 = time.time()
+NO_TIP = 40.0  # distance to a tip that stands for "belongs to none"
+RADIALS = [f'radial-{x}' for x in 'abcd']
+KINDS = RADIALS + ['axial-a', 'axial-b']
+
+# kind, skin point, the piece's three axes in space, scale, mm below the branch tip, foot quadric (piece mm),
+# random number 0-1
+Cup = collections.namedtuple('Cup', 'kind at x y z scale below foot seed')
 
 
-def piece(f):
-    """our own GLB -> P (mm), N, uv (v up), colour, F"""
-    b = pathlib.Path(f).read_bytes()
-    n = struct.unpack('<I', b[12:16])[0]
-    J = json.loads(b[20 : 20 + n])
-    B = b[28 + n :]
-    g = J['meshes'][0]['primitives'][0]
-
-    def acc(i):
-        x = J['accessors'][i]
-        v = J['bufferViews'][x['bufferView']]
-        dt = {5126: '<f4', 5125: '<u4', 5123: '<u2', 5121: 'u1'}[x['componentType']]
-        q = np.frombuffer(
-            B, dt, x['count'] * dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)[x['type']], v['byteOffset']
-        )
-        return q.reshape(x['count'], -1).astype('f8')
-
-    A = g['attributes']
-    u = acc(A['TEXCOORD_0'])
-    u[:, 1] = 1 - u[:, 1]
-    return (
-        acc(A['POSITION']) * 1e3,
-        acc(A['NORMAL']),
-        u,
-        acc(A['COLOR_0']) / {5123: 65535, 5121: 255}[J['accessors'][A['COLOR_0']]['componentType']],
-        acc(g['indices']).astype('i8').reshape(-1, 3),
-    )
+def welded(V, F):
+    """a mesh without the double vertices its texture seams need"""
+    V, F = compact(V, F)
+    _, first, back = np.unique(np.round(V * 200).astype('i8'), axis=0, return_index=True, return_inverse=True)
+    F = back.reshape(-1)[F]
+    return V[first], F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
 
 
-old = set(bpy.data.objects)
-bpy.ops.import_scene.gltf(filepath=str(ROOT / 'public/assets/hyacinthus/hyacinthus.glb'))
-col = [o for o in set(bpy.data.objects) - old if o.type == 'MESH'][0]
-me = col.data
-n = len(me.vertices)
-V = np.empty(n * 3, 'f4')
-me.vertices.foreach_get('co', V)
-V = V.reshape(-1, 3).astype('f8') * 1e3
-F = np.empty(len(me.loops), 'i4')
-me.loops.foreach_get('vertex_index', F)
-F = F.reshape(-1, 3)  # Blender z-up, mm
-view = np.array([float(x) for x in opt('--view', '0.028,0.088,-0.004,0.25,0.75,0.9').split(',')])
-toB = lambda q: np.array([q[0], -q[2], q[1]])
-at = toB(view[:3]) * 1e3
-vd = unit(toB(view[3:]))
-W = float(opt('--w', 45))
-RG = float(opt('--reach', 40))
-near = np.linalg.norm(V - at, axis=1) < RG + 6
-keep = near[F].all(1)
-Vn, Fn = compact(V, F[keep])
-q = np.round(Vn * 200).astype('i8')
-_, fi, inv = np.unique(q, axis=0, return_index=True, return_inverse=True)
-Vn = Vn[fi]
-Fn = inv.reshape(-1)[Fn]
-Fn = Fn[(Fn[:, 0] != Fn[:, 1]) & (Fn[:, 1] != Fn[:, 2]) & (Fn[:, 0] != Fn[:, 2])]
-fn = face_normals(Vn, Fn)
-ar = np.linalg.norm(fn, axis=1) / 2
-k = rg.choice(len(Fn), 30000, p=ar / ar.sum())
-b = rg.dirichlet((1, 1, 1), len(k))
-P = np.einsum('nk,nkc->nc', b, Vn[Fn[k]])
-N = unit(fn[k])
-print('skin area mm2', round(ar.sum()))
-kd = kdtree.KDTree(len(P))
-[kd.insert(p, i) for i, p in enumerate(P)]
-kd.balance()
-# coarse field on 9000 of the points: branch axis = direction the surrounding normals avoid, signed towards their mean (that is the tip)
-nc = 9000
-NB = [np.array([i for _, i, _ in kd.find_range(P[c], 4.2)]) for c in range(nc)]
-ax = np.zeros((nc, 3))
-ns = ax.copy()
-for c in range(nc):
-    m = NB[c]
-    d = np.linalg.norm(P[m] - P[c], axis=1)
-    C = N[m].T @ N[m] / len(m)
-    w, v = np.linalg.eigh(C)
-    g = N[m].mean(0)
-    e = v[:, 0]
-    q = min(1, w[0] / max(w[1], 1e-6) * 1.3)
-    ax[c] = unit(unit(g) * q + e * np.sign(e @ g + 1e-9) * (1 - q))
-    s = m[d < 1.1]
-    s = s[N[s] @ N[c] > 0.2]
-    ns[c] = unit(N[s].sum(0))
-NC = [m[m < nc] for m in NB]
-for _ in range(2):
-    ax = np.array(
-        [unit((ax[m] * np.sign(ax[m] @ ax[c])[:, None]).sum(0)) for c, m in enumerate(NC)]
-    )  # neighbours vote, so the axis runs smoothly along a finger
-back = np.array([P[c] - P[NB[c]].mean(0) for c in range(nc)])
-score = (
-    np.linalg.norm(back, axis=1)
-    * ((unit(back) * ns).sum(1) > 0.55)
-    * (np.array([(N[NB[c]] @ ns[c]).mean() for c in range(nc)]) > 0.05)
-)  # skin far in front of its own neighbourhood = end of a finger
-B = bvh(Vn, Fn)
-tips = []  # (point on the skin, finger axis), one per finger
+class Skin:
+    """a colony's surface as even random samples, with a coarse field over some of them that knows which way
+    the branches run"""
+
+    def __init__(s, path, rng):
+        clear()
+        bpy.ops.import_scene.gltf(filepath=str(path))
+        me = next(o for o in bpy.data.objects if o.type == 'MESH').data
+        V = np.empty(len(me.vertices) * 3, 'f4')
+        me.vertices.foreach_get('co', V)
+        F = np.empty(len(me.loops), 'i4')
+        me.loops.foreach_get('vertex_index', F)
+        s.V, s.F = welded(V.reshape(-1, 3).astype('f8') * 1e3, F.reshape(-1, 3))
+        fn = face_normals(s.V, s.F)
+        s.areas = np.linalg.norm(fn, axis=1) / 2
+        s.rng = rng
+        s.bvh = bvh(s.V, s.F)
+        s.P, k = s.scatter(int(max(30000, s.areas.sum() * 1.6)))
+        s.N = unit(fn[k])
+        s.near = kdtree(s.P)
+        s.measure_branches(int(len(s.P) * 0.3))
+
+    def scatter(s, count):
+        """random points spread evenly over the skin, and the triangle of each"""
+        k = s.rng.choice(len(s.F), count, p=s.areas / s.areas.sum())
+        b = s.rng.dirichlet((1, 1, 1), count)
+        return np.einsum('nk,nkc->nc', b, s.V[s.F[k]]), k
+
+    def around(s, p, r):
+        return np.array([i for _, i, _ in s.near.find_range(p, r)])
+
+    def measure_branches(s, count):
+        """for the first `count` samples: branch axis (the direction the surrounding normals avoid, signed
+        towards their mean, which is the tip), the local normal, and how much each looks like the end of a
+        finger"""
+        P, N = s.P, s.N
+        ball = [s.around(P[c], 4.2) for c in range(count)]
+        axis = np.zeros((count, 3))
+        s.normal = axis.copy()
+        for c, m in enumerate(ball):
+            w, v = np.linalg.eigh(N[m].T @ N[m] / len(m))
+            mean = N[m].mean(0)
+            e = v[:, 0]
+            q = min(1, w[0] / max(w[1], 1e-6) * 1.3)
+            axis[c] = unit(unit(mean) * q + e * np.sign(e @ mean + 1e-9) * (1 - q))
+            close = m[np.linalg.norm(P[m] - P[c], axis=1) < 1.1]
+            close = close[N[close] @ N[c] > 0.2]
+            s.normal[c] = unit(N[close].sum(0))
+        s.ball = [m[m < count] for m in ball]
+        for _ in range(2):  # neighbours vote, so the axis runs smoothly along a finger
+            axis = np.array(
+                [unit((axis[m] * np.sign(axis[m] @ axis[c])[:, None]).sum(0)) for c, m in enumerate(s.ball)]
+            )
+        s.axis = axis
+        s.back = np.array([P[c] - P[ball[c]].mean(0) for c in range(count)])
+        s.score = (
+            np.linalg.norm(s.back, axis=1)
+            * ((unit(s.back) * s.normal).sum(1) > 0.55)
+            * (np.array([(N[ball[c]] @ s.normal[c]).mean() for c in range(count)]) > 0.05)
+        )  # skin far in front of its own neighbourhood = end of a finger
+
+    def refine_end(s, p, d):
+        """axis through the centroids of two slices of the finger below its end"""
+        m = s.around(p - d * 3, 5.5)
+        q = s.P[m] - p
+        along = -(q @ d)
+        aside = np.linalg.norm(q + along[:, None] * d, axis=1)
+        c = []
+        for lo, hi in ((0.6, 2.8), (2.8, 5.2)):
+            k = (along > lo) & (along < hi) & (aside < 3.6) & (s.N[m] @ d > -0.5)
+            if k.sum() < 12:
+                return p, d
+            c.append(s.P[m][k].mean(0))
+        e = unit(c[0] - c[1])
+        e = unit(e + 0.35 * d) if e @ d > 0.3 else d
+        h = s.bvh.ray_cast(Vector(c[0] + e * 6), Vector(-e), 12)[0]
+        return (np.array(h) if h is not None and np.linalg.norm(np.array(h) - p) < 3.2 else p), e
+
+    def is_end(s, p, d):
+        """a real end grows upward, has nothing of the finger in front of it and a stem behind it"""
+        m = s.around(p, 5)
+        q = s.P[m] - p
+        along = q @ d
+        aside = np.linalg.norm(q - along[:, None] * d, axis=1)
+        ahead = ((along > 0.7) & (aside < 4) & (s.N[m] @ d > -0.3)).sum()
+        behind = (along < -3).sum()
+        return d[2] >= 0.5 and ahead <= 0.09 * len(m) and behind >= 0.08 * len(m)
+
+    def find_ends(s, gap):
+        """(point on the skin, finger axis), one per finger, at least `gap` apart"""
+        ends = []
+        for c in np.argsort(-s.score):
+            if s.score[c] < 1.25:
+                break
+            p, d = s.P[c], unit(s.back[c])
+            if any(np.linalg.norm(p - t) < gap and d @ e > 0.2 for t, e in ends):
+                continue
+            for _ in range(3):
+                p, d = s.refine_end(p, d)
+            if s.is_end(p, d) and all(
+                np.linalg.norm(p - t) > gap * (1 if d @ e > 0.5 else 0.8) for t, e in ends
+            ):
+                ends.append((p, d))
+        return ends
 
 
-def finger(p, d):
-    """refine: axis through the centroids of two slices of the finger below its end"""
-    m = np.array([i for _, i, _ in kd.find_range(p - d * 3, 5.5)])
-    q = P[m] - p
-    al = -(q @ d)
-    la = np.linalg.norm(q + al[:, None] * d, axis=1)
-    c = []
-    for lo, hi in ((0.6, 2.8), (2.8, 5.2)):
-        k = (al > lo) & (al < hi) & (la < 3.6) & (N[m] @ d > -0.5)
-        if k.sum() < 12:
-            return p, d
-        c.append(P[m][k].mean(0))
-    e = unit(c[0] - c[1])
-    e = unit(e + 0.35 * d) if e @ d > 0.3 else d
-    h = B.ray_cast(Vector(c[0] + e * 6), Vector(-e), 12)[0]
-    return (np.array(h) if h is not None and np.linalg.norm(np.array(h) - p) < 3.2 else p), e
+class Crowd:
+    """the cups seated so far, in cells of 2.6 mm, to ask whether another one fits"""
+
+    CELL = 2.6
+
+    def __init__(s):
+        s.cells = collections.defaultdict(list)
+
+    def cell(s, p):
+        return tuple(np.floor(p / s.CELL).astype(int))
+
+    def seat(s, p, y):
+        s.cells[s.cell(p)].append((p, y))
+
+    def is_taken(s, p, y, z, along, around, least):
+        """a seated cup lies inside the ellipse of p (`along` the branch direction z, `around` it) or nearer
+        than `least`"""
+        i, j, k = s.cell(p)
+        for a, b, c in np.ndindex(3, 3, 3):
+            for q, up in s.cells.get((i + a - 1, j + b - 1, k + c - 1), ()):
+                d = q - p
+                if d @ d < 6 and up @ y > -0.2:
+                    u = d @ z
+                    if (u / along) ** 2 + (d @ d - u * u) / around**2 < 1 or d @ d < least**2:
+                        return True
+        return False
 
 
-for c in np.argsort(-score):
-    if score[c] < 1.62:
-        break
-    p, d = P[c], unit(back[c])
-    if any(np.linalg.norm(p - t) < PL['minTipGap'] and d @ e > 0.2 for t, e in tips):
-        continue
-    for _ in range(3):
-        p, d = finger(p, d)
-    m = np.array([i for _, i, _ in kd.find_range(p, 5)])
-    q = P[m] - p
-    al = q @ d
-    la = np.linalg.norm(q - al[:, None] * d, axis=1)
-    ahead = ((al > 0.7) & (la < 4) & (N[m] @ d > -0.3)).sum()
-    deep = (al < -3).sum()
-    if d[2] < 0.5 or ahead > 0.09 * len(m) or deep < 0.08 * len(m):
-        continue  # a real end: grows upward, nothing of the finger in front of it, a stem behind it
-    if all(np.linalg.norm(p - t) > PL['minTipGap'] * (1 if d @ e > 0.5 else 0.8) for t, e in tips):
-        tips.append((p, d))
-TP, TD = np.array([t for t, _ in tips]), np.array([d for _, d in tips])
-print(
-    'tips',
-    len(tips),
-    'median gap',
-    np.median([np.sort(np.linalg.norm(TP - t, axis=1))[1] for t in TP]),
-    round(time.time() - t0),
-    's',
-)
-if '--aim' in a:
-    at = TP[np.linalg.norm(TP - at, axis=1).argmin()]
-dT = np.full(nc, 40.0)
-own = np.zeros(nc, int)
-for i in range(len(TP)):
-    d = P[:nc] - TP[i]
-    al = -(d @ TD[i])
-    la = np.linalg.norm(d + al[:, None] * TD[i], axis=1)
-    L = np.where((la < 4.6 + 0.15 * al) & (al > -1.0), np.hypot(np.maximum(al, 0), 0.5 * la), 40)
-    m = L < dT
-    dT[m] = L[m]
-    own[m] = i
-for _ in range(4):
-    dT = np.array([dT[m].mean() for m in NC]) * 0.5 + dT * 0.5
-kc = kdtree.KDTree(nc)
-[kc.insert(P[c], c) for c in range(nc)]
-kc.balance()
-LIB = {f'{nm}{t}': piece(OUT / f'{nm}{t}.glb') for nm in RULE['pieces'] for t in ('', '-low')}
-names = [f'radial-{x}' for x in 'abcd']
-inst = []
-lost = dict(miss=0, drop=0, gap=0)
+def settle(B, p, x, y, z, s, A):
+    """the end as it really came out: where the skin stops short of the apex the axial comes down to it
+    instead of growing a long bare foot"""
+    d = []
+    for u in [(0, 0)] + [(0.4 * np.cos(a), 0.4 * np.sin(a)) for a in np.arange(8) * np.pi / 4]:
+        h = B.ray_cast(Vector(p + (x * u[0] + z * u[1]) * s + y * 1.5), Vector(-y), 7)[3]
+        if h is not None:
+            d.append(h - 1.5 - (u[0] ** 2 + u[1] ** 2) * s * s / (2 * A))
+    return p - y * np.clip(np.median(d), -0.6, 4.0) if d else p
 
 
-def conform(p, X, y, Z, s, foot, axial):
-    c, why = fit_quadric(B, p, X, y, Z, s, foot, axial, 1.6 if axial else 0.9)
-    if c is None and why:
-        lost[why] += 1
+def seat_axial(B, p, x, y, z, s, A):
+    """foot = the shaped end's own paraboloid, turned and bent as far as the skin really asks for: it must
+    neither float nor show an edge, so it is fitted to three rings of ray hits and then let down to the lowest
+    side"""
+    k = -s / (2 * A)
+    q_, h_ = [], []
+    for r in (0.55, 0.9, 1.22):
+        for a in np.arange(16) * np.pi / 8:
+            u = np.array([np.cos(a), np.sin(a)]) * r
+            h = B.ray_cast(Vector(p + (x * u[0] + z * u[1]) * s + y * 1.5), Vector(-y), 5.5)[3]
+            if h is not None:
+                q_.append(u)
+                h_.append((1.5 - h) / s)
+    if len(h_) < 24:
+        return np.array([0, 0, k, 0, k, -0.15])
+    u, h = np.array(q_), np.array(h_)
+    w = np.exp(-np.maximum(np.abs(h - k * (u * u).sum(1)) - 0.35, 0) * 1.5)
+    X = np.stack([u[:, 0], u[:, 1], u[:, 0] ** 2, u[:, 0] * u[:, 1], u[:, 1] ** 2, 0 * w + 1], 1)
+    R = np.diag([1.0, 1.0, 4, 4, 4, 0.01])
+    c0 = np.array([0, 0, k, 0, k, 0])
+    c = c0 + np.linalg.solve((X * w[:, None]).T @ X + R, (X * w[:, None]).T @ (h - X @ c0))
+    c[:2] = np.clip(c[:2], -0.45, 0.45)
+    rim = np.hypot(*u.T) > 0.8
+    c[5] += np.clip(np.percentile((h - X @ c)[rim], 12) + 0.03, -0.40, 0.10)
     return c
 
 
-def add(nm, p, y, z, s, t, c, sq=1.0):
-    z = unit(z - (z @ y) * y)
-    inst.append((nm, p, np.cross(y, z) * sq, y, z, s, t, c, rg.random()))
+class Planting:
+    """all cups of one colony. ends: apex, axis, axial scale and width of the shaped end for every branch"""
 
+    def __init__(s, skin, rule, points, axes, scales, widths):
+        s.skin, s.rule, s.rng = skin, rule, skin.rng
+        s.spacing = rule['placement']
+        s.points, s.axes, s.scales, s.widths = points, axes, scales, widths
+        s.cups, s.crowd = [], Crowd()
+        s.refused = collections.Counter()
+        s.measure_tips()
+        for i in range(len(points)):
+            s.plant_axial(i)
+        s.plant_radials()
 
-taken, tk, grid_ = [], [], {}
-g0 = lambda p: tuple(np.floor(p / 2.6).astype(int))
+    def measure_tips(s):
+        """for the coarse samples of the skin: how far down the branch they are, and which end is theirs"""
+        P = s.skin.P[: len(s.skin.axis)]
+        s.below = np.full(len(P), NO_TIP)
+        s.owner = np.zeros(len(P), int)
+        for i, (tip, axis) in enumerate(zip(s.points, s.axes)):
+            d = P - tip
+            along = -(d @ axis)
+            aside = np.linalg.norm(d + along[:, None] * axis, axis=1)
+            mine = (aside < 4.6 + 0.15 * along) & (along > -1.0)
+            far = np.where(mine, np.hypot(np.maximum(along, 0), 0.5 * aside), NO_TIP)
+            m = far < s.below
+            s.below[m] = far[m]
+            s.owner[m] = i
+        for _ in range(4):
+            s.below = np.array([s.below[m].mean() for m in s.skin.ball]) * 0.5 + s.below * 0.5
+        s.coarse = kdtree(P)
 
+    def add(s, kind, p, y, z, scale, below, foot, squeeze=1.0):
+        z = unit(z - (z @ y) * y)
+        s.cups.append(Cup(kind, p, np.cross(y, z) * squeeze, y, z, scale, below, foot, s.rng.random()))
 
-def seat(p, y, own_=1.0):
-    grid_.setdefault(g0(p), []).append(len(taken))
-    taken.append(p)
-    tk.append((y, own_))
+    def plant_axial(s, i):
+        """the axial grows straight out of the shaped end: on its axis, short, its foot on the end's own
+        paraboloid"""
+        rng, y, scale = s.rng, s.axes[i], s.scales[i]
+        kind = 'axial-a' if rng.random() < 0.3 else 'axial-b'  # every third or so is a little taller
+        z = unit(np.cross(y, rng.normal(size=3)))
+        x = np.cross(y, z)
+        p = settle(s.skin.bvh, s.points[i], x, y, z, scale, s.widths[i])
+        foot = seat_axial(s.skin.bvh, p, x, y, z, scale, s.widths[i])
+        sink = 0.12
+        p = p - y * sink
+        s.add(kind, p, y, z, scale, 0.0, foot + np.array([0, 0, 0, 0, 0, sink / scale]))
+        M = np.stack([x, y, z], 1)
+        layouts = s.rule['pieces'][kind]['whorls']
+        for bud in layouts[rng.integers(len(layouts))]:  # ready-made buds on the axial, in its piece frame
+            q = p + M @ (np.array(bud['at']) - [0, SKIN, 0]) * scale
+            up = M @ np.array(bud['y'])
+            s.add(
+                bud['piece'], q, up, M @ np.array(bud['z']), bud['scale'] * scale, 0.8, np.array(bud['skin'])
+            )
+            s.crowd.seat(q, up)
 
+    def foot_of(s, p, y, z, scale, reach):
+        foot, why = fit_quadric(s.skin.bvh, p, np.cross(y, z), y, z, scale, reach)
+        if foot is None:
+            s.refused[why] += 1
+        return foot
 
-for i, (p, d) in enumerate(tips):
-    nm = 'axial-a' if rg.random() < 0.55 else 'axial-b'
-    s = rg.uniform(*PL['axialScale'])
-    y = unit(d + rg.normal(0, 0.05, 3))
-    z = unit(np.cross(y, rg.normal(size=3)))
-    x = np.cross(y, z)
-    c = conform(p, x, y, z, s, 1.05, True)
-    c = np.zeros(6) + [0, 0, -1 / 2.6, 0, -1 / 2.6, 0] if c is None else c
-    sink = PL['axialSink']
-    add(nm, p - y * sink, y, z, s, 0.0, c + [0, 0, 0, 0, 0, sink / s])
-    M = np.stack([x, y, z], 1)
-    W_ = RULE['pieces'][nm]['whorls']
-    for q in W_[
-        rg.integers(len(W_))
-    ]:  # ready-made buds on the lower third of the axial itself, in its piece frame
-        pw = p - y * sink + M @ (np.array(q['at']) - [0, SK, 0]) * s
-        add(
-            q['piece'],
-            pw,
-            M @ np.array(q['y']),
-            M @ np.array(q['z']),
-            q['scale'] * s,
-            0.8,
-            np.array(q['skin']),
+    def plant_radials(s):
+        """dart throwing in a stretched metric, whorl by whorl from the tip down"""
+        D, _ = s.skin.scatter(int(s.skin.areas.sum() * 5))
+        near = [[j for _, j, _ in s.coarse.find_n(p, 4)] for p in D]
+        below = np.array([np.mean([s.below[j] for j in js]) for js in near])
+        for c in np.lexsort((s.rng.random(len(D)), np.floor(below / 1.1))):
+            s.plant_radial(D[c], near[c], below[c])
+
+    def plant_radial(s, p, near, t):
+        """one radial cup at skin point p, t mm below its tip, unless the place is taken or too rough"""
+        rng, sp, B = s.rng, s.spacing, s.skin.bvh
+        normal = unit(s.skin.normal[near].sum(0))
+        z = s.skin.axis[near[0]]
+        lift = 0.0
+        if t < NO_TIP - 1:  # side cups close in on the axial, smaller and more upright towards it
+            i = s.owner[near[0]]
+            axis = s.axes[i]
+            z = unit(z + 0.6 * axis)
+            q = p - s.points[i]
+            clear = 0.98 * s.scales[i] if q @ axis < 0.1 else 1.6
+            if q @ axis > -1.2 and np.linalg.norm(q - (q @ axis) * axis) < clear:
+                return
+            lift = np.exp(-t / 2.2)
+        y = unit(normal - max(0, normal @ z - 0.45) * z * 0.8 + 0.30 * lift * z)
+        old = smoothstep(6, 16, t)
+        far = smoothstep(sp['youngWithin'], 2 * sp['youngWithin'], t)
+        scale = (
+            lerp(0.62, 1, 1 - np.exp(-t / 2.4))
+            * lerp(1, sp['scaleOld'], old)
+            * np.exp(rng.normal(0, sp['scaleJitter']))
         )
-        seat(pw, M @ np.array(q['y']), 0.8)
-# radials: dart throwing in a stretched metric, whorl by whorl from the tip down
-nd = int(min(130000, ar.sum() * 5))
-k = rg.choice(len(Fn), nd, p=ar / ar.sum())
-b = rg.dirichlet((1, 1, 1), nd)
-D = np.einsum('nk,nkc->nc', b, Vn[Fn[k]])
-D = D[np.linalg.norm(D - at, axis=1) < RG]
-look = [kc.find_n(p, 4) for p in D]
-tD = np.array([np.mean([dT[j] for _, j, _ in l]) for l in look])
-order = np.lexsort((rg.random(len(D)), np.floor(tD / 1.1)))
-for c in order:
-    p = D[c]
-    js = [j for _, j, _ in look[c]]
-    t = tD[c]
-    y = unit(ns[js].sum(0))
-    z = ax[js[0]]
-    i = own[js[0]]
-    if t < 39:
-        z = unit(z + 0.6 * TD[i])
-        q = p - TP[i]
-        if q @ TD[i] > -1.2 and np.linalg.norm(q - (q @ TD[i]) * TD[i]) < PL['axialClear']:
-            continue
-    y = unit(y - max(0, y @ z - 0.45) * z * 0.8)
-    young = 1 - np.exp(-t / PL['youngMm'])
-    old = smoothstep(6, 16, t)
-    far = smoothstep(PL['youngWithin'], 2 * PL['youngWithin'], t)
-    s = (
-        lerp(PL['scaleTip'], 1, young)
-        * lerp(1, PL['scaleOld'], old)
-        * np.exp(rg.normal(0, PL['scaleJitter']))
-    )
-    al, ar_ = lerp(*PL['along'], far) * s, lerp(*PL['around'], far) * s
-    g = g0(p)
-    bad = False
-    for q in np.ndindex(3, 3, 3):
-        for j in grid_.get((g[0] + q[0] - 1, g[1] + q[1] - 1, g[2] + q[2] - 1), ()):
-            d = taken[j] - p
-            if d @ d < 6 and tk[j][0] @ y > -0.2:
-                u = d @ z
-                w2 = d @ d - u * u
-                bad |= (u / al) ** 2 + w2 / ar_**2 < 1 or d @ d < (PL['minGap'] * s) ** 2
-        if bad:
-            break
-    if bad or B.ray_cast(Vector(p + y * 0.4), Vector(unit(y + 0.5 * z)), 1.2)[0] is not None:
-        continue  # taken, or no room to open
-    w = np.array(PL['mix']['young']) * (1 - old) + np.array(PL['mix']['old']) * old
-    nm = names[rg.choice(4, p=w / w.sum())]
-    tw = np.radians(rg.normal(0, PL['twistDeg']))
-    z = unit(z - (z @ y) * y)
-    z = z * np.cos(tw) + np.cross(y, z) * np.sin(tw)
-    y = unit(y + rg.normal(0, 0.06, 3))
-    z = unit(z - (z @ y) * y)
-    x = np.cross(y, z)
-    cf = conform(p, x, y, z, s, 0.66, False)
-    if cf is None:
-        s *= 0.68
-        nm = names[3 if rg.random() < 0.6 else 1]
-        cf = conform(p, x, y, z, s, 0.56, False)  # rough spot: a small bud may still sit
-    if cf is None:
-        continue
-    seat(p, y)
-    add(nm, p, y, z, s, t, cf, rg.uniform(0.92, 1.1))
-print('radials', len(inst) - len(tips), 'refused', lost, round(time.time() - t0), 's')
-
-
-# ---- instances baked with exactly the vertex rule of corallite.json, merged into two meshes
-def bake(nm, p, X, y, Z, s, c):
-    Q, n_, u, C, f = LIB[nm]
-    ax_ = nm[0] == 'a'
-    x, h, z = Q.T
-    k = 1 / (2 * CF['axialRadius' if ax_ else 'radialRadius'])
-    h0 = -k * (x * x + z * z * ax_)
-    q = h - SK - h0
-    w = 1 - smoothstep(0, 0.5, q)
-    dw = np.where((q > 0) & (q < 0.5), -6 * (q / 0.5) * (1 - q / 0.5) / 0.5, 0)
-    hs = c[0] * x + c[1] * z + c[2] * x * x + c[3] * x * z + c[4] * z * z + c[5]
-    gx = c[0] + 2 * c[2] * x + c[3] * z
-    gz = c[1] + c[3] * x + 2 * c[4] * z
-    e = hs - h0
-    hy = h + w * e
-    m = np.stack(
-        [
-            n_[:, 0] - n_[:, 1] * w * (gx + 2 * k * x),
-            n_[:, 1],
-            n_[:, 2] - n_[:, 1] * w * (gz + 2 * k * z * ax_),
-        ],
-        1,
-    )
-    m = unit(m)
-    sk = unit(np.stack([-gx, 0 * gx + 1, -gz], 1))
-    b = (1 - smoothstep(0, 0.20, q))[:, None]
-    m = unit(lerp(m, sk, b))
-    M = np.stack([X, y, Z], 1)
-    return (
-        p + (np.stack([x, hy - SK, z], 1) * s) @ M.T,
-        unit(m @ M.T),
-        u,
-        C,
-        f,
-        (1 - smoothstep(0.05, 0.45, q)),
-    )
-
-
-acc = {'cup': [], 'polyp': []}
-low = '-low' if '--low' in a else ''
-for nm, p, X, y, Z, s, t, c, sd in inst:
-    if np.linalg.norm(p - at) > RG:
-        continue
-    r = bake(nm + low, p, X, y, Z, s, c)
-    acc['cup'].append((*r, t, sd))
-    u = rg.random()
-    cal = RULE['pieces'][nm]['calice']
-    share = PL['polypShare']
-    if u < sum(share):
-        b_ = u < share[1]
-        Q, n_, uv, C, f = LIB[('polyp-b' if b_ else 'polyp-a') + low]
-        ya = np.array(cal['axis'])
-        xa = unit(np.cross(ya, [0, 0, 1.0]))
-        ph = rg.random() * 6.28
-        R = np.stack([xa, ya, np.cross(xa, ya)], 1) @ np.array(
-            [[np.cos(ph), 0, np.sin(ph)], [0, 1, 0], [-np.sin(ph), 0, np.cos(ph)]]
-        )
-        ps = cal['radius'] / 0.24 * rg.uniform(0.9, 1.1)
-        M = np.stack([X, y, Z], 1)
-        fl = np.array(cal['floor']) + ya * (0.05 if b_ else 0.02)
-        wq = 1 - smoothstep(0, 0.5, fl[1] - SK)
-        q = (Q * [1, rg.uniform(0.75, 1.15), 1] * ps) @ R.T + fl - [0, SK, 0] + [0, wq * c[5], 0]
-        acc['polyp'].append((p + (q * s) @ M.T, unit(n_ @ R.T @ M.T), uv, C, f, np.zeros(len(Q)), t, sd))
-objs = {}
-for kind, L in acc.items():
-    off = np.cumsum([0] + [len(r[0]) for r in L])
-    f = np.concatenate([r[4] + o for r, o in zip(L, off)])
-    uv = np.concatenate([r[2] for r in L])
-    o = new_object(kind, np.concatenate([r[0] for r in L]), f, uv[f], np.concatenate([r[1] for r in L]))
-    objs[kind] = o
-    m = o.data
-    for nm, v in (
-        ('foot', np.concatenate([r[5] for r in L])),
-        ('tipd', np.repeat([r[6] for r in L], np.diff(off))),
-        ('seed', np.repeat([r[7] for r in L], np.diff(off))),
-    ):
-        m.attributes.new(nm, 'FLOAT', 'POINT').data.foreach_set('value', v.astype('f4'))
-    m.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT').data.foreach_set(
-        'color', np.concatenate([r[3] for r in L]).astype('f4').ravel()
-    )
-    m.materials.append(None)
-    print(kind, len(L), 'pieces', len(f), 'triangles', round(time.time() - t0), 's')
-col.scale = (1e3,) * 3
-nim = bpy.data.images.load(str(OUT / 'corallite-normal.png'))
-nim.colorspace_settings.name = 'Non-Color'
-gim = bpy.data.images.load(str(OUT / RULE['skinGrain']['file']))
-gim.colorspace_settings.name = 'Non-Color'
-
-
-def sock(nt, op, *x):
-    m = nt.nodes.new('ShaderNodeMath')
-    m.operation = op
-    for i, q in enumerate(x):
-        nt.links.new(q, m.inputs[i]) if hasattr(q, 'links') else setattr(m.inputs[i], 'default_value', q)
-    return m.outputs[0]
-
-
-def mix(nt, f, p, q):
-    m = nt.nodes.new('ShaderNodeMix')
-    m.data_type = 'RGBA'
-    for i, x in ((0, f), (6, p), (7, q)):
-        nt.links.new(x, m.inputs[i]) if hasattr(x, 'links') else setattr(
-            m.inputs[i], 'default_value', (*x, 1) if isinstance(x, tuple) else x
-        )
-    return m.outputs[2]
-
-
-BODY, DEEP, TIP, PALE = (0.38, 0.43, 0.17), (0.20, 0.25, 0.08), (0.33, 0.20, 0.58), (0.58, 0.45, 0.78)
-
-
-def material(kind, clay):
-    m = bpy.data.materials.new(kind)
-    m.use_nodes = True
-    nt = m.node_tree
-    b = nt.nodes['Principled BSDF']
-    L = nt.links
-    att = lambda nm: (lambda q: (setattr(q, 'attribute_name', nm), q.outputs['Fac'])[1])(
-        nt.nodes.new('ShaderNodeAttribute')
-    )
-    if (
-        kind != 'polyp'
-    ):  # one grain pattern: box-projected tile on the skin, and on a cup's foot where its own normal map has faded
-        im = (
-            nim
-            if kind == 'cup'
-            else [
-                x.image
-                for x in me.materials[0].node_tree.nodes
-                if x.type == 'TEX_IMAGE' and any(l.to_node.type == 'NORMAL_MAP' for l in x.outputs[0].links)
-            ][0]
-        )
-        i = nt.nodes.new('ShaderNodeTexImage')
-        i.image = im
-        k = nt.nodes.new('ShaderNodeNormalMap')
-        L.new(i.outputs[0], k.inputs[1])
-        ge = nt.nodes.new('ShaderNodeNewGeometry')
-        mp_ = nt.nodes.new('ShaderNodeVectorMath')
-        mp_.operation = 'SCALE'
-        mp_.inputs[3].default_value = 1 / RULE['skinGrain']['tile']
-        L.new(ge.outputs['Position'], mp_.inputs[0])
-        gi = nt.nodes.new('ShaderNodeTexImage')
-        gi.image = gim
-        gi.projection = 'BOX'
-        gi.projection_blend = 0.35
-        L.new(mp_.outputs[0], gi.inputs[0])
-        sp = nt.nodes.new('ShaderNodeSeparateColor')
-        L.new(gi.outputs[0], sp.inputs[0])
-        bp = nt.nodes.new('ShaderNodeBump')
-        bp.inputs['Distance'].default_value = RULE['skinGrain']['height'][1] - RULE['skinGrain']['height'][0]
-        L.new(sp.outputs[2], bp.inputs['Height'])
-        L.new(k.outputs[0], bp.inputs['Normal'])
-        L.new(bp.outputs[0], b.inputs['Normal'])
-        if kind == 'cup':
-            f = att('foot')
-            L.new(f, bp.inputs['Strength'])
-            L.new(sock(nt, 'SUBTRACT', 1.0, f), k.inputs[0])
-        else:
-            bp.inputs['Strength'].default_value = 1.0
-    if clay:
-        b.inputs['Base Color'].default_value = (0.55, 0.55, 0.55, 1)
-        b.inputs['Roughness'].default_value = 0.7
-        return m
-    vc = nt.nodes.new('ShaderNodeVertexColor')
-    vc.layer_name = 'Color' if kind != 'skin' else me.color_attributes[0].name
-    sp = nt.nodes.new('ShaderNodeSeparateColor')
-    L.new(vc.outputs[0], sp.inputs[0])
-    r_, g_, b_ = sp.outputs[:3]
-    b.inputs['Roughness'].default_value = 0.38
-    b.inputs['IOR'].default_value = 1.37
-    b.inputs['Coat Weight'].default_value = 0.22
-    b.inputs['Coat Roughness'].default_value = 0.2
-    # tip colour is a function of distance to the branch tip, the same field on skin and cups
-    mr = nt.nodes.new('ShaderNodeMapRange')
-    mr.interpolation_type = 'SMOOTHSTEP'
-    L.new(att('tipd'), mr.inputs[0])
-    mr.inputs[1].default_value = 0.0
-    mr.inputs[2].default_value = 7.5
-    mr.inputs[3].default_value = 1
-    mr.inputs[4].default_value = 0
-    tipm = mr.outputs[0]
-    ramp = nt.nodes.new('ShaderNodeValToRGB')
-    L.new(tipm, ramp.inputs[0])
-    e = ramp.color_ramp.elements
-    e[0].color = (*BODY, 1)
-    e[0].position = 0.08
-    e[1].color = (*TIP, 1)
-    e[1].position = 0.9
-    k = e.new(0.45)
-    k.color = (0.36, 0.33, 0.37, 1)
-    base = ramp.outputs[0]
-    if kind == 'polyp':
-        c = mix(nt, sock(nt, 'MULTIPLY', g_, 0.55), base, (0.80, 0.80, 0.78))
-        b.inputs['Transmission Weight'].default_value = 0.45
-        b.inputs['Alpha'].default_value = 0.8
-    else:
-        c = mix(nt, sock(nt, 'MULTIPLY', b_, 0.30), base, mix(nt, tipm, DEEP, (0.26, 0.17, 0.50)))
-    if kind == 'cup':
-        c = mix(
-            nt,
-            sock(
-                nt,
-                'MULTIPLY',
-                sock(nt, 'MULTIPLY', g_, tipm),
-                sock(nt, 'ADD', 0.12, sock(nt, 'MULTIPLY', att('seed'), 0.22)),
-            ),
-            c,
-            PALE,
-        )
-    if kind != 'skin':
-        hs = nt.nodes.new('ShaderNodeHueSaturation')
-        L.new(c, hs.inputs['Color'])
-        L.new(sock(nt, 'ADD', sock(nt, 'MULTIPLY', att('seed'), 0.22), 0.89), hs.inputs['Value'])
-        c = hs.outputs[0]
-    L.new(c, b.inputs['Base Color'])
-    b.inputs['Subsurface Weight'].default_value = 0.8 if kind != 'polyp' else 0.5
-    b.inputs['Subsurface Radius'].default_value = (1.0, 0.8, 0.7)
-    b.inputs['Subsurface Scale'].default_value = 0.35
-    return m
-
-
-at_ = me.attributes.new('tipd', 'FLOAT', 'POINT')
-dv = np.full(n, 20.0)
-for i in np.where(np.linalg.norm(V - at, axis=1) < RG + 6)[0]:
-    dv[i] = np.mean([min(dT[c], 20) for _, c, _ in kc.find_n(V[i], 6)])
-at_.data.foreach_set('value', dv.astype('f4'))
-sc.render.engine = 'CYCLES'
-sc.cycles.samples = int(opt('--samples', 160))
-sc.cycles.use_denoising = True
-sc.render.threads_mode = 'FIXED'
-sc.render.threads = 6
-sc.view_layers[0].use_pass_normal = False
-p = bpy.context.preferences.addons['cycles'].preferences
-p.compute_device_type = 'METAL'
-p.get_devices()
-[setattr(d, 'use', True) for d in p.devices]
-sc.cycles.device = 'GPU'
-sc.render.resolution_x = px
-sc.render.resolution_y = px * 2 // 3
-cd = bpy.data.cameras.new('c')
-cd.lens = 90
-cd.clip_start = 1
-cd.clip_end = 2000
-cam = bpy.data.objects.new('c', cd)
-sc.collection.objects.link(cam)
-sc.camera = cam
-dist = W * 90 / 36
-cam.location = at + vd * dist
-cq = Vector(vd).to_track_quat('Z', 'Y')
-cam.rotation_euler = cq.to_euler()
-cd.dof.use_dof = True
-cd.dof.focus_distance = dist - float(opt('--focus', 2))
-cd.dof.aperture_fstop = float(opt('--fstop', 40)) / 1000
-sc.world = bpy.data.worlds.new('w')
-sc.world.use_nodes = True
-bg = sc.world.node_tree.nodes['Background']
-
-
-def area(d, size, e, c):
-    l = bpy.data.lights.new('a', 'AREA')
-    l.size = size
-    l.energy = e
-    l.color = c
-    o = bpy.data.objects.new('a', l)
-    o.location = at + unit(np.array(d)) * 400
-    o.rotation_euler = Vector(o.location - Vector(at)).to_track_quat('Z', 'Y').to_euler()
-    sc.collection.objects.link(o)
-    return l
-
-
-key = area((-0.35, 0.1, 1), 45, 1, (1, 1, 1))
-fill = area((0.9, -0.6, 0.5), 200, 1, (1, 1, 1))
-sheet = []
-for mode in ['live', 'clay'] if not opt('--only', None) else [opt('--only', None)]:
-    clay = mode == 'clay'
-    mk, ms, mp = (material(x, clay) for x in ('cup', 'skin', 'polyp'))
-    me.materials[0] = ms
-    objs['cup'].data.materials[0] = mk
-    objs['polyp'].data.materials[0] = mp
-    bg.inputs[0].default_value = (0.35, 0.35, 0.35, 1) if clay else (0.02, 0.05, 0.12, 1)
-    bg.inputs[1].default_value = 0.6
-    key.color = (1, 1, 1) if clay else (0.72, 0.84, 1)
-    fill.color = (1, 1, 1) if clay else (0.35, 0.5, 1)
-    key.energy = 1.7e6 if clay else 6e6
-    fill.energy = 5e5 if clay else 1.1e6
-    sc.view_settings.view_transform = 'Standard' if clay else 'AgX'
-    if not clay:
-        sc.view_settings.look = 'AgX - Medium High Contrast'
-    else:
-        sc.view_settings.look = 'None'
-    sc.render.filepath = bpy.app.tempdir + 't.png'
-    bpy.ops.render.render(write_still=True)
-    i = bpy.data.images.load(sc.render.filepath)
-    sheet.append(pixels(i))
-    bpy.data.images.remove(i)
-S = np.concatenate(sheet, 1)
-i = bpy.data.images.new('s', S.shape[1], S.shape[0])
-i.pixels.foreach_set(S.ravel())
-i.filepath_raw = out
-i.file_format = 'PNG'
-i.save()
+        along, around = lerp(*sp['along'], far) * scale, lerp(*sp['around'], far) * scale
+        if s.crowd.is_taken(p, y, z, along, around, sp['minGap'] * scale):
+            return
+        if B.ray_cast(Vector(p + y * 0.4), Vector(unit(y + 0.5 * z)), 1.2)[0] is not None:
+            return  # no room to open
+        share = np.array(sp['mix']['young']) * (1 - old) + np.array(sp['mix']['old']) * old
+        share = lerp(share, np.array([0.28, 0.06, 0.06, 0.60]), 1 - smoothstep(2.0, 5.5, t))
+        kind = RADIALS[rng.choice(4, p=share / share.sum())]
+        twist = np.radians(rng.normal(0, sp['twistDeg']))
+        z = unit(z - (z @ y) * y)
+        z = z * np.cos(twist) + np.cross(y, z) * np.sin(twist)
+        y = unit(y + rng.normal(0, 0.06, 3))
+        z = unit(z - (z @ y) * y)
+        foot = s.foot_of(p, y, z, scale, 0.66)
+        for smaller in (
+            0.72,
+            0.74,
+        ):  # rough or narrow spot: stand on the true local normal and try two smaller buds
+            if foot is not None:
+                break
+            y = unit(np.array(B.find_nearest(Vector(p))[1]) + 0.35 * normal)
+            z = unit(z - (z @ y) * y)
+            scale *= smaller
+            kind = RADIALS[3 if rng.random() < 0.6 else 1]
+            foot = s.foot_of(p, y, z, scale, 0.56)
+        if foot is None:
+            return
+        stretched = np.hypot(foot[0], foot[1]) > 0.40 or np.abs(foot[2:5]).max() > 0.60
+        if stretched and t < 5.5 and kind != 'radial-d':
+            # a stretched foot closes the mouth of a tall cup: a round low one instead
+            kind = 'radial-d'
+            foot = s.foot_of(p, y, z, scale, 0.56)
+            if foot is None:
+                return
+        s.crowd.seat(p, y)
+        s.add(kind, p, y, z, scale, t, foot, rng.uniform(0.92, 1.1))

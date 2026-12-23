@@ -1,6 +1,7 @@
-"""Measure real corallites on the Acropora digitifera macro scan (millimetres) -> cups.json
-Each pick is a pixel in a look_source.py view. The calice axis is the mean of the unblocked directions seen from
-inside the pit; radial rays off that axis then give inner wall (1st hit) and outer wall (2nd hit) per angle and height."""
+"""Measure real corallites on the Acropora digitifera macro scan (millimetres) -> cups.json Each pick is a
+pixel in a look_source.py view. The calice axis is the mean of the unblocked directions seen from inside the
+pit; radial rays off that axis then give inner wall (1st hit) and outer wall (2nd hit) per angle and
+height."""
 
 import sys, json, pathlib
 
