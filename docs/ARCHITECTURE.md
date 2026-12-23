@@ -407,8 +407,8 @@ The time, the current and the night are uniforms at the top of their files. That
 
    ```ts
    // src/fish/species/anthias.ts
+   import { luminance, mix, vec3 } from 'three/tsl';
    import { hang } from '../lives/school';
-   import { vec3 } from 'three/tsl';
    import { chromis } from './chromis';
    import type { FishSpecies } from './species';
 
@@ -422,10 +422,15 @@ The time, the current and the night are uniforms at the top of their files. That
      look: {
        ...chromis.look,
        mark: [1, 0.5, 0.2],
-       skin: ({ base }) => base.mul(vec3(1.6, 0.6, 0.3)),
+       sheen: { facing: '#ff9a5c', tilted: '#ff5fa0', strength: 0.12, roughness: 0.3 },
+       fleshTint: [1, 0.55, 0.35],
+       // the picture in shades of orange, and the eyes as they are
+       skin: ({ base, eye }) => mix(luminance(base).mul(vec3(2.2, 0.75, 0.3)), base, eye),
      },
    };
    ```
+
+   The colour of a shiny fish comes from three places: `skin` is its own colour, `sheen` the gleam of its scales, and `fleshTint` the light that shines through it. Change all three.
 
 2. Add it to the list in `src/fish/species/index.ts`. Its key there may be any text, such as `'royal-gramma'`.
 3. Add `{ species: 'anthias', lengths: { count: 5, from: 0.06, to: 0.08 } }` to a tank.
