@@ -9,7 +9,6 @@
 //   z  part id / 7          w  translucency
 import * as THREE from 'three/webgpu';
 import {
-  Fn as FnT,
   attribute,
   cameraPosition,
   cos,
@@ -35,7 +34,6 @@ import {
   positionViewDirection,
   positionWorld,
   screenCoordinate,
-  select as selectT,
   sin,
   smoothstep,
   tangentGeometry,
@@ -49,30 +47,49 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import type { Spot } from '../controls';
-import { InTank } from '../render/glass';
-import { LivingMaterial } from '../render/living-material';
-import { layer, tune } from '../render/stage';
-import type { ReefLights } from '../render/water';
-import { loader } from '../util/glb';
-import { Mind, type Ball, type Fish, type Kind, type Pose } from './mind';
-import { standIn } from './standin';
+import { InTank } from '../../render/glass';
+import { LivingMaterial } from '../../render/living-material';
+import { layer, tune } from '../../render/stage';
+import { Fn, select, type ShaderNode } from '../../render/tsl';
+import type { ReefLights } from '../../render/water';
+import type { Ball, Frame, ScenePart, Spot, TankContext } from '../../scene/part';
+import { fetchFile } from '../../util/fetch-file';
+import { loadScene } from '../../util/glb';
+import { MAX_FLAKES, SETTLED_SECONDS } from '../food';
+import { Mind, type Fish, type Pose } from '../mind';
+import type { FishSpecies, Look, StockGroup } from '../species/species';
 
-/** A shader expression. Three's own types for these are incomplete, so they stay untyped here. */
-type TslNode = any;
-const Fn = FnT as any;
-const select = selectT as any;
 const TAU = Math.PI * 2;
 
-export interface FishWorld {
-  lights: ReefLights;
-  solids: Ball[];
-  /** torch crown: centre, radius, and world height of the tentacle tips */
-  host: {
-    at: THREE.Vector3;
-    radius: number;
-    top: number;
-  };
+/** The coral that the clownfish live in. */
+interface HostCoral {
+  at: THREE.Vector3;
+  radius: number;
+  /** Height of the tentacle tips. */
+  top: number;
+  /** Makes room for these balls, given in tank position. */
+  part(bodies: readonly Ball[]): void;
+}
+
+/** What the fish live among, and who they are. */
+interface FishWorld {
+  stock: readonly StockGroup[];
+  solids: readonly Ball[];
+  host: HostCoral;
+}
+
+/** The fish as the rest of the app sees them. */
+export interface FishPart extends ScenePart {
+  spots: Spot[];
+  mind: Mind;
+  /** Moves the fish on and sends their poses to the graphics card. */
+  update(frame: Frame): void;
+  /** Drops food on the water at this place. */
+  feed(x: number, z: number): void;
+  /** 0 day, 1 night. */
+  setNight(share: number): void;
+  startle(at: THREE.Vector3): void;
+  triangles: number;
 }
 
 /** The .json file beside each model. Metres, in the model's own axes. */
@@ -85,81 +102,6 @@ interface Meta {
   pivots: Record<string, number[]>;
   eye: number[];
 }
-
-/** Colour of the shine by viewing angle, from facing the eye to tilted away. */
-interface Sheen {
-  facing: string;
-  tilted: string;
-  strength: number;
-  /** Roughness of the narrower of its two lobes. */
-  roughness: number;
-}
-
-/** How one species moves and answers light. */
-interface Look {
-  /** Length of the swimming wave, in body lengths. */
-  wave: number;
-  /** Swing of the tail, as a multiple of the average fish; the nose is left alone. */
-  curl: number;
-  /** How much light the fins let through, as a multiple of the model's own translucency. */
-  translucency: number;
-  /** How clear the fin membranes are: 0 leaves them solid. */
-  clearness: number;
-  roughness: number;
-  sheen: Sheen;
-  /** How much the platelets under the skin lean at random, from one patch to the next. */
-  plateletTilt: number;
-  /** Size of one scale, in body lengths. */
-  scalePitch: number;
-  normalStrength: number;
-  /** How far light creeps round the body past the edge of the lit side. */
-  wrap: number;
-  /** Light wandering inside the flesh, which lifts the shaded side. */
-  fill: number;
-}
-
-// Starting values are in docs/m0/FISH.md section 4, "Surface response".
-const LOOK: Record<Kind, Look> = {
-  clownfish: {
-    wave: 0.95,
-    curl: 1.3,
-    translucency: 1,
-    clearness: 0,
-    roughness: 0.5,
-    sheen: { facing: '#ffd9a0', tilted: '#ffd9a0', strength: 0.05, roughness: 0.45 },
-    plateletTilt: 0.02,
-    scalePitch: 0.0185,
-    normalStrength: 0.6,
-    wrap: 0.15,
-    fill: 0.1,
-  },
-  tang: {
-    wave: 1.0,
-    curl: 1,
-    translucency: 1,
-    clearness: 0,
-    roughness: 0.5,
-    sheen: { facing: '#ffe98a', tilted: '#fff3c8', strength: 0.07, roughness: 0.32 },
-    plateletTilt: 0.03,
-    scalePitch: 1 / 130,
-    normalStrength: 0.7,
-    wrap: 0.24,
-    fill: 0.16,
-  },
-  chromis: {
-    wave: 0.95,
-    curl: 1,
-    translucency: 1,
-    clearness: 0.5,
-    roughness: 0.38,
-    sheen: { facing: '#22C98A', tilted: '#1E93C4', strength: 0.34, roughness: 0.24 },
-    plateletTilt: 0.16,
-    scalePitch: 1 / 27,
-    normalStrength: 1.0,
-    wrap: 0.05,
-    fill: 0.03,
-  },
-};
 
 /** Part ids, as stored in the vertex colour. */
 const PART = { dorsal: 1, anal: 2, tail: 3, pectoralL: 4, pectoralR: 5, pelvic: 6, eye: 7 };
@@ -181,7 +123,7 @@ class FishMaterial extends (LivingMaterial as any) {
   static get type() {
     return 'FishMaterial';
   }
-  platelet: TslNode = null;
+  platelet: ShaderNode = null;
   setupLightingModel(builder: any) {
     const model = (super.setupLightingModel as any)(builder);
     const platelet = this.platelet;
@@ -189,18 +131,18 @@ class FishMaterial extends (LivingMaterial as any) {
     const direct = model.direct;
     const indirect = model.indirectDiffuse;
     /** Colour of the shine, by the cosine of the angle between the platelets and the eye. */
-    const hue = (cosine: TslNode) =>
+    const hue = (cosine: ShaderNode) =>
       mix(platelet.front, platelet.tilted, smoothstep(0.02, 0.32, float(1).sub(cosine).add(platelet.shift)));
 
     model.direct = function (light: any, lightBuilder: any) {
       const normal = normalize(normalView.add(platelet.tilt)).toVar();
       const view = positionViewDirection;
-      const halfway: TslNode = normalize(light.lightDirection.add(view)).toVar();
+      const halfway: ShaderNode = normalize(light.lightDirection.add(view)).toVar();
       const normalDotLight = normal.dot(light.lightDirection).clamp().toVar();
       const normalDotView = normal.dot(view).abs().add(0.05).toVar();
       const normalDotHalf = normal.dot(halfway).clamp().toVar();
       /** GGX highlight with a cheap stand-in for its shadowing term. */
-      const lobe = (roughness: TslNode) => {
+      const lobe = (roughness: ShaderNode) => {
         const alpha = roughness.mul(roughness);
         const alpha2 = alpha.mul(alpha);
         const spread = normalDotHalf.mul(normalDotHalf).mul(alpha2.sub(1)).add(1);
@@ -241,13 +183,13 @@ class FishMaterial extends (LivingMaterial as any) {
 // ---- shape and motion, in the vertex stage
 
 /** Turns vector `v` about the unit axis `axis` by `angle` (Rodrigues' formula). */
-const turnBy = (v: TslNode, axis: TslNode, angle: TslNode) =>
+const turnBy = (v: ShaderNode, axis: ShaderNode, angle: ShaderNode) =>
   v
     .mul(cos(angle))
     .add(cross(axis, v).mul(sin(angle)))
     .add(axis.mul(dot(axis, v)).mul(float(1).sub(cos(angle))));
 /** Turns vector `v` by the unit quaternion `q`. */
-const byQuat = (v: TslNode, q: TslNode) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
+const byQuat = (v: ShaderNode, q: ShaderNode) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 
 /** What the vertex stage knows about a species. */
 interface Anatomy {
@@ -256,37 +198,37 @@ interface Anatomy {
   /** x of the snout. */
   nose: number;
   /** Per-fish data; writePose() lists what each row holds. */
-  rows: TslNode;
+  rows: ShaderNode;
   /** Where the left and right pectoral point at rest: the length axis, about which they twist. */
-  blades: TslNode[];
+  blades: ShaderNode[];
 }
 
 /** One fish's rows for one frame, named after what they hold; see writePose(). */
 interface PoseRows {
-  place: TslNode;
-  turn: TslNode;
-  timing: TslNode;
-  bend: TslNode;
-  stroke: TslNode;
-  extra: TslNode;
+  place: ShaderNode;
+  turn: ShaderNode;
+  timing: ShaderNode;
+  bend: ShaderNode;
+  stroke: ShaderNode;
+  extra: ShaderNode;
 }
 
 /** The vertex being moved. The steps below change `p` and `dirs` in place, one after another. */
 interface Vertex {
-  p: TslNode;
+  p: ShaderNode;
   /** Normal, and tangent if there is one: turned along with the skin. */
-  dirs: TslNode[];
-  fin: TslNode;
-  flex: TslNode;
-  id: TslNode;
+  dirs: ShaderNode[];
+  fin: ShaderNode;
+  flex: ShaderNode;
+  id: ShaderNode;
   /** Height above the line where a dorsal or anal fin meets the body; see foldHeights(). */
-  lift: TslNode;
+  lift: ShaderNode;
   /** True on the fin with this part id. */
-  is: (part: number) => TslNode;
+  is: (part: number) => ShaderNode;
 }
 
-function readRows(rows: TslNode, frames: number): PoseRows {
-  const row = (k: number): TslNode =>
+function readRows(rows: ShaderNode, frames: number): PoseRows {
+  const row = (k: number): ShaderNode =>
     rows
       .element(
         int(instanceIndex)
@@ -297,8 +239,8 @@ function readRows(rows: TslNode, frames: number): PoseRows {
   return { place: row(0), turn: row(1), timing: row(2), bend: row(3), stroke: row(4), extra: row(5) };
 }
 
-function readVertex(startDirs: TslNode[]): Vertex {
-  const part: TslNode = attribute('color', 'vec4');
+function readVertex(startDirs: ShaderNode[]): Vertex {
+  const part: ShaderNode = attribute('color', 'vec4');
   const fin = part.x;
   const flex = part.y;
   const id = floor(part.z.mul(7).add(0.5)).toVar();
@@ -307,13 +249,13 @@ function readVertex(startDirs: TslNode[]): Vertex {
       .greaterThan(k - 0.5)
       .and(id.lessThan(k + 0.5))
       .and(fin.greaterThan(0.5));
-  const lift: TslNode = attribute('lift', 'float');
+  const lift: ShaderNode = attribute('lift', 'float');
   const p = vec3(positionGeometry).toVar();
   const dirs = startDirs.map((d) => vec3(d).toVar());
   return { p, dirs, fin, flex, id, lift, is };
 }
 
-const pivotOf = (meta: Meta, name: string): TslNode =>
+const pivotOf = (meta: Meta, name: string): ShaderNode =>
   vec3(...(meta.pivots[name] as [number, number, number]));
 
 /**
@@ -324,7 +266,7 @@ function beatPectorals({ p, dirs, flex, is }: Vertex, { timing, stroke }: PoseRo
   const { meta, blades } = anatomy;
   for (const left of [true, false]) {
     const pivot = pivotOf(meta, left ? 'pectoralL' : 'pectoralR');
-    const axis: TslNode = normalize(pivotOf(meta, left ? 'axisL' : 'axisR'));
+    const axis: ShaderNode = normalize(pivotOf(meta, left ? 'axisL' : 'axisR'));
     const side = left ? -1 : 1;
     const on = select(is(left ? PART.pectoralL : PART.pectoralR), 1, 0);
     const offset = p.sub(pivot);
@@ -393,9 +335,9 @@ function foldAndRipple({ p, fin, flex, lift, is }: Vertex, { bend, extra }: Pose
 function turnEyes({ p, dirs, id }: Vertex, { extra }: PoseRows, { meta }: Anatomy) {
   for (const side of [-1, 1]) {
     const on = select(id.greaterThan(PART.eye - 0.5).and(p.z.mul(side).greaterThan(0)), 1, 0);
-    const pivot: TslNode = vec3(meta.eye[0], meta.eye[1], side * Math.abs(meta.eye[2]));
+    const pivot: ShaderNode = vec3(meta.eye[0], meta.eye[1], side * Math.abs(meta.eye[2]));
     const angle = extra.z.mul(on);
-    const up: TslNode = vec3(0, 1, 0);
+    const up: ShaderNode = vec3(0, 1, 0);
     p.assign(pivot.add(turnBy(p.sub(pivot), up, angle)));
     for (const d of dirs) d.assign(turnBy(d, up, angle));
   }
@@ -413,14 +355,14 @@ function bendSpine(
   { p, dirs, flex }: Vertex,
   { turn, timing: T, bend, extra }: PoseRows,
   { look: K, meta, nose }: Anatomy,
-  { tail, high }: { tail: TslNode; high: TslNode },
+  { tail, high }: { tail: ShaderNode; high: ShaderNode },
 ) {
   const L = meta.length;
   const PIVOT = 0.36; // the place along the body that stays put when it bends
   const SHIVER = 0.018; // size of the clownfish's shiver, in body lengths
   const SHIVER_WAVES = 0.6; // shiver waves along the body
 
-  const X: TslNode = float(nose).sub(p.x).div(L).toVar();
+  const X: ShaderNode = float(nose).sub(p.x).div(L).toVar();
   const s = X.sub(PIVOT).toVar();
   const amp = X.mul(X)
       .mul(0.28)
@@ -458,18 +400,18 @@ function bendSpine(
   const cosHeading = cos(heading);
   const sinHeading = sin(heading);
   const wide = p.z.toVar();
-  const lean: TslNode = bend.z.mul(s).mul(s).mul(1.2);
-  const px: TslNode = float(nose)
+  const lean: ShaderNode = bend.z.mul(s).mul(s).mul(1.2);
+  const px: ShaderNode = float(nose)
     .sub(along.add(PIVOT).mul(L))
     .sub(side.mul(sin(phi)).mul(L))
     .sub(wide.mul(sinHeading));
-  const pz: TslNode = across
+  const pz: ShaderNode = across
     .negate()
     .mul(L)
     .add(side.mul(cos(phi)).mul(L))
     .add(wide.mul(cosHeading));
   p.assign(vec3(px, p.y.add(lean.mul(L)), pz));
-  const swing = (d: TslNode) =>
+  const swing = (d: ShaderNode) =>
     vec3(d.x.mul(cosHeading).sub(d.z.mul(sinHeading)), d.y, d.z.mul(cosHeading).add(d.x.mul(sinHeading)));
   for (const d of dirs) d.assign(byQuat(swing(d), turn));
   return X;
@@ -479,7 +421,7 @@ function bendSpine(
  * One vertex in one pose. `frames`: 0 this frame, 1 the last one. `startDirs` are directions to
  * turn along with the skin.
  */
-function swim(anatomy: Anatomy, frames: number, startDirs: TslNode[]) {
+function swim(anatomy: Anatomy, frames: number, startDirs: ShaderNode[]) {
   const pose = readRows(anatomy.rows, frames);
   const vertex = readVertex(startDirs);
   beatPectorals(vertex, pose, anatomy);
@@ -493,9 +435,9 @@ function swim(anatomy: Anatomy, frames: number, startDirs: TslNode[]) {
 /** Values the vertex stage hands to the fragment stage. */
 interface Passed {
   /** Number of the fish within its draw. */
-  who: TslNode;
+  who: ShaderNode;
   /** x along the body from the snout, y height, z fin flex, w sideways; lengths in body lengths. */
-  at: TslNode;
+  at: ShaderNode;
 }
 
 /**
@@ -515,7 +457,7 @@ function positionNode(anatomy: Anatomy, geometry: THREE.BufferGeometry, passed: 
       vec4(
         now.X,
         positionGeometry.y.div(L),
-        (attribute('color', 'vec4') as TslNode).y,
+        (attribute('color', 'vec4') as ShaderNode).y,
         positionGeometry.z.div(L),
       ),
     );
@@ -524,7 +466,7 @@ function positionNode(anatomy: Anatomy, geometry: THREE.BufferGeometry, passed: 
 }
 
 /** Direction in which one pectoral points at rest: from its joint to the middle of its vertices. */
-function restDirection(geometry: THREE.BufferGeometry, meta: Meta, id: number): TslNode {
+function restDirection(geometry: THREE.BufferGeometry, meta: Meta, id: number): ShaderNode {
   const position = geometry.getAttribute('position');
   const color = geometry.getAttribute('color');
   const middle = new THREE.Vector3();
@@ -585,92 +527,35 @@ function foldHeights(geometry: THREE.BufferGeometry) {
 
 interface Maps {
   map: THREE.Texture;
-  normal?: THREE.Texture | null;
+  normal: THREE.Texture;
   /** Red: ambient occlusion. Green: roughness. */
-  arm?: THREE.Texture | null;
-}
-
-/** Yellow tang. `night` is 0 by day and 1 at night, less on the fins. */
-function tangSkin(
-  base: TslNode,
-  map: TslNode,
-  at: TslNode,
-  fin: TslNode,
-  eye: TslNode,
-  own: TslNode,
-  random: TslNode,
-) {
-  // At night the yellow goes dull, and a brown patch with a pale band shows on the flank.
-  const patch = smoothstep(0.24, 0.36, at.x)
-    .mul(smoothstep(0.68, 0.56, at.x))
-    .mul(smoothstep(-0.1, -0.04, at.y))
-    .mul(smoothstep(0.15, 0.08, at.y));
-  const band = smoothstep(
-    0.022,
-    0.002,
-    at.y
-      .sub(0.03)
-      .add(sin(at.x.mul(9)).mul(0.006))
-      .abs(),
-  )
-    .mul(smoothstep(0.26, 0.42, at.x))
-    .mul(smoothstep(0.86, 0.66, at.x))
-    .mul(fin.oneMinus())
-    .mul(random.mul(0.3).add(0.7));
-  const night = own.w.mul(fin.mul(0.5).oneMinus());
-  const dull = mix(base, mix(base.mul(0.7), vec3(0.24, 0.21, 0.13), 0.5), night);
-  const patched = mix(dull, vec3(0.25, 0.17, 0.05), patch.mul(night).mul(0.8));
-  const skin = mix(patched, vec3(0.84, 0.8, 0.6), band.mul(night).mul(0.38));
-  // lemon: the pigment takes nearly all the blue, and under full lamps it must stay clear of white
-  return skin.mul(mix(vec3(1.02, 0.96, 0.02), vec3(1), max(eye, smoothstep(0.3, 0.55, map.b))));
-}
-
-/**
- * Chromis: the colour is mostly reflected by platelets, so the pigment below is darker than the
- * fish looks; each scale has a thin dark rim. `real` models have that rim in their texture already.
- */
-function chromisSkin(
-  base: TslNode,
-  scales: TslNode,
-  scaleRow: TslNode,
-  at: TslNode,
-  fin: TslNode,
-  eye: TslNode,
-  real: boolean,
-) {
-  const inScale = vec2(fract(scales.x.add(scaleRow.mod(2).mul(0.5))).sub(0.35), fract(scales.y).sub(0.5));
-  const rim = smoothstep(0.4, 0.56, length(inScale))
-    .mul(smoothstep(0.24, 0.34, at.x))
-    .mul(fin.oneMinus());
-  return base.mul(mix(vec3(0.12, 0.34, 0.3), vec3(1), eye)).mul(rim.mul(real ? 0 : -0.35).add(1));
+  arm: THREE.Texture;
 }
 
 /** The skin of one species, from texture to light. */
 function skinMaterial(
-  kind: Kind,
+  kind: string,
+  look: Look,
   maps: Maps,
-  real: boolean,
   lights: ReefLights,
-  rows: TslNode,
+  rows: ShaderNode,
   { who, at }: Passed,
 ) {
-  const look = LOOK[kind];
-  const part: TslNode = varying(attribute('color', 'vec4'), `vPart${kind}`);
+  const part: ShaderNode = varying(attribute('color', 'vec4'), `vPart${kind}`);
   const isFin = smoothstep(0.35, 0.65, part.x);
   // flesh runs out along the rays: the light changes gradually, not at the seam
-  const fin: TslNode = isFin.mul(smoothstep(0.0, 0.35, part.y));
-  const eye: TslNode = smoothstep(0.97, 0.99, part.z).mul(float(1).sub(isFin));
+  const fin: ShaderNode = isFin.mul(smoothstep(0.0, 0.35, part.y));
+  const eye: ShaderNode = smoothstep(0.97, 0.99, part.z).mul(float(1).sub(isFin));
   // this fish's own look: x tint, z shift of the shine when alarmed, w night
-  const own: TslNode = rows.element(int(who.add(0.5)).mul(ROWS_PER_FISH).add(6));
+  const own: ShaderNode = rows.element(int(who.add(0.5)).mul(ROWS_PER_FISH).add(6));
   const mapColour = texture(maps.map, uv()).rgb;
   // place on the flank, counted in scales
   const scales = vec2(at.x.mul(1 / look.scalePitch), at.y.mul(1 / look.scalePitch));
-  const scaleRow = floor(scales.y);
   const seed = at.w.sign().mul(1301).add(own.x.mul(97)); // differs by side and by fish
 
   // Neighbouring scales differ a little, but the change runs smoothly across them: hard-edged cells
   // would show as squares wherever they miss the scales of the texture.
-  const patchy = (salt: number): TslNode => {
+  const patchy = (salt: number): ShaderNode => {
     const q = scales.mul(0.7);
     const cell = floor(q);
     const f0 = fract(q);
@@ -682,12 +567,13 @@ function skinMaterial(
   const random1 = patchy(0);
   const random2 = patchy(7001);
   const vary = own.x.mul(0.05).add(random1.sub(0.5).mul(0.05).mul(fin.oneMinus())).add(1);
-  let skin: TslNode = mapColour.mul(mix(vary, 1, eye));
-  if (kind === 'tang') skin = tangSkin(skin, mapColour, at, fin, eye, own, random1);
-  else skin = skin.mul(own.w.mul(-0.25).add(1)); // a little darker at night
-  if (kind === 'chromis') skin = chromisSkin(skin, scales, scaleRow, at, fin, eye, real);
+  const base: ShaderNode = mapColour.mul(mix(vary, 1, eye));
+  const night = own.w;
+  let skin: ShaderNode = look.skin
+    ? look.skin({ base, picture: mapColour, at, fin, eye, night, random: random1 })
+    : base.mul(night.mul(-0.25).add(1)); // a little darker at night
 
-  const arm: TslNode = maps.arm ? texture(maps.arm, uv()) : vec3(1, look.roughness, 0);
+  const arm: ShaderNode = texture(maps.arm, uv());
   const translucency = part.w.mul(look.translucency).mul(fin);
   // 0 within 30 cm of the lens, 1 beyond 50 cm
   const far = smoothstep(0.3, 0.5, positionWorld.sub(cameraPosition).length());
@@ -701,9 +587,9 @@ function skinMaterial(
   material.metalness = 0;
   material.ior = 1.05;
   material.iorNode = mix(float(1.05), float(1.22), eye);
-  if (kind === 'chromis') skin = skin.mul(vec3(0.62, 1.0, 0.66)); // the lamp already adds the blue
-  material.roughnessNode = mix(maps.arm ? arm.y : float(look.roughness), 0.09, eye);
-  material.aoNode = maps.arm ? arm.x : float(1);
+  if (look.fleshTint) skin = skin.mul(vec3(...look.fleshTint));
+  material.roughnessNode = mix(arm.y, 0.09, eye);
+  material.aoNode = arm.x;
   material.wrapNode = float(look.wrap).add(fin.mul(0.35));
   material.tissueNode = skin.mul(mix(float(1), translucency.mul(1.9), fin));
   // light wandering inside the flesh lifts the shaded side
@@ -716,12 +602,10 @@ function skinMaterial(
     .add(vec3(0, 0.0022, 0));
   // Where the flank turns away from the lamp the light fades by angle alone; the shadow map would
   // cut it off along a hard line.
-  material.receivedShadowNode = (shadow: TslNode) =>
-    mix(float(kind === 'tang' ? 0.42 : 0.72), shadow, smoothstep(0.02, 0.6, normalWorldGeometry.y.abs()));
-  if (maps.normal) {
-    material.normalNode = normalMap(texture(maps.normal, uv()), vec2(look.normalStrength));
-    material.bumpy = true;
-  }
+  material.receivedShadowNode = (shadow: ShaderNode) =>
+    mix(float(look.flankLight), shadow, smoothstep(0.02, 0.6, normalWorldGeometry.y.abs()));
+  material.normalNode = normalMap(texture(maps.normal, uv()), vec2(look.normalStrength));
+  material.bumpy = true;
   material.platelet = plateletNodes(look, fin, eye, own, random1, random2);
 
   // Clear membrane: a different set of pixels each frame lets the background through; temporal
@@ -730,7 +614,7 @@ function skinMaterial(
   const pixel = screenCoordinate.xy;
   const shifted = pixel.add(frame.mod(64).mul(5.588238));
   const grain = fract(fract(shifted.x.mul(0.06711056).add(shifted.y.mul(0.00583715))).mul(52.9829189));
-  // Over a bright, moving background the averaging fails and grain shows, so only the chromis has
+  // Over a bright, moving background the averaging fails and grain shows, so only clear fins have
   // it, and only near the lens; from afar its fins just darken towards the water behind (above).
   if (look.clearness)
     material.maskNode = grain.greaterThanEqual(translucency.mul(look.clearness).mul(far.oneMinus()));
@@ -740,11 +624,11 @@ function skinMaterial(
 /** What FishMaterial needs for the shine. */
 function plateletNodes(
   look: Look,
-  fin: TslNode,
-  eye: TslNode,
-  own: TslNode,
-  random1: TslNode,
-  random2: TslNode,
+  fin: ShaderNode,
+  eye: ShaderNode,
+  own: ShaderNode,
+  random1: ShaderNode,
+  random2: ShaderNode,
 ) {
   const colour = (hex: string) => {
     const c = new THREE.Color(hex);
@@ -818,11 +702,13 @@ function writePose(
  * All fish of one species in one draw. Shape and motion live in the vertex stage; the CPU sends 7
  * vec4 per fish.
  */
-function shoal(kind: Kind, ids: number[], model: Model, mind: Mind, lights: ReefLights) {
-  const { geometry, meta, maps, cornea, real } = model;
+function shoal({ kind, species }: StockGroup, model: Model, mind: Mind, lights: ReefLights) {
+  const { geometry, meta, maps, cornea } = model;
+  const { look } = species;
+  const ids = mind.fish.filter((fish) => fish.kind === kind).map((fish) => fish.id);
   const count = ids.length;
   const data = Array.from({ length: count * ROWS_PER_FISH }, () => new THREE.Vector4());
-  const rows: TslNode = uniformArray(data, 'vec4');
+  const rows: ShaderNode = uniformArray(data, 'vec4');
   geometry.setAttribute('lift', new THREE.BufferAttribute(foldHeights(geometry), 1));
   geometry.computeBoundingBox();
   const passed: Passed = {
@@ -830,14 +716,14 @@ function shoal(kind: Kind, ids: number[], model: Model, mind: Mind, lights: Reef
     at: varying(vec4(0), `vAt${kind}`),
   };
   const anatomy: Anatomy = {
-    look: LOOK[kind],
+    look,
     meta,
     nose: geometry.boundingBox!.max.x,
     rows,
     blades: [PART.pectoralL, PART.pectoralR].map((id) => restDirection(geometry, meta, id)),
   };
 
-  const material = skinMaterial(kind, maps, real, lights, rows, passed);
+  const material = skinMaterial(kind, look, maps, lights, rows, passed);
   material.positionNode = positionNode(anatomy, geometry, passed);
 
   const group = new THREE.Group();
@@ -850,14 +736,12 @@ function shoal(kind: Kind, ids: number[], model: Model, mind: Mind, lights: Reef
     group.add(mesh);
   };
   addMesh(geometry, material, true);
-  if (cornea) {
-    // it runs the body's vertex stage, which reads this attribute; nothing on an eye folds
-    const noLift = new Float32Array(cornea.getAttribute('position').count);
-    cornea.setAttribute('lift', new THREE.BufferAttribute(noLift, 1));
-    const glint = corneaMaterial();
-    glint.positionNode = positionNode(anatomy, cornea, passed);
-    addMesh(cornea, glint, false);
-  }
+  // The eye runs the body's vertex stage, which reads this attribute; nothing on an eye folds.
+  const noLift = new Float32Array(cornea.getAttribute('position').count);
+  cornea.setAttribute('lift', new THREE.BufferAttribute(noLift, 1));
+  const glint = corneaMaterial();
+  glint.positionNode = positionNode(anatomy, cornea, passed);
+  addMesh(cornea, glint, false);
 
   const pose = {} as Pose;
   const turn = new THREE.Quaternion();
@@ -878,7 +762,7 @@ function shoal(kind: Kind, ids: number[], model: Model, mind: Mind, lights: Reef
     });
     fresh = false;
   };
-  return { group, material, write, triangles: (geometry.index!.count / 3) * count };
+  return { group, write, triangles: (geometry.index!.count / 3) * count };
 }
 
 // ---- loading
@@ -888,61 +772,42 @@ interface Model {
   geometry: THREE.BufferGeometry;
   meta: Meta;
   maps: Maps;
-  cornea?: THREE.BufferGeometry;
-  /** False for the plain fish of standin.ts. */
-  real: boolean;
+  /** The clear dome over the eyes. */
+  cornea: THREE.BufferGeometry;
 }
 
-/**
- * The first mesh of a GLB. Throws if the file is missing; a dev server answers with a web page
- * instead of a 404.
- */
+/** The first mesh of a GLB. */
 async function firstMesh(url: string) {
-  const response = await fetch(url);
-  if (!response.ok || (response.headers.get('content-type') ?? '').includes('html'))
-    throw new Error(`${url}: not found`);
-  let mesh: any = null;
-  (await loader.parseAsync(await response.arrayBuffer(), '')).scene.traverse((o: any) => {
-    if (o.isMesh) mesh ??= o;
+  let mesh: THREE.Mesh | null = null;
+  (await loadScene(url)).traverse((object) => {
+    if ((object as THREE.Mesh).isMesh) mesh ??= object as THREE.Mesh;
   });
   if (!mesh) throw new Error(`${url}: no mesh`);
   return mesh as THREE.Mesh;
 }
 
-/** The modelled fish, or a plain stand-in if any of its files is missing or unusable. */
-async function loadModel(kind: Kind): Promise<Model> {
-  try {
-    const base = `assets/fish/${kind}`;
-    const response = await fetch(`${base}.json`);
-    if (!response.ok || !(response.headers.get('content-type') ?? '').includes('json'))
-      throw new Error(`${base}.json: not found`);
-    const meta = (await response.json()) as Meta;
-    const mesh = await firstMesh(`${base}.glb`);
-    const material: any = mesh.material;
-    if (!material.map || !mesh.geometry.getAttribute('color'))
-      throw new Error(`${base}.glb: no texture or no vertex data`);
-    const cornea = await firstMesh(`${base}-cornea.glb`).then(
-      (o) => o.geometry,
-      () => undefined,
-    );
-    for (const map of [material.map, material.normalMap, material.roughnessMap]) if (map) map.anisotropy = 8;
-    return {
-      geometry: mesh.geometry,
-      meta,
-      maps: { map: material.map, normal: material.normalMap, arm: material.roughnessMap },
-      cornea,
-      real: true,
-    };
-  } catch {
-    const { geometry, meta, map } = standIn(kind);
-    return { geometry, meta, maps: { map }, cornea: undefined, real: false };
-  }
+/** Loads the three files of a species' model. */
+async function loadModel({ model }: FishSpecies): Promise<Model> {
+  const base = `assets/fish/${model}`;
+  const [meta, body, cornea] = await Promise.all([
+    fetchFile(`${base}.json`).then((response) => response.json() as Promise<Meta>),
+    firstMesh(`${base}.glb`),
+    firstMesh(`${base}-cornea.glb`),
+  ]);
+  const { map, normalMap, roughnessMap } = body.material as THREE.MeshStandardMaterial;
+  if (!map || !normalMap || !roughnessMap) throw new Error(`${base}.glb: a picture is missing`);
+  if (!body.geometry.hasAttribute('color')) throw new Error(`${base}.glb: no vertex data`);
+  for (const picture of [map, normalMap, roughnessMap]) picture.anisotropy = 8;
+  return {
+    geometry: body.geometry,
+    meta,
+    maps: { map, normal: normalMap, arm: roughnessMap },
+    cornea: cornea.geometry,
+  };
 }
 
 // ---- food
 
-const FLAKES = 128; // the most that src/fish/food.ts keeps
-const FLAKE_LIFE = 14; // seconds a flake lies on the ground, as in src/fish/food.ts
 const FLAKE_FADE = 3; // seconds it takes to shrink away at the end
 const HIDDEN_Y = -9; // metres; far below the tank
 
@@ -951,17 +816,17 @@ const HIDDEN_Y = -9; // metres; far below the tank
  * a turn.
  */
 function flakes(mind: Mind) {
-  const data = Array.from({ length: FLAKES * 2 }, () => new THREE.Vector4(0, HIDDEN_Y, 0, 0));
-  const rows: TslNode = uniformArray(data, 'vec4');
+  const data = Array.from({ length: MAX_FLAKES * 2 }, () => new THREE.Vector4(0, HIDDEN_Y, 0, 0));
+  const rows: ShaderNode = uniformArray(data, 'vec4');
   const geometry = flakeGeometry();
   const material: any = new (InTank(THREE.MeshStandardNodeMaterial) as any)({
     roughness: 0.8,
     side: THREE.DoubleSide,
   });
-  const id: TslNode = varying(float(0), 'vFlake');
+  const id: ShaderNode = varying(float(0), 'vFlake');
   const random = hash(id.add(0.5).floor().add(11));
   /** Tumbles `v` as this flake lies in this frame (0) or the last (1). */
-  const place = (frames: number, v: TslNode) => {
+  const place = (frames: number, v: ShaderNode) => {
     const row = rows.element(int(instanceIndex).mul(2).add(frames));
     const angle = row.w.fract().mul(TAU).toVar();
     const own = instanceIndex.toFloat().mul(2.4).toVar(); // sets each flake's axis and start
@@ -987,14 +852,14 @@ function flakes(mind: Mind) {
     smoothstep(0.75, 0.85, random),
   );
   const mesh: any = new THREE.Mesh(geometry, material);
-  mesh.count = FLAKES;
+  mesh.count = MAX_FLAKES;
   mesh.frustumCulled = false;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.visible = false;
 
   const write = () => {
     let anyAlive = false;
-    for (let i = 0; i < FLAKES; i++) {
+    for (let i = 0; i < MAX_FLAKES; i++) {
       const flake = mind.flakes[i];
       const now = data[i * 2];
       const before = data[i * 2 + 1];
@@ -1003,7 +868,7 @@ function flakes(mind: Mind) {
       if (flake?.alive) {
         anyAlive = true;
         const turn = (flake.spin + (flake.settled ? 0 : mind.time * 0.07 * (1 + (flake.spin % 1)))) % 1;
-        const fade = flake.settled ? Math.min((FLAKE_LIFE - flake.settled) / FLAKE_FADE, 1) : 1;
+        const fade = flake.settled ? Math.min((SETTLED_SECONDS - flake.settled) / FLAKE_FADE, 1) : 1;
         const size = Math.max(Math.floor(flake.size * fade * 100), 1);
         now.set(flake.p[0], flake.p[1], flake.p[2], size + turn);
         if (!wasShown) before.copy(now);
@@ -1030,108 +895,75 @@ function flakeGeometry() {
 
 // ---- everything together
 
-const KINDS: Kind[] = ['clownfish', 'tang', 'chromis'];
-const NAMES: Record<Kind, string> = {
-  clownfish: 'Ocellaris clownfish',
-  tang: 'Yellow tang',
-  chromis: 'Blue-green chromis',
-};
 // Steps of 1/60 s that the fish swim unseen.
 const SETTLE_STEPS = 1500; // 25 s, so they are already spread out when the light comes on
 const BEDTIME_STEPS = 5400; // 90 s, enough to find their places when the tank opens at night
 
+/** Which life the fish live: the same number gives the same one. */
+const SEED = 7;
+/** Fish push the host's tentacles aside from this far outside it, in metres. */
+const REACH_ROUND_HOST = 0.12;
+
 /** One spot per fish that the camera can lean in on and follow. */
 function fishSpots(mind: Mind): Spot[] {
   const pose = {} as Pose;
-  return mind.fish.map((fish) => {
-    const at = new THREE.Vector3(...fish.p);
+  return mind.fish.map(({ id, kind, species, p, TL }) => {
+    const at = new THREE.Vector3(...p);
     return {
-      name: NAMES[fish.kind],
+      kind,
+      name: species.name,
       at,
-      radius: fish.TL * 0.6,
-      close: fish.kind === 'tang' ? 0.24 : 0.14,
+      radius: TL * 0.6,
+      close: species.close,
       moving: () => {
-        mind.pose(fish.id, pose);
+        mind.pose(id, pose);
         return at.set(pose.x, pose.y, pose.z);
       },
     };
   });
 }
 
-/**
- * Loads the models, lets the fish settle, and returns what the tank needs to show and disturb them.
- */
-export async function loadFish(world: FishWorld): Promise<{
-  group: THREE.Group;
-  /**
-   * Moves the fish on by `dt` seconds and sends their poses to the GPU; `t` is the water's clock.
-   */
-  update(dt: number, t: number): void;
-  /**
-   * Fills `out` with the spheres (xyz, radius) of fish near the torch coral at `at`; unused ones
-   * are zero.
-   */
-  bodiesNear(at: THREE.Vector3, out: THREE.Vector4[]): void;
-  spots: Spot[];
-  /** Drops food on the water at this place. */
-  feed(x: number, z: number): void;
-  /** 0 day, 1 night. */
-  setNight(k: number): void;
-  startle(at: THREE.Vector3): void;
-  mind: Mind;
-  /** Species whose model was missing. */
-  standIns: Kind[];
-  materials: THREE.Material[];
-  triangles: number;
-}> {
-  const { host } = world;
-  const mind = new Mind(
-    {
-      solids: world.solids,
-      host: { at: [host.at.x, host.at.y, host.at.z], radius: host.radius, top: host.top },
-    },
-    7, // random seed
-  );
+/** Loads the models, lets the fish settle, and returns what the tank needs to show and disturb them. */
+export async function loadFish(
+  { size, lights }: TankContext,
+  { stock, solids, host }: FishWorld,
+): Promise<FishPart> {
+  const at = host.at.toArray();
+  const mind = new Mind({ size, stock, solids, host: { at, radius: host.radius, top: host.top } }, SEED);
   for (let i = 0; i < SETTLE_STEPS; i++) mind.step();
 
-  const group = new THREE.Group();
-  const models = await Promise.all(KINDS.map(loadModel));
-  const shoals = KINDS.map((kind, i) => {
-    const ids = mind.fish.filter((fish) => fish.kind === kind).map((fish) => fish.id);
-    return shoal(kind, ids, models[i], mind, world.lights);
-  });
+  // two groups of one species are drawn together
+  const kinds = [...new Map(stock.map((group) => [group.kind, group])).values()];
+  const models = await Promise.all(kinds.map(({ species }) => loadModel(species)));
+  const shoals = kinds.map((group, i) => shoal(group, models[i], mind, lights));
   const food = flakes(mind);
-  for (const s of shoals) {
-    group.add(s.group);
-    s.write();
+  const object = new THREE.Group();
+  for (const { group, write } of shoals) {
+    object.add(group);
+    write();
   }
-  group.add(food.mesh);
+  object.add(food.mesh);
 
   let started = false;
   return {
-    group,
+    object,
     spots: fishSpots(mind),
     mind,
-    standIns: KINDS.filter((_, i) => !models[i].real),
-    materials: shoals.map((s) => s.material),
-    triangles: shoals.reduce((sum, s) => sum + s.triangles, 0),
-    update(dt, t) {
+    triangles: shoals.reduce((sum, { triangles }) => sum + triangles, 0),
+    update({ time, dt }) {
       started = true;
-      if (Math.abs(t - mind.time - mind.waterLead) > 0.1) mind.waterLead = t - mind.time;
+      if (Math.abs(time - mind.time - mind.waterLead) > 0.1) mind.waterLead = time - mind.time;
       mind.advance(dt);
       frame.value = (frame.value + 1) % 64;
-      for (const s of shoals) s.write();
+      for (const { write } of shoals) write();
       food.write();
-    },
-    bodiesNear(at, out) {
-      const bodies = mind.bodies([at.x, at.y, at.z], host.radius + 0.12);
-      out.forEach((v, i) => (bodies[i] ? v.set(...bodies[i]) : v.set(0, 0, 0, 0)));
+      host.part(mind.bodies(at, host.radius + REACH_ROUND_HOST));
     },
     feed: (x, z) => mind.feed(x, z),
-    startle: (at) => mind.startle([at.x, at.y, at.z]),
-    setNight(k) {
-      mind.setNight(k);
-      if (!started && k > 0.5) for (let i = 0; i < BEDTIME_STEPS; i++) mind.step();
+    startle: (point) => mind.startle(point.toArray()),
+    setNight(share) {
+      mind.setNight(share);
+      if (!started && share > 0.5) for (let i = 0; i < BEDTIME_STEPS; i++) mind.step();
     },
   };
 }

@@ -2,48 +2,43 @@
 // running.
 //
 // The address bar takes these options, mostly for screenshots and measurements:
+//   tank=home|nano           which tank of src/tanks/index.ts to show
 //   light=day|evening|moon   lamp setting to start with
-//   view=<name>              a fixed camera from VIEWS in tank.ts; no buttons, no sway
+//   view=<name>              a fixed camera from the tank's `views`; no buttons, no sway
 //   t=<seconds>              a still moment: time stands at this value
 //   off=<a,b,...>            leave parts out: mirrors, veil, fish, or a step of render/pipeline.ts
-//   lineup                   five stony corals side by side in open water, instead of the planted ones
-//   clay                     the torch coral in plain clay
 //   tone=agx|neutral|aces, ev=<exposure>
 import * as THREE from 'three/webgpu';
-import { LeanIn, type Spot } from './controls';
-import { night } from './coral/polyps';
-import { loadSoft } from './coral/soft';
-import { loadStony } from './coral/stony';
-import { loadTorch } from './coral/torch';
-import { loadFish } from './fish/body';
-import { flow } from './life-flow';
-import { buildPipeline } from './render/pipeline';
-import { CORALS, TORCH, buildReef, type Ball } from './scene/aquascape';
-import { buildHardware } from './scene/hardware';
-import { VIEWER_ONLY, buildShell, waterVeil } from './scene/shell';
-import { MIXES } from './render/reef-light';
-import { ReefLights } from './render/water';
-import { buildUI, type Hour } from './ui';
-import { bringDetail } from './util/detail';
-import { exists } from './util/glb';
-import { VIEWS, type ViewName } from './tank';
-import { density } from './render/density';
-import { kit, tune } from './render/stage';
+import { buildUI } from './app/ui';
 import { buildBackstage } from './backstage';
+import { LeanIn } from './controls';
+import { plantCorals } from './coral/plant';
+import { night } from './coral/polyps';
+import { loadFish } from './fish/drawing/load-fish';
+import { stockFor } from './fish/species';
+import { flow } from './life-flow';
+import { density } from './render/density';
+import { VIEWER } from './render/layers';
+import { buildPipeline } from './render/pipeline';
+import { MIXES, type Hour } from './render/reef-light';
+import { kit, setGlassOutline, tune } from './render/stage';
+import { collectPrograms, newFrame, rebuildAll } from './render/three-private';
+import { ReefLights } from './render/water';
+import { buildReef } from './scene/aquascape';
+import { buildHardware } from './scene/hardware';
+import type { Ball, Frame, ScenePart, Spot, TankContext } from './scene/part';
+import { buildShell, waterVeil } from './scene/shell';
+import { roomIn } from './tank';
+import { defaultTank, TANKS } from './tanks';
+import type { TankDefinition } from './tanks/definition';
+import { bringDetail } from './util/detail';
 
 type Options = ReturnType<typeof readOptions>;
-type Reef = Awaited<ReturnType<typeof buildReef>>;
-type Torch = Awaited<ReturnType<typeof loadTorch>>;
 type Tank = Awaited<ReturnType<typeof buildTank>>;
 type Post = ReturnType<typeof buildPipeline>;
 type Views = ReturnType<typeof buildViews>;
 type Loop = ReturnType<typeof buildLoop>;
 type Backstage = ReturnType<typeof buildBackstage>;
-
-/** Rock and corals: they choose between their full and light models by the camera's distance. */
-interface Updatable {
-  update(camera: THREE.Camera): void;
-}
 
 /**
  * The time of day. The polyps do not open at once: `night` glides towards `nightTarget` (0 day, 1
@@ -71,18 +66,27 @@ const hideProgress = () => {
   THREE.DefaultLoadingManager.onProgress = () => {};
 };
 
+/** The tank with this name, or the default one. */
+function chooseTank(name: string | null): TankDefinition {
+  if (name === null) return TANKS[defaultTank];
+  const tanks: Record<string, TankDefinition> = TANKS;
+  if (Object.hasOwn(tanks, name)) return tanks[name];
+  console.warn(`There is no tank "${name}". Known: ${Object.keys(tanks).join(', ')}.`);
+  return TANKS[defaultTank];
+}
+
 function readOptions() {
   const params = new URLSearchParams(location.search);
+  const tank = chooseTank(params.get('tank'));
   return {
-    clay: params.has('clay'),
+    tank,
     off: new Set((params.get('off') ?? '').split(',')),
     tone: params.get('tone') ?? 'agx',
     exposure: Number(params.get('ev') ?? 1.35),
-    mode: (params.get('light') ?? 'day') as Hour,
-    lineup: params.has('lineup'),
+    mode: (params.get('light') ?? tank.start) as Hour,
     /** The moment at which time stands still, in seconds, or null when it runs. */
     fixed: params.has('t') ? Number(params.get('t')) : null,
-    view: params.get('view') as ViewName,
+    view: params.get('view') ?? '',
     /**
      * A picture for a tool rather than a visit: the camera keeps still and there are no buttons.
      */
@@ -103,136 +107,58 @@ async function createRenderer({ tone, exposure }: Options) {
   return renderer;
 }
 
-/** Loads the corals of the floor plan and seats them on the finished rock. */
-async function plantCorals(
-  scene: THREE.Scene,
-  lights: ReefLights,
-  renderer: THREE.WebGPURenderer,
-  reef: Reef,
-) {
-  const corals: Updatable[] = [];
-  const spots: Spot[] = [];
-  const solids: Ball[] = [];
-  const models = await Promise.all(
-    CORALS.map(async ({ kind }) => {
-      if (!(await exists(`assets/${kind}/${kind}.glb`))) {
-        console.warn('coral not built yet:', kind);
-        return null;
-      }
-      return kind === 'zoanthid' || kind === 'mushroom'
-        ? await loadSoft(kind, lights, renderer)
-        : await loadStony(kind, lights, renderer);
-    }),
-  );
-  // One after another, in the order of the list.
-  for (const [i, place] of CORALS.entries()) {
-    const model = models[i];
-    if (!model) continue;
-    const { kind, label, x, z, turn, scale, sink, lean, close } = place;
-    const seat = reef.seat(x, z, turn, lean, sink * scale);
-    // The mat of the zoanthids is laid over the rock, so it needs the rock's height at every point.
-    const rockHeight = kind === 'zoanthid' ? reef.under(seat.at.y) : undefined;
-    const coral = await model.place(seat.at, seat.turn, scale, rockHeight);
-    scene.add(coral.object);
-    corals.push(coral);
-    solids.push(...coral.solids);
-    spots.push({ name: label, at: coral.centre, radius: coral.radius, close });
-    // Meat coral lives on the sand, which drifts against it.
-    if (kind === 'mussa') await reef.bank(coral.solids, 0.004, false);
-  }
-  return { corals, spots, solids };
-}
-
-/** Five stony corals side by side in open water, for judging them. */
-async function lineUpCorals(scene: THREE.Scene, lights: ReefLights, renderer: THREE.WebGPURenderer) {
-  const corals: Updatable[] = [];
-  for (const [i, name] of ['secale', 'seriatopora', 'pavona', 'goniastrea', 'mussa'].entries()) {
-    const model = await loadStony(name, lights, renderer);
-    const coral = await model.place(new THREE.Vector3(-0.44 + 0.22 * i, 0.25, -0.12));
-    scene.add(coral.object);
-    corals.push(coral);
-  }
-  return { corals, spots: [] as Spot[], solids: [] as Ball[] };
-}
-
-/** Fish, and the link between them and the torch coral that hosts the clownfish. */
-async function addFish(scene: THREE.Scene, lights: ReefLights, solids: Ball[], torch: Torch, moon: boolean) {
-  const origin = torch.mesh.position;
-  const host = {
-    at: origin.clone().add(new THREE.Vector3(0, 0.075, 0)),
-    radius: 0.07,
-    top: origin.y + 0.1,
-  };
-  const fish = await loadFish({ lights, solids, host });
-  scene.add(fish.group);
-  if (moon) fish.setNight(1);
-  /** Tells the torch where the nearest fish are, in its own space, so its tentacles make room. */
-  const partTentacles = () => {
-    fish.bodiesNear(host.at, torch.bodies);
-    for (const body of torch.bodies) {
-      if (!body.w) continue;
-      body.x -= origin.x;
-      body.y -= origin.y;
-      body.z -= origin.z;
-    }
-  };
-  return { fish, partTentacles };
-}
-
 /**
- * Everything in the scene, in the order it is built: light, glass, rock and sand, corals, fish,
+ * Everything in the scene, in the order it is built: light, glass, sand and rock, corals, fish,
  * equipment.
  */
-async function buildTank(renderer: THREE.WebGPURenderer, { off, mode, clay, lineup }: Options) {
+async function buildTank(renderer: THREE.WebGPURenderer, { tank, off, mode, fixed }: Options) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x01030a);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.02, 4);
-  camera.layers.enable(VIEWER_ONLY);
-  const lights = new ReefLights();
+  camera.layers.enable(VIEWER);
+  const lights = new ReefLights(tank.size, tank.lamp);
   scene.add(lights.group);
   lights.setMix(MIXES[mode]);
   night.value = mode === 'moon' ? 1 : 0;
-  if (!off.has('veil')) (scene as any).fogNode = waterVeil(lights);
-  const shell = buildShell(scene, lights, { mirrors: !off.has('mirrors') });
+  const context: TankContext = { size: tank.size, renderer, lights, startTime: fixed ?? 0 };
+  if (!off.has('veil')) (scene as any).fogNode = waterVeil(context);
+  setGlassOutline(tank.size);
 
-  const reef = await buildReef(scene, lights, renderer);
-  if (reef.missing.length) console.warn('reef parts not built yet:', reef.missing.join(', '));
-  const torch = await loadTorch(lights, clay);
-  const torchSeat = reef.seat(TORCH.x, TORCH.z, 0, 0, -TORCH.rise);
-  torch.mesh.position.copy(torchSeat.at);
-  scene.add(torch.mesh);
-  const planted = lineup
-    ? await lineUpCorals(scene, lights, renderer)
-    : await plantCorals(scene, lights, renderer, reef);
-  const corals: Updatable[] = [reef, ...planted.corals];
+  const shell = buildShell(context, tank.lamp, { mirrors: !off.has('mirrors') });
+  scene.add(shell.object);
+  const reef = await buildReef(context, tank.rocks);
+  scene.add(reef.object);
+  const planted = await plantCorals(context, reef, [tank.host, ...tank.corals]);
+  scene.add(planted.object);
+  const [host, ...corals] = planted.colonies;
+  if (!host.host) throw new Error(`Fish cannot live in the host coral of this tank: ${tank.host.species}.`);
 
-  // Fish steer round rock and coral. The torch's soft crown is left out: its clownfish must be able
-  // to push in.
   const solids: Ball[] = [...reef.solids, ...planted.solids];
-  const { fish, partTentacles } = off.has('fish')
-    ? { fish: null, partTentacles: () => {} }
-    : await addFish(scene, lights, solids, torch, mode === 'moon');
-  const hardware = await buildHardware(scene);
+  const fish = off.has('fish')
+    ? null
+    : await loadFish(context, { stock: stockFor(tank.fish), solids, host: host.host });
+  if (fish) scene.add(fish.object);
+  if (mode === 'moon') fish?.setNight(1);
+  const hardware = await buildHardware(context, tank.equipment);
+  scene.add(hardware.object);
 
-  const crown = torch.mesh.position.clone().add(new THREE.Vector3(0, 0.085, 0));
-  const spots: Spot[] = [
-    { name: 'Torch coral', at: crown, radius: 0.12, close: 0.2 },
-    ...planted.spots,
-    ...(fish?.spots ?? []),
-  ];
+  // Fish come before corals: they push the host's tentacles aside in the same frame.
+  const parts: ScenePart[] = [shell, ...(fish ? [fish] : []), planted, reef, hardware];
+  const spots: Spot[] = [...planted.spots, ...(fish?.spots ?? [])];
   return {
+    definition: tank,
     renderer,
     scene,
     camera,
     lights,
     shell,
     reef,
-    torch,
+    host,
     corals,
     solids,
     fish,
-    partTentacles,
     hardware,
+    parts,
     spots,
   };
 }
@@ -241,9 +167,9 @@ async function buildTank(renderer: THREE.WebGPURenderer, { off, mode, clay, line
  * The camera: led by the visitor, or held still by `setView` and `setSpot` until the visitor
  * touches it.
  */
-function buildViews({ camera, renderer, spots }: Tank, post: Post, { still }: Options) {
+function buildViews({ definition, camera, renderer, spots }: Tank, post: Post, { still }: Options) {
   const canvas = renderer.domElement;
-  const lean = new LeanIn(camera, canvas);
+  const lean = new LeanIn(camera, canvas, definition.size, definition.views.wide);
   let held = still;
   lean.spots.push(...spots);
   /** Sharp where the camera looks; the blur grows as the eye comes near the glass. */
@@ -261,8 +187,8 @@ function buildViews({ camera, renderer, spots }: Tank, post: Post, { still }: Op
     lean.jump([at.x * 0.96, at.y + 0.05, Math.max(at.z + distance, 0.06)], at.toArray(), fov);
     focusLens();
   };
-  const setView = (name: ViewName) => {
-    const view = VIEWS[name];
+  const setView = (name: string) => {
+    const view = definition.views[name];
     held = true;
     lean.jump(view.eye, view.target, view.fov);
     focusLens();
@@ -299,7 +225,7 @@ function fitWindow({ renderer, camera }: Tank) {
 
 /** The heartbeat: what happens in every frame. */
 function buildLoop(tank: Tank, post: Post, views: Views, timer: THREE.Timer, mood: Mood, { fixed }: Options) {
-  const { renderer, camera, lights, torch, corals, fish, partTentacles, hardware } = tank;
+  const { renderer, camera, lights, parts } = tank;
   const { lean, focusLens } = views;
   let frames = 0;
   let now = 0;
@@ -315,7 +241,7 @@ function buildLoop(tank: Tank, post: Post, views: Views, timer: THREE.Timer, moo
     const pace = tune.speed;
     const t = fixed ?? (now += timer.getDelta() * pace);
     // Outside the animation loop the pass nodes would otherwise reuse the last image.
-    if (advance === true) (renderer as any)._nodes.nodeFrame.update();
+    if (advance === true) newFrame(renderer);
     const held = views.isHeld();
     if (!held && !backstage?.camera(real)) {
       lean.update(real, t);
@@ -325,14 +251,10 @@ function buildLoop(tank: Tank, post: Post, views: Views, timer: THREE.Timer, moo
       (mood.nightTarget - (night.value as number)) *
       (fixed === null ? 1 - Math.exp(-timer.getDelta() / 5) : 1);
     lights.step(fixed === null ? Math.min(timer.getDelta(), 2) : 0);
-    hardware.update(timer.getDelta() * pace);
     flow.time.value = t;
-    if (fish) {
-      fish.update(fixed === null || advance === true ? real * pace : 0, t);
-      partTentacles();
-    }
-    torch.update(renderer, t);
-    for (const c of corals) c.update(camera);
+    const frame: Frame = { renderer, time: t, dt: fixed === null || advance === true ? real * pace : 0 };
+    for (const part of parts) part.update?.(frame);
+    for (const part of parts) part.seenFrom?.(camera);
     lights.update(renderer, t);
     backstage?.before(real);
     post.render();
@@ -360,10 +282,10 @@ function buildLoop(tank: Tank, post: Post, views: Views, timer: THREE.Timer, moo
  * it changes the graphics programs.
  */
 function buildPreparation(tank: Tank, post: Post, { lean, focusLens }: Views, timer: THREE.Timer) {
-  const { renderer, camera, lights, corals } = tank;
+  const { renderer, camera, lights, parts } = tank;
   const draw = () => {
-    (renderer as any)._nodes.nodeFrame.update();
-    for (const coral of corals) coral.update(camera);
+    newFrame(renderer);
+    for (const part of parts) part.seenFrom?.(camera);
     lights.update(renderer, 0);
     post.render();
   };
@@ -380,20 +302,10 @@ function buildPreparation(tank: Tank, post: Post, { lean, focusLens }: Views, ti
   // side.
   return async (say: string) => {
     const before = [lean.eye.toArray(), lean.target.toArray(), lean.fov] as const;
-    const pipelines = (renderer as any)._pipelines;
-    const builds: Promise<void>[] = [];
-    const getForRender = pipelines.getForRender;
-    pipelines.getForRender = function (object: unknown, promises: Promise<void>[] | null = null) {
-      return getForRender.call(this, object, promises ?? builds);
-    };
-    try {
-      await visitAll();
-      hideProgress();
-      message.textContent = say;
-      await Promise.all(builds);
-    } finally {
-      delete pipelines.getForRender; // back to the method of the class
-    }
+    const programs = await collectPrograms(renderer, visitAll);
+    hideProgress();
+    message.textContent = say;
+    await Promise.all(programs);
     await visitAll();
     await (renderer.backend as any).device.queue.onSubmittedWorkDone();
     lean.jump(...before);
@@ -413,7 +325,9 @@ function buildPanels(
   prepare: (say: string) => Promise<void>,
   dock: (right: number, bottom: number) => void,
 ) {
-  const { scene, camera, renderer, lights, shell, reef, corals, torch, fish, hardware } = tank;
+  const { definition, scene, camera, renderer, lights, shell, reef, host, corals, fish, hardware } = tank;
+  /** Food falls where the visitor stands, but not right at the glass. */
+  const feedX = roomIn(definition.size).side(0.15);
   const setLight = (hour: Hour) => {
     lights.fadeTo(hour);
     mood.nightTarget = hour === 'moon' ? 1 : 0;
@@ -426,7 +340,7 @@ function buildPanels(
         start: mode,
         spots: () => lean.spots,
         backstage: () => backstage?.open(),
-        feed: () => fish?.feed(THREE.MathUtils.clamp(lean.eye.x, -0.45, 0.45), -0.2),
+        feed: () => fish?.feed(THREE.MathUtils.clamp(lean.eye.x, -feedX, feedX), -0.2),
         setHour: (hour) => {
           mood.hour = hour;
           setLight(hour);
@@ -434,31 +348,27 @@ function buildPanels(
         },
       });
   backstage = buildBackstage({
+    tank: definition,
     scene,
     camera,
     renderer,
     canvas: renderer.domElement,
     lean,
-    lights,
     post,
     shell: shell.parts,
     reef,
+    host,
     corals,
-    torch,
     fish,
-    hardware: hardware.group,
-    night,
+    hardware: hardware.object,
     hour: () => mood.hour,
     setHour: (hour) => (ui ? ui.setHour(hour) : setLight(hour)),
-    setNight: (target) => {
-      mood.nightTarget = target;
-    },
     toggleUI: (show) => ui?.show(show),
     /** Builds every graphics program again, now with the tour's switches in it. */
     async rebuild() {
       loop.pause(true);
       kit.in = true;
-      for (const object of (renderer as any)._objects._renderObjects) object.material.needsUpdate = true;
+      rebuildAll(renderer);
       try {
         await prepare('');
       } finally {
@@ -476,17 +386,17 @@ async function start() {
   showProgress();
   const renderer = await createRenderer(options);
   const tank = await buildTank(renderer, options);
-  const { scene, camera, lights, reef, torch, corals, solids, fish } = tank;
+  const { scene, camera, lights, reef, host, corals, solids, fish } = tank;
 
   const timer = new THREE.Timer();
-  torch.warm(renderer, options.fixed ?? 0);
   const { off } = options;
   const post = buildPipeline(renderer, scene, camera, off, lights.eye, lights.atlasTexture);
   const views = buildViews(tank, post, options);
   const { lean, setView, setSpot } = views;
   const dock = fitWindow(tank);
-  if (options.view in VIEWS) setView(options.view);
-  else lean.jump(VIEWS.wide.eye, VIEWS.wide.target, VIEWS.wide.fov);
+  const { views: fixedViews } = options.tank;
+  if (Object.hasOwn(fixedViews, options.view)) setView(options.view);
+  else lean.jump(fixedViews.wide.eye, fixedViews.wide.target, fixedViews.wide.fov);
 
   const mood: Mood = { hour: options.mode, nightTarget: night.value as number };
   const loop = buildLoop(tank, post, views, timer, mood, options);
@@ -509,12 +419,13 @@ async function start() {
   // For the console and for the scripts in tools/.
   (window as any).__reef = {
     THREE,
+    tank: options.tank,
     reef,
     fish,
     solids,
     lean,
-    corals,
-    torch,
+    corals: [reef, ...corals],
+    torch: host,
     flow,
     lights,
     post,

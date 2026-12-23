@@ -1,32 +1,28 @@
 // Fish behaviour, docs/m0/FISH.md sections 5 and 6. Pure numbers: no three.js, no DOM, no clock of
-// its own. World space of tank.ts, metres and seconds. Yaw 0 faces +x, positive yaw turns to the
+// its own. The space of tank.ts, metres and seconds. Yaw 0 faces +x, positive yaw turns to the
 // fish's left. Speeds are in body lengths (TL) per second.
 //
 // This file holds the whole tank: clock, events, places, and the order of a fish's decisions. What
 // a fish does is in fright.ts, night.ts, food.ts, chromis.ts, tang.ts and clownfish.ts; how it
 // gets there is in fish.ts. Everything the rest of the app needs is exported from here.
-import { TANK } from '../tank';
-import { hang, moveSchool, newSlot, type School } from './chromis';
-import { stayHome } from './clownfish';
-import { Field, WALLS, type Ball, type MindWorld } from './field';
+import type { Ball } from '../scene/part';
+import { SAND_DEPTH, tidy } from '../tank';
+import { moveSchool, newSlot, type School } from './chromis';
+import { Field, wallsOf, type MindWorld, type Wall } from './field';
 import { Fish, STEP, THINK_EVERY, THINK_STEP } from './fish';
 import { eat, moveFood, type Flake, type Pinch } from './food';
 import { flee } from './fright';
 import { sleep } from './night';
 import { CH, type Pose } from './pose';
-import type { Kind } from './species';
-import { roam } from './tang';
+import type { Lengths } from './species/species';
 import { TAU, add, clamp, dist, dot, forward, mix, random, type V3 } from './vec';
 
-export { Fish, STEP } from './fish';
+export { Fish, LIMITS, STEP } from './fish';
 export { CH, type Pose } from './pose';
-export { LIMITS, SPECIES, type Kind, type Species } from './species';
 export { forward, type V3 } from './vec';
 export { water } from './water';
-export type { Ball, MindWorld } from './field';
+export type { MindWorld } from './field';
 export type { Flake } from './food';
-
-const HALF_WIDTH = TANK.width / 2;
 
 /** Longest frame simulated in full, in seconds; anything beyond it is dropped. */
 const MAX_FRAME = 0.25;
@@ -60,7 +56,11 @@ export class Mind {
   };
 
   // Shared with the behaviour files, not meant for the rest of the app.
-  /** What the clownfish keep clear of; and the same with the torch coral, for all others. */
+  /** Glass, sand and surface. */
+  readonly walls: Wall[];
+  /** The host coral as one ball. */
+  readonly hostBall: Ball;
+  /** What the clownfish keep clear of; and the same with the host coral, for all others. */
   readonly rock: Field;
   readonly rockAndHost: Field;
   readonly rnd: () => number;
@@ -73,26 +73,30 @@ export class Mind {
     readonly seed = 1,
     start = 0,
   ) {
-    const { host, solids } = world;
+    const { size, host, solids, stock } = world;
     this.time = start;
     this.rnd = random(seed * 6151 + 3);
+    this.walls = wallsOf(size);
+    this.hostBall = [host.at[0], host.top - host.radius * 0.5, host.at[2], host.radius + 0.025];
     this.rock = new Field(solids);
-    this.rockAndHost = new Field([
-      ...solids,
-      [host.at[0], host.top - host.radius * 0.5, host.at[2], host.radius + 0.025],
-    ]);
-    // species and total length in metres
-    const stock: [Kind, number][] = [
-      ['clownfish', 0.08],
-      ['clownfish', 0.06],
-      ['tang', 0.14],
-      ...Array.from({ length: 7 }, () => ['chromis', 0.055 + 0.015 * this.rnd()] as [Kind, number]),
-    ];
-    stock.forEach(([kind, length], id) => this.fish.push(new Fish(id, kind, length, seed)));
+    this.rockAndHost = new Field([...solids, this.hostBall]);
+    // all lengths are drawn before the first fish is made: the order of draws decides every life
+    const lengths = stock.map((group) => this.drawLengths(group.lengths));
+    stock.forEach(({ kind, species }, i) => {
+      for (const length of lengths[i])
+        this.fish.push(new Fish(this.fish.length, kind, species, length, seed));
+    });
     this.school.home = this.findSchoolHome();
     this.school.c = [...this.school.home];
     this.school.goal = [...this.school.home];
     for (const fish of this.fish) this.place(fish);
+  }
+
+  /** The length of every fish in a group, in metres. */
+  private drawLengths(lengths: Lengths): number[] {
+    if (Array.isArray(lengths)) return lengths;
+    const { count, from, to } = lengths;
+    return Array.from({ length: count }, () => from + tidy(to - from) * this.rnd());
   }
 
   /** The school's home: open midwater, away from the clownfish. */
@@ -156,14 +160,15 @@ export class Mind {
 
   /** A random open place in this fish's part of the tank, with this much room. */
   somewhere(fish: Fish, room: number): V3 {
+    const { width, depth } = this.world.size;
     const field = this.fieldFor(fish);
     const margin = 0.03 + fish.TL * 0.45;
     let point: V3 = [0, 0.4, -0.25];
     for (let i = 0; i < 24; i++) {
       point = [
-        fish.range(-HALF_WIDTH + margin, HALF_WIDTH - margin),
-        fish.range(TANK.sand + 0.05 + fish.TL * 0.2, 0.44),
-        fish.range(-TANK.depth + margin * 0.8, -margin * 0.8),
+        fish.range(-width / 2 + margin, width / 2 - margin),
+        fish.range(SAND_DEPTH + 0.05 + fish.TL * 0.2, 0.44),
+        fish.range(-depth + margin * 0.8, -margin * 0.8),
       ];
       if (field.at(point).d > room) return point;
     }
@@ -178,11 +183,12 @@ export class Mind {
       const solid = field.at(point);
       if (solid.d < room) point = add(point, solid.n, room - solid.d);
     }
+    const { width, depth, water } = this.world.size;
     const margin = fish.S.wall * 0.6 + fish.TL * 0.3;
     return [
-      clamp(point[0], -HALF_WIDTH + margin, HALF_WIDTH - margin),
-      clamp(point[1], TANK.sand + 0.02 + fish.TL * 0.2, TANK.water - 0.03 - fish.TL * 0.2),
-      clamp(point[2], -TANK.depth + margin, -margin),
+      clamp(point[0], -width / 2 + margin, width / 2 - margin),
+      clamp(point[1], SAND_DEPTH + 0.02 + fish.TL * 0.2, water - 0.03 - fish.TL * 0.2),
+      clamp(point[2], -depth + margin, -margin),
     ];
   }
 
@@ -190,7 +196,7 @@ export class Mind {
   findNook(fish: Fish): V3 {
     const { host } = this.world;
     if (fish.kind === 'clownfish') return host.at;
-    const wantedGap = fish.kind === 'tang' ? 0.045 : 0.02;
+    const wantedGap = fish.species.habits.bedGap;
     let best = -1e9;
     let nook: V3 = [fish.range(-0.4, 0.4), 0.12, -0.42];
     for (let i = 0; i < 900; i++) {
@@ -247,7 +253,7 @@ export class Mind {
       for (const [along, radius] of probes) {
         const solid = this.rock.at(add(fish.p, nose, along * TL));
         if (solid.d < radius * TL) fish.p = add(fish.p, solid.n, radius * TL - solid.d);
-        for (const wall of WALLS) {
+        for (const wall of this.walls) {
           // a fish is taller than it is wide, so its middle keeps further from sand and surface
           const margin = along ? 0.05 * TL + 0.003 : (wall.n[1] ? 0.24 : 0.12) * TL;
           const gap = dot(add(fish.p, nose, along * TL), wall.n) - wall.at - margin;
@@ -338,9 +344,7 @@ export class Mind {
     if (flee(this, fish)) return;
     if (sleep(this, fish)) return;
     if (fish.seen > 0 && this.time > fish.seen && eat(this, fish, THINK_STEP)) return;
-    if (fish.kind === 'chromis') hang(this, fish);
-    else if (fish.kind === 'tang') roam(this, fish);
-    else stayHome(this, fish);
+    fish.species.day(this, fish);
   }
 
   // ------------------------------------------------------------ for the tentacles
@@ -358,7 +362,7 @@ export class Mind {
       const distance = dist(p, at);
       if (distance > reach) continue;
       const nose = forward(pose.yaw, pose.pitch);
-      const girth = fish.S.girth * fish.TL * (fish.kind === 'clownfish' ? 1.35 : 1);
+      const girth = fish.S.girth * fish.TL * fish.S.parts;
       for (const [along, share] of BODY_SPHERES)
         found.push({
           // the small extra keeps the spheres of one fish in order, middle first

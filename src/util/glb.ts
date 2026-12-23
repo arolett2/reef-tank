@@ -7,7 +7,16 @@ import { later } from './detail';
 MeshoptDecoder.useWorkers?.(2); // unpacking happens beside the picture, not in its way
 
 /** Reads both the original models and the packed ones made by tools/pack.mjs. */
-export const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+
+/** The scene inside a GLB. If it cannot be read, the error names the file. */
+export async function loadScene(url: string) {
+  try {
+    return (await loader.loadAsync(url)).scene;
+  } catch (cause) {
+    throw new Error(`${url} is missing or cannot be read`, { cause });
+  }
+}
 
 /** One mesh of a model, with its pictures as plain, unconverted data. */
 export interface Piece {
@@ -23,10 +32,10 @@ export interface Piece {
  * `mask`.
  */
 export async function loadPieces(url: string): Promise<Piece[]> {
-  const model = await loader.loadAsync(url);
+  const scene = await loadScene(url);
   const pieces: Piece[] = [];
-  model.scene.updateMatrixWorld(true);
-  model.scene.traverse((object: any) => {
+  scene.updateMatrixWorld(true);
+  scene.traverse((object: any) => {
     if (!object.isMesh) return;
     const { map, normalMap, roughnessMap } = object.material;
     const geo = object.geometry as THREE.BufferGeometry;
@@ -103,12 +112,3 @@ export async function loadPair(
     },
   };
 }
-
-/**
- * Whether a file is there. A development server answers a missing file with the start page, so HTML
- * means no.
- */
-export const exists = async (url: string) => {
-  const response = await fetch(url, { method: 'HEAD' });
-  return response.ok && !(response.headers.get('content-type') ?? '').includes('text/html');
-};

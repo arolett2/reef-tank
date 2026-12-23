@@ -1,4 +1,4 @@
-// Test page: the tank with stand-in rocks, the fish, and plots of where they went and how fast. Not part
+// Test page: the home reef's glass with plain round rocks, the fish, and plots of where they went and how fast. Not part
 // of the app.
 //   fish.html?close=0  follow fish 0 closely   &reach=0.13  metres from the glass
 //             &flat=1  no post-processing      &off=a,b     leave out steps of the post-processing
@@ -6,16 +6,24 @@
 //             &nomirror                        &still       do not run; tools step the clock
 import * as THREE from 'three/webgpu';
 import { LeanIn } from '../controls';
-import { loadTorch } from '../coral/torch';
+import { CORALS } from '../coral/species';
+import { loadFish } from '../fish/drawing/load-fish';
+import type { Mind } from '../fish/mind';
+import { stockFor } from '../fish/species';
 import { flow } from '../life-flow';
 import { InTank, WATER_N } from '../render/glass';
+import { VIEWER } from '../render/layers';
 import { buildPipeline } from '../render/pipeline';
 import { MIXES } from '../render/reef-light';
+import { setGlassOutline } from '../render/stage';
+import { newFrame } from '../render/three-private';
 import { ReefLights } from '../render/water';
-import { buildShell, VIEWER_ONLY, waterVeil } from '../scene/shell';
-import { TANK, VIEWS } from '../tank';
-import { loadFish } from './body';
-import type { Ball, Kind } from './mind';
+import type { Ball, TankContext } from '../scene/part';
+import { buildShell, waterVeil } from '../scene/shell';
+import { SAND_DEPTH } from '../tank';
+import { homeReef } from '../tanks/home-reef';
+
+const { size, lamp, views } = homeReef;
 
 /** Line colour of each fish in the plots. */
 const COLOURS = [
@@ -31,7 +39,7 @@ const COLOURS = [
   '#b5f06a',
 ];
 
-/** Stand-in rocks: centre and radius, metres. The last two are the torch coral's foot. */
+/** The rocks: centre and radius, metres. The last two are the torch coral's foot. */
 const ROCKS: Ball[] = [
   [-0.3, 0.12, -0.28, 0.12],
   [-0.12, 0.1, -0.33, 0.1],
@@ -41,8 +49,8 @@ const ROCKS: Ball[] = [
   [0.06, 0.08, -0.22, 0.05],
   [0.06, 0.12, -0.22, 0.04],
 ];
-/** The torch coral's crown, home of the clownfish. */
-const HOST = { at: new THREE.Vector3(0.06, 0.18, -0.22), radius: 0.07, top: 0.205 };
+/** Where the torch coral stands, home of the clownfish. */
+const TORCH_AT = new THREE.Vector3(0.06, 0.105, -0.22);
 
 const STEPS_PER_SECOND = 60;
 
@@ -81,17 +89,17 @@ function addGround(scene: THREE.Scene) {
     scene.add(mesh);
   };
   add(
-    new THREE.BoxGeometry(TANK.width, TANK.sand, TANK.depth, 48, 1, 32),
+    new THREE.BoxGeometry(size.width, SAND_DEPTH, size.depth, 48, 1, 32),
     0,
-    TANK.sand / 2,
-    -TANK.depth / 2,
+    SAND_DEPTH / 2,
+    -size.depth / 2,
     new Material({ color: 0xcfc7b8, roughness: 1 } as any) as any,
   );
   for (const [x, y, z, r] of ROCKS) add(new THREE.IcosahedronGeometry(r, 5), x, y, z);
 }
 
 /** Front view, top view, and speed over time, as a PNG data URL. `only` picks fish by number. */
-function plotTracks(tracks: Sample[][], kinds: Kind[], seconds: number, only?: number[]) {
+function plotTracks(tracks: Sample[][], { fish, world }: Mind, seconds: number, only?: number[]) {
   const canvas = document.createElement('canvas');
   canvas.width = 1800;
   canvas.height = 1500;
@@ -112,13 +120,13 @@ function plotTracks(tracks: Sample[][], kinds: Kind[], seconds: number, only?: n
 
   const samples = Math.round(seconds * STEPS_PER_SECOND);
   const ids = only ?? tracks.map((_, i) => i);
-  const px = (x: number) => left + (x + 0.6) * scale;
-  const frontY = (y: number) => frontTop + (0.55 - y) * scale;
-  const aboveY = (z: number) => aboveTop + (z + 0.5) * scale;
+  const px = (x: number) => left + (x + size.width / 2) * scale;
+  const frontY = (y: number) => frontTop + (size.water - y) * scale;
+  const aboveY = (z: number) => aboveTop + (z + size.depth) * scale;
 
   g.strokeStyle = '#38424c';
-  g.strokeRect(left, frontTop, 1.2 * scale, 0.55 * scale);
-  g.strokeRect(left, aboveTop, 1.2 * scale, 0.5 * scale);
+  g.strokeRect(left, frontTop, size.width * scale, size.water * scale);
+  g.strokeRect(left, aboveTop, size.width * scale, size.depth * scale);
   g.fillStyle = '#232b33';
   for (const [x, y, z, r] of ROCKS) {
     g.beginPath();
@@ -128,7 +136,7 @@ function plotTracks(tracks: Sample[][], kinds: Kind[], seconds: number, only?: n
   }
   g.fillStyle = '#5a4634';
   g.beginPath();
-  g.arc(px(HOST.at.x), aboveY(HOST.at.z), HOST.radius * scale, 0, 7);
+  g.arc(px(world.host.at[0]), aboveY(world.host.at[2]), world.host.radius * scale, 0, 7);
   g.fill();
 
   const line = (track: Sample[], x: (q: Sample, k: number) => number, y: (q: Sample) => number) => {
@@ -177,7 +185,7 @@ function plotTracks(tracks: Sample[][], kinds: Kind[], seconds: number, only?: n
       g.globalAlpha = 1;
     });
     g.font = '16px system-ui';
-    g.fillText(`${id} ${kinds[id]}`, chartLeft, base - height * 0.72);
+    g.fillText(`${id} ${fish[id].kind}`, chartLeft, base - height * 0.72);
   });
 
   g.fillStyle = '#c7d0d8';
@@ -193,32 +201,33 @@ async function start() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x01030a);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.02, 4);
-  camera.layers.enable(VIEWER_ONLY);
-  const lights = new ReefLights();
+  camera.layers.enable(VIEWER);
+  const lights = new ReefLights(size, lamp);
   scene.add(lights.group);
   lights.setMix(MIXES[(params.get('light') ?? 'day') as keyof typeof MIXES]);
-  (scene as any).fogNode = waterVeil(lights);
-  buildShell(scene, lights, { mirrors: !params.has('nomirror') });
+  const context: TankContext = { size, renderer, lights, startTime: 0 };
+  (scene as any).fogNode = waterVeil(context);
+  setGlassOutline(size);
+  scene.add(buildShell(context, lamp, { mirrors: !params.has('nomirror') }).object);
   addGround(scene);
-  const torch = await loadTorch(lights);
-  torch.mesh.position.set(0.06, 0.105, -0.22);
-  scene.add(torch.mesh);
-  torch.warm(renderer, 0);
-  const fish = await loadFish({ lights, solids: ROCKS, host: HOST });
-  scene.add(fish.group);
+  const model = await CORALS.torch.load(context);
+  const torch = await model.plant({ at: TORCH_AT, turn: new THREE.Euler() }, 1, () => 0);
+  scene.add(torch.object);
+  const fish = await loadFish(context, { stock: stockFor(homeReef.fish), solids: ROCKS, host: torch.host! });
+  scene.add(fish.object);
   if (params.has('night')) fish.setNight(1);
   const post = params.has('flat')
     ? { render: () => renderer.render(scene, camera) }
     : buildPipeline(renderer, scene, camera, new Set((params.get('off') ?? '').split(',')), lights.eye);
 
-  const lean = new LeanIn(camera, renderer.domElement);
+  const lean = new LeanIn(camera, renderer.domElement, size, views.wide);
   lean.spots = [...fish.spots];
-  const { eye, target, fov } = VIEWS.wide;
+  const { eye, target, fov } = views.wide;
   lean.jump(eye, target, fov);
   // A click that passes through the water's surface drops food there.
   lean.onClick = (origin, dir) => {
-    const k = (TANK.water - origin.y) / dir.y;
-    if (dir.y > 0 && origin.z + dir.z * k > -TANK.depth) {
+    const k = (size.water - origin.y) / dir.y;
+    if (dir.y > 0 && origin.z + dir.z * k > -size.depth) {
       fish.feed(origin.x + dir.x * k, Math.max(origin.z + dir.z * k, -0.4));
       return true;
     }
@@ -236,7 +245,6 @@ async function start() {
   let reach = Number(params.get('reach') ?? 0.13); // metres from the glass when following
   let clock = 0;
   let frames = 0;
-  const centre = new THREE.Vector3();
   const track: Sample[][] = fish.mind.fish.map(() => []);
 
   const followClosely = () => {
@@ -252,35 +260,21 @@ async function start() {
   /** Move on by dt and draw; the capture tool calls this so a strip is evenly spaced in tank time. */
   const frame = (dt: number, draw = true) => {
     clock += dt;
-    fish.update(dt, clock);
+    const moment = { renderer, time: clock, dt };
+    fish.update(moment);
     fish.mind.fish.forEach((f, i) => track[i].push({ p: [...f.p], u: f.u, s: f.state }));
     if (!draw) return;
-    // fish push the torch's tentacles aside; it wants them relative to itself
-    centre.copy(HOST.at);
-    fish.bodiesNear(centre, torch.bodies);
-    for (const body of torch.bodies)
-      if (body.w) {
-        body.x -= torch.mesh.position.x;
-        body.y -= torch.mesh.position.y;
-        body.z -= torch.mesh.position.z;
-      }
     if (close >= 0) followClosely();
     else lean.update(dt, clock, 0);
     flow.time.value = clock;
-    torch.update(renderer, clock);
+    torch.update?.(moment);
     lights.update(renderer, clock);
-    (renderer as any)._nodes.nodeFrame.update();
+    newFrame(renderer);
     post.render();
     frames++;
   };
 
-  const plot = (seconds: number, only?: number[]) =>
-    plotTracks(
-      track,
-      fish.mind.fish.map((f) => f.kind),
-      seconds,
-      only,
-    );
+  const plot = (seconds: number, only?: number[]) => plotTracks(track, fish.mind, seconds, only);
 
   let last = performance.now();
   /** Starts or stops running in real time. */

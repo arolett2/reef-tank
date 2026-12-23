@@ -2,13 +2,14 @@
 // Serve both first:
 //   node tools/share.mjs 5348 <old folder>
 //   node tools/share.mjs 5346 <new folder>
+//   node tools/compare-programs.mjs [--old 5348] [--new 5346]
 // Programs found in only one build are written to artifacts/only-old.txt and
 // artifacts/only-new.txt.
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { launchBrowser, waitForTank } from './browser.mjs';
+import { launchBrowser, option, waitForTank } from './browser.mjs';
 
-const OLD_PORT = 5348;
-const NEW_PORT = 5346;
+const OLD_PORT = option('old', 5348);
+const NEW_PORT = option('new', 5346);
 
 const browser = await launchBrowser();
 

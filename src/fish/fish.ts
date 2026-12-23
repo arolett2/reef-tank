@@ -1,9 +1,9 @@
 // One fish: its body, how it steers towards a goal, and how it moves.
 // Behaviour files set a goal with go(); steer() turns that into a wish; move() carries it out.
-import { WALLS, type Field } from './field';
+import type { Field, Wall } from './field';
 import type { Mind } from './mind';
 import { CH, type Pose } from './pose';
-import { LIMITS, SPECIES, type Kind, type Species } from './species';
+import type { Body, FishSpecies, Habits } from './species/species';
 import {
   RAD,
   TAU,
@@ -30,6 +30,16 @@ export const STEP = 1 / 60;
 /** A fish thinks and steers on every third step, 20 times a second. */
 export const THINK_EVERY = 3;
 export const THINK_STEP = THINK_EVERY * STEP;
+
+/**
+ * What no fish exceeds, by urgency: 0 calm, 1 hurry, 2 escape. Turn rates (radians per second) are
+ * from docs/m0/FISH.md section 5; accelerations (TL per second squared) are ours, it gives none.
+ */
+export const LIMITS = {
+  turn: [90 * RAD, 300 * RAD, 1500 * RAD],
+  pitchRate: [70 * RAD, 200 * RAD, 700 * RAD],
+  accel: [4, 14, 90],
+} as const;
 
 /** With no headway for this many seconds a fish backs out of where it is. */
 const NO_HEADWAY_SECONDS = 2.5;
@@ -165,16 +175,20 @@ export class Fish {
   private headwayAt: V3 = [0, 9, 0];
   private headwayTime = 0;
   private backingUntil = -1;
-  readonly S: Species;
+  /** How this fish moves and eats, from its species. */
+  readonly S: Body & Pick<Habits, 'notice' | 'appetite'>;
 
   constructor(
     readonly id: number,
-    readonly kind: Kind,
+    /** Key of the species in its list. */
+    readonly kind: string,
+    readonly species: FishSpecies,
     /** Total length in metres. */
     readonly TL: number,
     seed: number,
   ) {
-    this.S = SPECIES[kind];
+    const { notice, appetite } = species.habits;
+    this.S = { ...species.body, notice, appetite };
     this.rnd = random(seed * 7919 + id * 104729 + 17);
     for (let i = 0; i < 4; i++) this.rnd();
     this.ph = Array.from({ length: 10 }, () => this.rnd() * TAU);
@@ -311,11 +325,11 @@ export class Fish {
     const toTarget = sub(this.nextPoint(mind), this.p);
     const distance = len(toTarget);
     const nose = this.dir;
-    const { heading, room } = this.avoid(mind.fieldFor(this), unit(toTarget), nose);
+    const { heading, room } = this.avoid(mind.fieldFor(this), mind.walls, unit(toTarget), nose);
 
     const course = unit(add(heading, away, 0.9));
     course[1] += this.wob(2, t, 4.3) * 0.05;
-    const weave = this.wob(3, t, 5.1) * (this.kind === 'tang' ? 0.17 : 0.1);
+    const weave = this.wob(3, t, 5.1) * this.S.weave;
     this.wishYaw = Math.hypot(course[0], course[2]) > 0.12 ? yawOf(course) + weave : this.yaw;
     const rise = unit(course)[1];
     const maxPitch = this.steepest(Math.abs(toTarget[1]) / distance);
@@ -369,7 +383,7 @@ export class Fish {
    * Near a surface the part of the wish that points into it is removed, so the fish slides along,
    * and a push outward is added. `room` (0.2..1) says how far to slow down.
    */
-  private avoid(field: Field, wish: V3, nose: V3): { heading: V3; room: number } {
+  private avoid(field: Field, walls: Wall[], wish: V3, nose: V3): { heading: V3; room: number } {
     const { S, TL } = this;
     // a feeding fish dares to go closer
     const caution = this.state === 'feed' ? 0.25 : 1;
@@ -390,7 +404,7 @@ export class Fish {
         if (ahead) room = Math.min(room, clamp(gap / comfort + 0.25, 0.2, 1));
       }
 
-      for (const wall of WALLS) {
+      for (const wall of walls) {
         const wallGap = dot(probe, wall.n) - wall.at - S.wall * caution;
         // sand and surface matter from half as far as the glass
         const wallComfort = 0.08 * (wall.n[1] ? 0.5 : 1);
@@ -406,12 +420,11 @@ export class Fish {
 
   /** Largest climb or dive angle; `steepness` is 0 for a level goal, 1 for one overhead. */
   private steepest(steepness: number): number {
-    const isTang = this.kind === 'tang';
-    // on the way to bed the tang may tilt as far as it needs to
+    const { S } = this;
     const toBed = this.intent.at === this.nook || this.intent.at === this.door;
     // steep only when the goal is right above or below
-    const extra = (isTang && !toBed ? 0.5 : 0.8) * smooth(0.65, 0.95, steepness);
-    return this.S.pitch * (isTang && toBed ? 1.6 : 1) * (1 + extra);
+    const extra = (toBed ? S.bedExtra : S.steepExtra) * smooth(0.65, 0.95, steepness);
+    return S.pitch * (toBed ? S.bedTilt : 1) * (1 + extra);
   }
 
   // ------------------------------------------------------------ moving
@@ -565,11 +578,11 @@ export class Fish {
     const turnLeft = Math.max(motion.turn, 0);
     const turnRight = Math.max(-motion.turn, 0);
 
-    // a sleeping chromis fans its fins twice as fast
-    const fanning = 1 + (this.asleep && this.kind === 'chromis' ? 1 : 0);
+    const { asleepBeat, asleepFanning = 1 } = this.species.habits;
+    const fanning = this.asleep ? asleepFanning : 1;
     const hz =
-      this.asleep && this.kind === 'tang'
-        ? 0.33
+      this.asleep && asleepBeat !== undefined
+        ? asleepBeat
         : Math.min(S.pec[0] + S.pec[1] * speed, S.pec[2]) * this.pace * fanning;
     this.pecHz = follow(this.pecHz, hz, STEP, 0.15);
     const halfBeat = S.alternate ? 0.5 * smooth(1.1, 0.7, speed) : 0;
@@ -605,8 +618,7 @@ export class Fish {
         ? 0
         : Math.max(smooth(S.tail[0], S.tail[1], speed), smooth(1.5, 6, this.accel) * 0.9);
     let beat = Math.max(1, 1.6 * speed + Math.max(this.accel, 0) * 0.12);
-    if (this.kind === 'clownfish') {
-      // a clownfish waddles: its tail never quite rests
+    if (S.waddles) {
       const waddle = this.asleep ? 0.06 : 0.27 + 0.1 * this.wob(8, t, 5.3);
       gain = gliding ? 0.12 : Math.max(gain * 1.15, waddle * (1 + 0.6 * smooth(0.1, 0.6, speed)));
       beat = Math.max(1.5 + 0.9 * speed, beat);

@@ -2,15 +2,8 @@
 import { restInCoral } from './clownfish';
 import type { Fish } from './fish';
 import type { Mind } from './mind';
-import type { Kind } from './species';
-import { RAD, dist } from './vec';
+import { dist } from './vec';
 
-/** Earliest and latest bedtime, in seconds after the light goes out. */
-const BEDTIME: Record<Kind, [number, number]> = {
-  chromis: [3, 25],
-  tang: [20, 40],
-  clownfish: [8, 25],
-};
 /** A fish that has not reached its bed after this many seconds looks for another one. */
 const GIVE_UP_BED_SECONDS = 25;
 
@@ -18,7 +11,7 @@ const GIVE_UP_BED_SECONDS = 25;
 export function sleep(mind: Mind, fish: Fish): boolean {
   const t = mind.time;
   const isNight = mind.night > 0.5;
-  if (isNight && fish.bedAt < 0) fish.bedAt = t + fish.range(...BEDTIME[fish.kind]);
+  if (isNight && fish.bedAt < 0) fish.bedAt = t + fish.range(...fish.species.habits.bedtime);
   if (!isNight && fish.bedAt >= 0) wake(fish);
   if (fish.bedAt < 0 || t <= fish.bedAt) return false;
 
@@ -55,7 +48,7 @@ function restInNook(mind: Mind, fish: Fish) {
     fish.count = fish.yaw + fish.range(-0.5, 0.5);
   }
   if (fish.asleep) {
-    fish.go(fish.nook, speed, { face: fish.count, roll: fish.kind === 'tang' ? 7 * RAD : 0 });
+    fish.go(fish.nook, speed, { face: fish.count, roll: fish.species.habits.bedRoll });
     return;
   }
   const radius = fish.S.girth * fish.TL * 0.9;

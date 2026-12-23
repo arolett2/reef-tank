@@ -1,6 +1,7 @@
 // Reads tables of numbers (polyp positions, tentacle chains and the like) made by the asset
 // scripts.
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { fetchFile } from './fetch-file';
 
 /**
  * Where each table lies in the file, as written by the asset scripts: byte offset and dimensions.
@@ -12,20 +13,14 @@ type Layout = Record<string, { offset: number; shape: number[] }>;
  */
 type Packed = Record<string, { at: number; size: number; count: number; stride: number; filter?: string }>;
 
-const fetchOk = async (url: string) => {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  return response;
-};
-
 /**
  * Loads a <name>.json + <name>.bin pair written by the asset scripts. `array(name)` gives one of
  * its tables.
  */
 export async function loadBlob<M extends { layout: Layout; packed?: Packed }>(base: string) {
   const [meta, buffer] = await Promise.all([
-    fetchOk(`${base}.json`).then((response) => response.json() as Promise<M>),
-    fetchOk(`${base}.bin`).then((response) => response.arrayBuffer()),
+    fetchFile(`${base}.json`).then((response) => response.json() as Promise<M>),
+    fetchFile(`${base}.bin`).then((response) => response.arrayBuffer()),
   ]);
   await MeshoptDecoder.ready;
   const array = (name: string) => {

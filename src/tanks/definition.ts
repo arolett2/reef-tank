@@ -1,0 +1,26 @@
+// What a tank is made of: one object of type TankDefinition says how big the glass is and what
+// stands and swims in it. Every part of the tank defines its own share of it.
+import type { CoralPlace } from '../coral/species';
+import type { FishGroup } from '../fish/species';
+import type { Hour } from '../render/reef-light';
+import type { LampSetup } from '../render/water';
+import type { RockPlace } from '../scene/aquascape';
+import type { EquipmentPlace } from '../scene/hardware';
+import type { TankSize, View } from '../tank';
+
+export interface TankDefinition {
+  size: TankSize;
+  /** Lamp setting to start with. */
+  start: Hour;
+  lamp: LampSetup;
+  /** Order matters: a later rock may lie on an earlier one. */
+  rocks: RockPlace[];
+  /** The coral the clownfish live in. Every tank needs one. */
+  host: CoralPlace;
+  corals: CoralPlace[];
+  /** Order matters: it decides the random numbers each fish gets. */
+  fish: FishGroup[];
+  equipment: EquipmentPlace[];
+  /** `wide` is the opening view; the others are for screenshots (?view=name). */
+  views: { wide: View; [name: string]: View };
+}

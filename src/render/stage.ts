@@ -5,7 +5,7 @@
  */
 import { Node, NodeMaterial } from 'three/webgpu';
 import { cameraPosition, float, nodeObject, renderGroup, screenUV, select, uniform } from 'three/tsl';
-import { TANK } from '../tank';
+import type { TankSize } from '../tank';
 
 /** A uniform with one copy for the whole frame, not one for each thing drawn. */
 const frameUniform = (value: number) => (uniform(value) as any).setGroup(renderGroup);
@@ -41,11 +41,19 @@ export const split = frameUniform(0);
 /** Plain settings read by the CPU side. `light` keeps the far-away models on even close up. */
 export const tune = { speed: 1, swim: 1, light: false };
 
+const waterHeight = frameUniform(0);
+const halfWidth = frameUniform(0);
+/** Tells the switches how large the tank is. Call it once, before the tour can open. */
+export function setGlassOutline(size: TankSize) {
+  waterHeight.value = size.water;
+  halfWidth.value = size.width / 2;
+}
+
 // A mirror's own picture is stored left to right. Its camera is the one that stands outside the glass
 // outline.
 const mirrored = (cameraPosition as any).y
-  .greaterThan(TANK.water)
-  .or((cameraPosition as any).x.abs().greaterThan(TANK.width / 2));
+  .greaterThan(waterHeight)
+  .or((cameraPosition as any).x.abs().greaterThan(halfWidth));
 const finished = select(mirrored, (screenUV as any).x.oneMinus(), (screenUV as any).x).lessThan(split) as any;
 
 /** Strength of a layer that belongs in the finished picture. Fragment stage only. */

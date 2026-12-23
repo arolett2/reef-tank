@@ -38,7 +38,8 @@ export function moveSchool(mind: Mind) {
 
 function chooseGoal(mind: Mind) {
   const { school } = mind;
-  const leader = mind.fish.find((fish) => fish.kind === 'chromis')!; // lends its random numbers
+  const leader = mind.fish.find((fish) => fish.kind === 'chromis'); // lends its random numbers
+  if (!leader) return; // no school in this tank
   school.next = leader.range(25, 60);
   let best = -1e9;
   for (let i = 0; i < 16; i++) {

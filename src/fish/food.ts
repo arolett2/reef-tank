@@ -1,22 +1,19 @@
 // Food: how flakes fall into the tank and drift, and how a fish hunts them.
-import { TANK } from '../tank';
+import { SAND_DEPTH, tidy } from '../tank';
 import { aboveHost } from './clownfish';
 import { STEP, type Fish } from './fish';
 import type { Mind } from './mind';
-import type { Kind } from './species';
 import { TAU, add, clamp, dist, dot, follow, len, mix, smooth, sub, unit, type V3 } from './vec';
 import { water } from './water';
 
 /** Most flakes that can be in the tank at once. */
-const MAX_FLAKES = 128;
+export const MAX_FLAKES = 128;
 /** Seconds that a settled flake stays before it is gone. */
-const SETTLED_SECONDS = 14;
+export const SETTLED_SECONDS = 14;
 /** Seconds after feeding at which every fish loses interest. */
 const INTEREST_SECONDS = 75;
 /** Distance from the middle of a fish to its mouth, in TL. */
 const MOUTH = 0.46;
-/** Speed of the dash for a flake, in TL per second. */
-const DASH_SPEED: Record<Kind, number> = { clownfish: 2.4, tang: 1.7, chromis: 3 };
 
 export interface Flake {
   /** Position and velocity. */
@@ -62,7 +59,7 @@ function dropFlake(mind: Mind, pinch: Pinch) {
   const flake: Flake = {
     p: [
       clamp(pinch.x + Math.cos(angle) * radius, -0.53, 0.53),
-      TANK.water - 0.003,
+      mind.world.size.water - 0.003,
       clamp(pinch.z + Math.sin(angle) * radius * 0.8, -0.45, -0.05),
     ],
     v: [0, 0, 0],
@@ -105,7 +102,7 @@ function drift(mind: Mind, flake: Flake) {
   }
   flake.p[0] = clamp(flake.p[0], -0.56, 0.56);
   flake.p[2] = clamp(flake.p[2], -0.47, -0.03);
-  if (flake.p[1] < TANK.sand + 0.002 || mind.rock.at(flake.p).d < 0.002) flake.settled = STEP;
+  if (flake.p[1] < SAND_DEPTH + 0.002 || mind.rock.at(flake.p).d < 0.002) flake.settled = STEP;
 }
 
 // ------------------------------------------------------------ eating
@@ -137,7 +134,7 @@ export function eat(mind: Mind, fish: Fish, dt: number): boolean {
   if (fish.count > 0) {
     // chewing, moving off with it
     fish.count -= dt;
-    fish.go(fish.spot, fish.kind === 'clownfish' ? 1.4 : 0.6, { urgency: 0.4 });
+    fish.go(fish.spot, fish.S.chewing, { urgency: 0.4 });
     return true;
   }
 
@@ -171,7 +168,7 @@ function claimedFlake(mind: Mind, fish: Fish): Flake | undefined {
   return flake && isAdrift(flake) && flake.claimed === fish.id ? flake : undefined;
 }
 
-/** Eat the flake and move off; a clownfish often carries it home. */
+/** Eat the flake and move off, or carry it home. */
 function snap(mind: Mind, fish: Fish, flake: Flake) {
   flake.alive = false;
   fish.chew = 0.15;
@@ -184,7 +181,8 @@ function snap(mind: Mind, fish: Fish, flake: Flake) {
     fish,
     add(onward, [fish.range(-0.05, 0.05), fish.range(-0.05, 0.0), fish.range(-0.05, 0.05)]),
   );
-  if (fish.kind === 'clownfish' && fish.rnd() < 0.45) {
+  const { carriesHome } = fish.species.habits;
+  if (carriesHome && fish.rnd() < carriesHome) {
     fish.spot = aboveHost(mind, fish, 0.4);
     fish.count = fish.range(1.5, 3);
   }
@@ -193,6 +191,9 @@ function snap(mind: Mind, fish: Fish, flake: Flake) {
 /** The best flake nobody else is after: near, and rather ahead than behind. */
 function chooseFlake(mind: Mind, fish: Fish, mouth: V3): Flake | undefined {
   const nose = fish.dir;
+  const { surfaceShy } = fish.species.habits;
+  /** Above this height it would rather not go. */
+  const ceiling = surfaceShy ? tidy(mind.world.size.water - surfaceShy) : Infinity;
   let chosen: Flake | undefined;
   let lowest = 1e9;
   mind.flakes.forEach((flake, i) => {
@@ -202,8 +203,7 @@ function chooseFlake(mind: Mind, fish: Fish, mouth: V3): Flake | undefined {
     const distance = len(path);
     const cost =
       distance * (1.5 - (0.6 * dot(nose, path)) / (distance || 1)) +
-      // the tang does not like to come right up to the surface
-      (fish.kind === 'tang' ? Math.max(0, flake.p[1] - 0.47) : 0) +
+      Math.max(0, flake.p[1] - ceiling) +
       // a small fixed taste of its own, so that not all fish pick the same one
       0.03 * Math.abs(Math.sin(i * 12.9 + fish.id * 7));
     if (cost < lowest) {
@@ -236,5 +236,5 @@ function dash(fish: Fish, mouth: V3, flake: Flake) {
   const aim = add(add(flake.p, flake.v, leadSeconds), direction, -0.3 * fish.TL);
   const offAngle = Math.acos(clamp(dot(direction, fish.dir), -1, 1));
   const slowdown = distance < fish.TL ? mix(0.75, 0.3, smooth(0.3, 1.2, offAngle)) : 1;
-  fish.go(aim, DASH_SPEED[fish.kind] * slowdown, { urgency: 1, through: true });
+  fish.go(aim, fish.S.dash * slowdown, { urgency: 1, through: true });
 }

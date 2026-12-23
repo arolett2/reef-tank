@@ -1,9 +1,16 @@
 // Fish behaviour, checked by simulating minutes of tank life without drawing anything.
 import { describe, expect, test } from 'vitest';
 import { CH, LIMITS, Mind, STEP } from '../src/fish/mind';
-import type { Ball, Fish, MindWorld, Pose, V3 } from '../src/fish/mind';
+import type { Fish, MindWorld, Pose, V3 } from '../src/fish/mind';
+import { stockFor } from '../src/fish/species';
+import type { Ball } from '../src/scene/part';
 import { insideTank } from '../src/tank';
+import { homeReef } from '../src/tanks/home-reef';
 import reef from './reef-solids.json';
+
+/** The size of the app's tank and the fish in it. */
+const { size } = homeReef;
+const stock = stockFor(homeReef.fish);
 
 /** A small made-up reef: four big balls and a mound of little ones. */
 const world = (): MindWorld => {
@@ -23,10 +30,10 @@ const world = (): MindWorld => {
       0.022,
     ]);
   }
-  return { solids, host: { at: [0.06, 0.17, -0.22], radius: 0.07, top: 0.2 } };
+  return { size, stock, solids, host: { at: [0.06, 0.17, -0.22], radius: 0.07, top: 0.2 } };
 };
 /** The reef of the app, saved by tools/fish-track.mjs. */
-const realReef = reef as unknown as MindWorld;
+const realReef = { ...reef, size, stock } as unknown as MindWorld;
 
 const distance = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const blankPose = () => Object.fromEntries(CH.map((channel) => [channel, 0])) as Pose;
@@ -70,7 +77,7 @@ function watch(fps: number) {
     for (const fish of mind.fish) {
       mind.pose(fish.id, pose);
       if (!CH.every((channel) => Number.isFinite(pose[channel]))) seen.notFinite++;
-      if (!insideTank(pose.x, pose.y, pose.z, 0.005)) seen.outOfWater++;
+      if (!insideTank(size, pose.x, pose.y, pose.z, 0.005)) seen.outOfWater++;
       for (const [x, y, z, radius] of solids)
         if (distance([pose.x, pose.y, pose.z], [x, y, z]) < radius) seen.inRock++;
       seen.fastestTurn = Math.max(seen.fastestTurn, Math.abs(fish.yawRate));

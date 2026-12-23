@@ -1,32 +1,58 @@
-// Tank geometry in metres. Origin: centre of the front pane's inner face at the tank floor.
-// +x right, +y up, -z into the tank. The viewer is at z > 0, in air.
+// The size of a tank, and helpers for "this far from the glass".
+//
+// Metres. The origin is the middle of the front pane's inner face, at the floor of the tank: x to
+// the right, y up, z towards the viewer. So the water has negative z, and the viewer stands in the
+// air at positive z.
 
-/** Inner size, height of the water surface, thickness of the glass, and mean depth of the sand. */
-export const TANK = { width: 1.2, depth: 0.5, height: 0.6, water: 0.55, glass: 0.012, sand: 0.045 } as const;
+/** Inner size, height of the water, thickness of the glass. Metres. */
+export interface TankSize {
+  width: number;
+  depth: number;
+  height: number;
+  water: number;
+  glass: number;
+}
 
-/**
- * Named camera positions; `fov` is vertical, in degrees. `wide` is the opening view. The others are
- * for screenshots (?view=name): the `line` ones go with ?lineup, which sets the corals side by
- * side.
- */
-export const VIEWS = {
-  wide: { eye: [0, 0.34, 1.12], target: [0, 0.292, -0.25], fov: 38 },
-  corner: { eye: [0.12, 0.26, 0.42], target: [0.1, 0.2, -0.2], fov: 34 },
-  acro: { eye: [-0.12, 0.27, 0.1], target: [-0.125, 0.255, -0.24], fov: 24 },
-  acroMacro: { eye: [-0.11, 0.3, 0.05], target: [-0.12, 0.262, -0.23], fov: 11 },
-  zoa: { eye: [0.36, 0.29, 0.06], target: [0.36, 0.222, -0.24], fov: 16 },
-  lineup: { eye: [0, 0.36, 0.75], target: [0, 0.29, -0.12], fov: 40 },
-  lineA: { eye: [-0.33, 0.36, 0.22], target: [-0.33, 0.29, -0.12], fov: 40 },
-  lineB: { eye: [0.0, 0.36, 0.14], target: [0.0, 0.28, -0.12], fov: 32 },
-  lineC: { eye: [0.33, 0.38, 0.2], target: [0.33, 0.28, -0.12], fov: 40 },
-  macro: { eye: [0.05, 0.22, 0.14], target: [0.06, 0.19, -0.16], fov: 26 },
-} as const;
-export type ViewName = keyof typeof VIEWS;
+export type Triple = [number, number, number];
+
+/** A camera position: where the eye is, what it looks at, and the vertical angle in degrees. */
+export interface View {
+  eye: Triple;
+  target: Triple;
+  fov: number;
+}
+
+/** Mean depth of the sand model. Not a choice: the model is built with it. */
+export const SAND_DEPTH = 0.045;
+
+/** Rounds to a thousandth of a millimetre, so that 0.55 - 0.22 is 0.33 and not 0.33000000000000007. */
+export const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6;
+
+/** Limits written as a distance from the glass or the surface. */
+export interface Room {
+  /** Largest x that stays `gap` from a side pane; the smallest is minus this. Never below 0. */
+  side(gap: number): number;
+  /** Smallest z that stays `gap` from the back pane. Never in front of the middle. */
+  back(gap: number): number;
+  /** Height `gap` below the surface. Never lower than 3 cm above the sand. */
+  below(gap: number): number;
+}
+
+export function roomIn({ width, depth, water }: TankSize): Room {
+  return {
+    side: (gap) => tidy(Math.max(width / 2 - gap, 0)),
+    back: (gap) => tidy(-Math.max(depth - gap, depth / 2)),
+    below: (gap) => tidy(Math.max(water - gap, SAND_DEPTH + 0.03)),
+  };
+}
 
 /** Whether a point is in the water, at least `margin` metres from glass, sand and surface. */
-export const insideTank = (x: number, y: number, z: number, margin = 0) =>
-  Math.abs(x) <= TANK.width / 2 - margin &&
-  y >= TANK.sand + margin &&
-  y <= TANK.water - margin &&
-  z <= -margin &&
-  z >= -TANK.depth + margin;
+export function insideTank(size: TankSize, x: number, y: number, z: number, margin = 0) {
+  return (
+    Math.abs(x) <= size.width / 2 - margin &&
+    y >= SAND_DEPTH + margin &&
+    y <= size.water - margin &&
+    z <= -margin &&
+    z >= -size.depth + margin
+  );
+}

@@ -1,6 +1,6 @@
 // Tang: laps of the tank, stops to pick at rock. Here `phase` counts down the seconds of the
 // current activity, and `left` those of its current part.
-import { TANK } from '../tank';
+import { SAND_DEPTH } from '../tank';
 import { THINK_STEP, type Fish } from './fish';
 import type { Mind } from './mind';
 import { RAD, TAU, add, clamp, dist, dot, len, sub, unit, yawOf, type V3 } from './vec';
@@ -138,7 +138,7 @@ function choosePatch(mind: Mind, fish: Fish): boolean {
     const outOfReach =
       normal[2] < -0.6 ||
       stand[1] > 0.45 ||
-      stand[1] < TANK.sand + 0.05 ||
+      stand[1] < SAND_DEPTH + 0.05 ||
       Math.abs(stand[0]) > 0.5 ||
       stand[2] > -0.07 ||
       stand[2] < -0.43;

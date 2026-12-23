@@ -16,11 +16,12 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import type { Colony } from '../coral/species/species';
 import type { Fish, Mind } from '../fish/mind';
 import { InTank, apparentWorld } from '../render/glass';
+import { VIEWER } from '../render/layers';
 import { onlyHere } from '../render/stage';
-import { VIEWER_ONLY } from '../scene/shell';
-import { TANK, VIEWS } from '../tank';
+import type { TankDefinition } from '../tanks/definition';
 
 // three's types for shader nodes and node materials are incomplete, hence the "any"s in this file
 const Fn = TypedFn as any;
@@ -47,7 +48,7 @@ class Wire extends (FlatMaterial as any) {
 /** Keep an extra drawing out of shadows and mirrors. */
 const viewerOnly = <T extends THREE.Object3D>(object: T): T => {
   object.frustumCulled = false;
-  object.layers.set(VIEWER_ONLY);
+  object.layers.set(VIEWER);
   object.castShadow = object.receiveShadow = false;
   return object;
 };
@@ -97,7 +98,7 @@ export function buildEdges(roots: () => THREE.Object3D[]) {
       for (const { own, line } of pairs) {
         line.geometry = own.geometry;
         if (own.count !== undefined) line.count = own.count;
-        // layer 1 (VIEWER_ONLY) if the original is on layer 0 or 1, else none
+        // layer 1 (VIEWER) if the original is on layer 0 or 1, else none
         line.layers.mask = own.layers.mask & 0b11 ? 0b10 : 0;
       }
     },
@@ -105,20 +106,24 @@ export function buildEdges(roots: () => THREE.Object3D[]) {
 }
 
 /**
- * The torch coral's hidden skeleton: every tentacle is a short chain of beads, moved by the simulation.
- * `chain` is the simulation's own buffer of bead positions, one tentacle after another.
+ * The hidden skeleton of a coral's tentacles: each is a short chain of beads, moved by the simulation.
+ * For a coral without tentacles there is nothing to show.
  */
-export function buildChains(torch: { mesh: THREE.Mesh; chain: any; count: number; points: number }) {
-  const { count: tentacles, points: beadsEach } = torch;
+export function buildChains(coral: Colony) {
   const group = new THREE.Group();
   group.visible = false;
-  torch.mesh.add(group);
+  coral.object.add(group);
+  const show = (yes: boolean) => {
+    group.visible = yes;
+  };
+  if (!coral.tentacles) return { show };
+  const { chain, count: tentacles, points: beadsEach } = coral.tentacles;
 
   const beadMaterial: any = new FlatMaterial();
   beadMaterial.fog = false;
   beadMaterial.colorNode = vec3(1.0, 0.36, 0.12);
   beadMaterial.positionNode = Fn(() =>
-    torch.chain.element(int(instanceIndex)).xyz.add((positionGeometry as any).mul(0.00055)),
+    chain.element(int(instanceIndex)).xyz.add((positionGeometry as any).mul(0.00055)),
   )();
   const beads: any = viewerOnly(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), beadMaterial));
   beads.count = tentacles * beadsEach;
@@ -141,23 +146,11 @@ export function buildChains(torch: { mesh: THREE.Mesh; chain: any; count: number
   linkMaterial.fog = false;
   linkMaterial.colorNode = vec3(1.0, 0.72, 0.45);
   linkMaterial.positionNode = Fn(
-    () => torch.chain.element(int((attribute as any)('link', 'float').add(0.5))).xyz,
+    () => chain.element(int((attribute as any)('link', 'float').add(0.5))).xyz,
   )();
   group.add(viewerOnly(new THREE.LineSegments(links, linkMaterial)));
-
-  return {
-    show: (yes: boolean) => {
-      group.visible = yes;
-    },
-  };
+  return { show };
 }
-
-/** The colour of each kind of fish's goal, as red, green and blue. */
-const GOAL_COLOURS: Record<string, [number, number, number]> = {
-  clownfish: [1, 0.35, 0.08],
-  tang: [1, 0.82, 0.1],
-  chromis: [0.25, 0.95, 0.85],
-};
 
 /** What the fish steer by: balls standing in for rock and coral, and where each fish is heading. */
 export function buildFishMinds(scene: THREE.Scene, mind: Mind) {
@@ -181,13 +174,9 @@ export function buildFishMinds(scene: THREE.Scene, mind: Mind) {
   };
 }
 
-/** Every solid as a wire ball, plus one for the torch coral the clownfish live in. */
+/** Every solid as a wire ball, plus one for the coral the clownfish live in. */
 function buildBalls(mind: Mind) {
-  const { host } = mind.world;
-  const solids = [
-    ...mind.world.solids,
-    [host.at[0], host.top - host.radius * 0.5, host.at[2], host.radius + 0.025],
-  ];
+  const solids = [...mind.world.solids, mind.hostBall];
   const material: any = new FlatMaterial({ wireframe: true, transparent: true, depthWrite: false });
   material.fog = false;
   material.colorNode = vec4(0.35, 0.75, 1, 0.16);
@@ -216,7 +205,7 @@ function buildGoals(mind: Mind) {
   const positions = new Float32Array(count * 6);
   const colours = new Float32Array(count * 6);
   mind.fish.forEach((fish, i) => {
-    const colour = GOAL_COLOURS[fish.kind];
+    const colour = fish.species.look.mark;
     colours.set([...colour, ...colour], i * 6);
     dots.setColorAt(i, new THREE.Color(...colour));
   });
@@ -245,15 +234,15 @@ function buildGoals(mind: Mind) {
 }
 
 /** Where a visitor's eye is, and the slice of the room it sees. */
-export function buildSeat(scene: THREE.Scene) {
+export function buildSeat(scene: THREE.Scene, { size, views }: TankDefinition) {
   const group = new THREE.Group();
   group.visible = false;
   scene.add(group);
 
-  const [x, y, z] = VIEWS.wide.eye;
+  const [x, y, z] = views.wide.eye;
   const eye = [x, y, z];
-  const right = TANK.width / 2;
-  const top = TANK.height;
+  const right = size.width / 2;
+  const top = size.height;
   const paneCorners = [
     [-right, 0, 0],
     [right, 0, 0],
@@ -288,12 +277,12 @@ export function buildSeat(scene: THREE.Scene) {
 }
 
 /**
- * A dark lid on the lamp bar, for when you look down on it: the lights hang above the bar, to stand in
+ * A dark lid on the lamp bar, `length` metres long, for when you look down on it: the lights hang above the bar, to stand in
  * for bending, and would light its top.
  */
-export function buildLampLid(lamp: THREE.Mesh) {
+export function buildLampLid(lamp: THREE.Mesh, length: number) {
   const lid = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.98, 0.17).rotateX(-Math.PI / 2),
+    new THREE.PlaneGeometry(length, 0.17).rotateX(-Math.PI / 2),
     new THREE.MeshBasicNodeMaterial({ color: 0x07090d }),
   );
   lid.position.y = 0.0135;

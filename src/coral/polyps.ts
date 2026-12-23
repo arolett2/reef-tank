@@ -27,8 +27,8 @@ import {
 import { flow } from '../life-flow';
 import { living } from '../render/living-material';
 import { density } from '../render/density';
+import { VIEWER } from '../render/layers';
 import { stage, swap } from '../render/stage';
-import { VIEWER_ONLY } from '../scene/shell';
 
 // three's types for TSL are incomplete, so shader nodes are `any` here; the shader compiler checks
 // them.
@@ -238,7 +238,7 @@ export function polypField(source: Float32Array, parent: THREE.Object3D, look: P
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.receiveShadow = true;
-  mesh.layers.set(VIEWER_ONLY);
+  mesh.layers.set(VIEWER);
   parent.add(mesh);
 
   /**

@@ -85,7 +85,7 @@ export const STEPS: Step[] = [
     look: 'Drag to walk round the back. The back wall vanishes: flat cards are only drawn from their front side, because nobody was meant to stand there.',
     code: [
       ['src/scene/shell.ts', 'glass, lamps, room'],
-      ['src/scene/layout.ts', 'where every rock and coral stands'],
+      ['src/tanks/home-reef.ts', 'where every rock and coral stands'],
     ],
   },
   {
@@ -287,7 +287,7 @@ export const STEPS: Step[] = [
     look: 'Slide Body wave to Stiff. The fish still go where they want, but they glide like toys on a string. Mind and body are separate programs.',
     code: [
       ['src/fish/fish.ts', 'choosing and steering'],
-      ['src/fish/body.ts', 'the wave that bends the mesh'],
+      ['src/fish/drawing/load-fish.ts', 'the wave that bends the mesh'],
     ],
   },
   {

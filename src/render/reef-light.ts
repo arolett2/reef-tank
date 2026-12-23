@@ -81,6 +81,9 @@ export const MIXES: Record<'day' | 'evening' | 'moon', Setting> = {
   },
 };
 
+/** Name of a lamp setting. */
+export type Hour = keyof typeof MIXES;
+
 /**
  * Adds up the lamp channels: `rgb` is the screen colour, `band` the strength in each pigment band, and
  * `lost` the red and green that the screen colour leaves out, per unit of its blue.

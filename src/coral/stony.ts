@@ -1,6 +1,6 @@
 /**
- * Stony corals made from scans: their colours, and the switch between the light and the
- * detailed model.
+ * Stony corals made from scans: how a species' colours become skin, and the switch between the light
+ * and the detailed model. The colours themselves are in src/coral/species.
  */
 import * as THREE from 'three/webgpu';
 import {
@@ -19,11 +19,15 @@ import {
 } from 'three/tsl';
 import { living, pigment } from '../render/living-material';
 import { tune } from '../render/stage';
+import { EVERYONE, MIRRORS, VIEWER } from '../render/layers';
 import type { ReefLights } from '../render/water';
+import type { Seat } from '../scene/aquascape';
+import type { Ball, TankContext } from '../scene/part';
 import { loadBlob } from '../util/blob';
-import { loadPair, type Piece } from '../util/glb';
-import { cupField, loadCups } from './cups';
+import { loadPair, type Pair, type Piece } from '../util/glb';
+import { cupField, loadCups, type Cups } from './cups';
 import { polypField, type PolypLook } from './polyps';
+import type { Colony, CoralModel } from './species/species';
 
 type RGB = [number, number, number];
 /** Name of a fluorescent pigment and how strongly it shines. */
@@ -54,79 +58,31 @@ export interface Skin {
   cups?: boolean;
   /** Valley depth at which the valley colour starts and is complete, 0-1. */
   pit?: [number, number];
+  /**
+   * What grows on its dead foot: 'rock' carries on the reef rock's own stone pattern, so that foot
+   * and rock read as one piece; 'algae', the usual one, is a plain crust.
+   */
+  crust?: 'rock' | 'algae';
+  /** Every polyp has its own shade; the darkest are this far towards deep wine red, 0-1. */
+  wine?: number;
   /** Strength of the detail picture. */
   detail?: number;
   rough?: number;
   scatter?: number;
 }
 
-/** Colours per species, named after their asset folders. */
-export const SKINS: Record<string, Skin> = {
-  hyacinthus: {
-    body: [0.075, 0.115, 0.045],
-    edge: [0.195, 0.11, 0.46],
-    valley: [0.045, 0.055, 0.02],
-    tissue: [0.2, 0.3, 0.09],
-    glowBody: ['green', 0.22],
-    glowEdge: ['cyan', 0.18],
-    cups: true,
-    polyp: { color: [0.36, 0.46, 0.2], glow: ['green', 0.9], reach: 1.5, open: 0.75 },
-  },
-  secale: {
-    body: [0.19, 0.075, 0.2],
-    edge: [0.46, 0.27, 0.48],
-    valley: [0.1, 0.04, 0.1],
-    tissue: [0.4, 0.17, 0.36],
-    glowBody: ['red', 0.1],
-    glowEdge: ['cyan', 0.25],
-    cups: true,
-    polyp: { color: [0.5, 0.42, 0.34], glow: ['green', 0.5] },
-  },
-  seriatopora: {
-    body: [0.36, 0.115, 0.15],
-    edge: [0.66, 0.4, 0.38],
-    valley: [0.2, 0.06, 0.08],
-    tissue: [0.62, 0.2, 0.21],
-    glowBody: ['orange', 0.1],
-    glowEdge: ['orange', 0.1],
-    polyp: { color: [0.27, 0.13, 0.1], open: 0.8, reach: 1.7, thick: 0.2, lift: 0.45 },
-  },
-  pavona: {
-    body: [0.13, 0.19, 0.09],
-    edge: [0.52, 0.6, 0.42],
-    valley: [0.1, 0.1, 0.05],
-    tissue: [0.3, 0.42, 0.14],
-    glowBody: ['green', 0.26],
-    glowEdge: ['green', 0.2],
-    glowValley: ['gold', 0.2],
-  },
-  goniastrea: {
-    body: [0.2, 0.1, 0.045],
-    edge: [0.26, 0.17, 0.09],
-    valley: [0.05, 0.3, 0.1],
-    tissue: [0.34, 0.2, 0.08],
-    glowBody: ['orange', 0.05],
-    glowValley: ['green', 1.6],
-    pit: [0.02, 0.45],
-    rough: 0.42,
-    scatter: 0.3,
-  },
-  mussa: {
-    body: [0.24, 0.03, 0.028],
-    edge: [0.3, 0.1, 0.09],
-    valley: [0.07, 0.2, 0.12],
-    tissue: [0.46, 0.075, 0.05],
-    glowBody: ['red', 0.2],
-    glowValley: ['green', 1.0],
-    pit: [0.05, 0.5],
-    rough: 0.36,
-    scatter: 0.4,
-  },
-};
+/** Within this many metres of a coral's surface the detailed model is drawn. */
+const CLOSE_UP = 0.75;
+
+/** The parts of a coral's .json file used here. */
+interface StonyInfo {
+  layout: Record<string, { offset: number; shape: number[] }>;
+  /** Balls that stand in for the coral, in its own space. */
+  spheres: Ball[];
+}
 
 /** What the skin of one coral is made from. */
 interface SkinSource {
-  name: string;
   skin: Skin;
   lights: ReefLights;
   /** Height of the colony in its own metres. */
@@ -142,10 +98,8 @@ const deadFoot = (high: number, mask: any, detail: any) =>
     .max(smoothstep(0.22, 0.02, mask.r.add(detail.mul(0.12))));
 
 /** Colour of the crust on dead skeleton. */
-function crustColour(name: string, detail: any, blotch: any) {
-  // Bird's nest and cactus coral carry the reef rock's own stone pattern on their feet, so foot and
-  // rock read as one piece.
-  if (name === 'seriatopora' || name === 'pavona')
+function crustColour(crust: Skin['crust'], detail: any, blotch: any) {
+  if (crust === 'rock')
     return mix(
       vec3(0.65, 0.49, 0.355).mul(detail.add(0.47).mul(2.45).clamp(0.05, 1.05)),
       vec3(0.32, 0.106, 0.176).mul(float(0.47).sub(detail).mul(2.6).clamp(0.05, 1.05)),
@@ -170,7 +124,7 @@ const skinGlow = (skin: Skin, lights: ReefLights, tip: any, thin: any, pit: any)
  * a = open to the light.
  */
 function stonyMaterial(
-  { name, skin, lights, high }: SkinSource,
+  { skin, lights, high }: SkinSource,
   pictures: Pick<Piece, 'map' | 'normalMap'>,
   given?: any,
 ) {
@@ -182,9 +136,8 @@ function stonyMaterial(
   const blotch = detail.mul(skin.detail ?? 1.1).add(1);
   const hollow = smoothstep(0.05, 0.75, mask.a).mul(0.72).add(0.28);
   const foot = given ? float(0) : deadFoot(high, mask, detail);
-  const crust = crustColour(name, detail, blotch);
-  // Meat coral: every polyp its own shade, some down to deep wine.
-  const wine: any = name === 'mussa' ? smoothstep(0.0, -0.46, detail).mul(0.85) : float(0);
+  const crust = crustColour(skin.crust, detail, blotch);
+  const wine: any = skin.wine ? smoothstep(0.0, -0.46, detail).mul(skin.wine) : float(0);
   const edge = tip.mul(wine.oneMinus());
   const thin = smoothstep(2.5, 0.4, thickness);
   const glow = skinGlow(skin, lights, tip, thin, pit);
@@ -237,100 +190,113 @@ const polypLook = (polyp: NonNullable<Skin['polyp']>, lights: ReefLights): Polyp
   lift: polyp.lift,
 });
 
-/**
- * A stony coral from a scan: colour comes from where flesh is (tips, valleys, thin edges),
- * never from the museum photograph. `over` replaces parts of the species' skin. `place` then
- * puts a colony in the tank.
- */
-export async function loadStony(
-  name: string,
-  lights: ReefLights,
-  renderer: THREE.WebGPURenderer,
-  over: Partial<Skin> = {},
-) {
-  const base = `assets/${name}/${name}`;
-  const skin = { ...SKINS[name], ...over };
-  const where = new THREE.Vector3(); // tells the loader how near the camera is to this coral
-  const [{ close: full, mid, whenFull }, blob] = await Promise.all([
-    loadPair(base, renderer, where),
-    loadBlob<any>(base),
-  ]);
-  mid.geometry.computeBoundingBox();
-  const high = mid.geometry.boundingBox!.max.y;
-  const spheres = (blob.meta as any).spheres as [number, number, number, number][];
-  const source: SkinSource = { name, skin, lights, high };
-  const nearMaterial = stonyMaterial(source, full);
-  const farMaterial = stonyMaterial(source, mid);
-  const baked = skin.cups ? await loadCups(name) : null;
-
-  /**
-   * One colony. `at` in tank metres; polyps only where asked, because they matter within arm's
-   * length. The last argument is there so that stony and soft corals are placed alike; only
-   * soft ones use it.
-   */
-  const place = async (
-    at: THREE.Vector3,
-    turn = new THREE.Euler(),
-    scale = 1,
-    _under?: (x: number, z: number) => number,
-  ) => {
-    const object = new THREE.Group();
-    object.position.copy(at);
-    object.rotation.copy(turn);
-    object.scale.setScalar(scale);
-    const near = new THREE.Mesh(full.geometry, nearMaterial);
-    const far = new THREE.Mesh(mid.geometry, farMaterial);
-    for (const mesh of [near, far]) {
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      object.add(mesh);
-    }
-    near.layers.set(1);
-    object.updateMatrixWorld(true);
-    where.copy(at);
-    whenFull((geometry) => {
-      near.geometry = geometry;
-    });
-
-    let field: ReturnType<typeof polypField> | null = null;
-    if (skin.polyp && (blob.meta as any).layout.polyps.shape[0]) {
-      const look = polypLook(skin.polyp, lights);
-      field = polypField(baked ? baked.polyps : blob.array('polyps'), object, look);
-    }
-    const cups = baked
-      ? cupField(baked, object, (mask, tip, seed, foot, shade) =>
-          stonyMaterial(source, { map: null, normalMap: null }, cupMask(mask, tip, seed, foot, shade)),
-        )
-      : null;
-
-    // c and R: centre and radius of a ball around the colony
-    const box = new THREE.Box3().setFromObject(far);
-    const c = box.getCenter(new THREE.Vector3());
-    const R = box.getSize(new THREE.Vector3()).length() / 2;
-    return {
-      object,
-      centre: c,
-      radius: R,
-      /** Balls that fish steer round: x, y, z, radius in the tank. */
-      solids: spheres.map(([x, y, z, r]) => {
-        const v = object.localToWorld(new THREE.Vector3(x, y, z));
-        return [v.x, v.y, v.z, r * scale] as [number, number, number, number];
-      }),
-      update: (cam: THREE.Camera) => {
-        // Within 75 cm the viewer sees the detailed model and only mirrors see the light one (layer
-        // 2).
-        const close = !tune.light && cam.position.distanceTo(c) < R + 0.75;
-        near.visible = close;
-        far.layers.set(close ? 2 : 0);
-        if (close) {
-          field?.update(cam);
-          cups?.update(cam as THREE.PerspectiveCamera);
-        } else {
-          if (field) field.mesh.visible = false;
-          cups?.hide();
-        }
-      },
-    };
-  };
-  return { place };
+/** The files of one species and what is made from them once, for all its colonies. */
+interface Loaded {
+  skin: Skin;
+  lights: ReefLights;
+  source: SkinSource;
+  model: Pair;
+  nearMaterial: any;
+  farMaterial: any;
+  spheres: Ball[];
+  /** Eight numbers for each polyp, see polyps.ts. */
+  polyps: Float32Array;
+  cups: Cups | null;
+  /** Tells the loader how near the camera is to this coral. */
+  where: THREE.Vector3;
 }
+
+/** The small things that only the near eye sees: polyps, and cups on branching corals. */
+function plantDetail({ skin, lights, source, polyps, cups }: Loaded, object: THREE.Object3D) {
+  const points = cups ? cups.polyps : polyps;
+  const field =
+    skin.polyp && points.length ? polypField(points, object, polypLook(skin.polyp, lights)) : null;
+  const grown = cups
+    ? cupField(cups, object, (mask, tip, seed, foot, shade) =>
+        stonyMaterial(source, { map: null, normalMap: null }, cupMask(mask, tip, seed, foot, shade)),
+      )
+    : null;
+  return {
+    update(camera: THREE.PerspectiveCamera) {
+      field?.update(camera);
+      grown?.update(camera);
+    },
+    hide() {
+      if (field) field.mesh.visible = false;
+      grown?.hide();
+    },
+  };
+}
+
+/** Puts one colony in its seat. */
+function plant(loaded: Loaded, seat: Seat, scale: number): Colony {
+  const { model, nearMaterial, farMaterial, spheres, where } = loaded;
+  const object = new THREE.Group();
+  object.position.copy(seat.at);
+  object.rotation.copy(seat.turn);
+  object.scale.setScalar(scale);
+  const near = new THREE.Mesh(model.close.geometry, nearMaterial);
+  const far = new THREE.Mesh(model.mid.geometry, farMaterial);
+  for (const mesh of [near, far]) {
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    object.add(mesh);
+  }
+  near.layers.set(VIEWER);
+  object.updateMatrixWorld(true);
+  where.copy(seat.at);
+  model.whenFull((geometry) => {
+    near.geometry = geometry;
+  });
+  const detail = plantDetail(loaded, object);
+
+  const box = new THREE.Box3().setFromObject(far);
+  const centre = box.getCenter(new THREE.Vector3());
+  const radius = box.getSize(new THREE.Vector3()).length() / 2;
+  return {
+    object,
+    centre,
+    radius,
+    solids: spheres.map(([x, y, z, r]) => {
+      const middle = object.localToWorld(new THREE.Vector3(x, y, z));
+      return [middle.x, middle.y, middle.z, r * scale];
+    }),
+    seenFrom(camera) {
+      const close = !tune.light && camera.position.distanceTo(centre) < radius + CLOSE_UP;
+      near.visible = close;
+      far.layers.set(close ? MIRRORS : EVERYONE);
+      if (close) detail.update(camera);
+      else detail.hide();
+    },
+  };
+}
+
+/**
+ * A stony coral from a scan, as the `load` of its species. Its files are in assets/<folder>. Colour
+ * comes from where flesh is (tips, valleys, thin edges), never from the museum photograph.
+ */
+export const stony =
+  (folder: string, skin: Skin) =>
+  async ({ lights, renderer }: TankContext): Promise<CoralModel> => {
+    const base = `assets/${folder}/${folder}`;
+    const where = new THREE.Vector3();
+    const [model, { meta, array }] = await Promise.all([
+      loadPair(base, renderer, where),
+      loadBlob<StonyInfo>(base),
+    ]);
+    model.mid.geometry.computeBoundingBox();
+    const source: SkinSource = { skin, lights, high: model.mid.geometry.boundingBox!.max.y };
+    const loaded: Loaded = {
+      skin,
+      lights,
+      source,
+      model,
+      nearMaterial: stonyMaterial(source, model.close),
+      farMaterial: stonyMaterial(source, model.mid),
+      spheres: meta.spheres,
+      polyps: array('polyps'),
+      cups: skin.cups ? await loadCups(folder) : null,
+      where,
+    };
+    return { plant: async (seat, scale) => plant(loaded, seat, scale) };
+  };

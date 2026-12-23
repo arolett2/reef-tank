@@ -1,14 +1,17 @@
 // The solid things in the tank as the fish know them: balls standing in for rock and coral, and
 // the flat walls.
-import { TANK } from '../tank';
+import type { Ball } from '../scene/part';
+import { SAND_DEPTH, type TankSize } from '../tank';
+import type { StockGroup } from './species/species';
 import { add, clamp, len, sub, type V3 } from './vec';
 
-/** Centre x, y, z and radius, in metres. */
-export type Ball = [number, number, number, number];
-
+/** The tank as the fish find it, and who is in it. */
 export interface MindWorld {
-  solids: Ball[];
-  /** The torch coral that the clownfish live in; `top` is the world height of the tentacle tips. */
+  size: TankSize;
+  /** Order matters: it decides the random numbers each fish gets. */
+  stock: readonly StockGroup[];
+  solids: readonly Ball[];
+  /** The coral that the clownfish live in; `top` is the height of the tentacle tips in the tank. */
   host: { at: V3; radius: number; top: number };
 }
 
@@ -28,7 +31,7 @@ export class Field {
   /** For each cell, the indices of the balls that can matter inside it. */
   private cells: Int32Array[] = [];
 
-  constructor(readonly balls: Ball[]) {
+  constructor(readonly balls: readonly Ball[]) {
     for (let k = 0; k < CELLS_Z; k++)
       for (let j = 0; j < CELLS_Y; j++)
         for (let i = 0; i < CELLS_X; i++) {
@@ -79,12 +82,18 @@ export class Field {
   }
 }
 
-/** Glass, sand and surface as planes: inside the tank, dot(p, n) is larger than `at`. */
-export const WALLS: { n: V3; at: number }[] = [
-  { n: [1, 0, 0], at: -TANK.width / 2 },
-  { n: [-1, 0, 0], at: -TANK.width / 2 },
-  { n: [0, 1, 0], at: TANK.sand },
-  { n: [0, -1, 0], at: -TANK.water },
-  { n: [0, 0, 1], at: -TANK.depth },
+/** A flat limit of the water: inside the tank, dot(p, n) is larger than `at`. */
+export interface Wall {
+  n: V3;
+  at: number;
+}
+
+/** Glass, sand and surface. */
+export const wallsOf = ({ width, depth, water }: TankSize): Wall[] => [
+  { n: [1, 0, 0], at: -width / 2 },
+  { n: [-1, 0, 0], at: -width / 2 },
+  { n: [0, 1, 0], at: SAND_DEPTH },
+  { n: [0, -1, 0], at: -water },
+  { n: [0, 0, 1], at: -depth },
   { n: [0, 0, -1], at: 0 },
 ];

@@ -12,10 +12,8 @@ export function buildTakeApart(w: World) {
     moves.push({ object, from: object.position.clone(), by: new THREE.Vector3(x, y, z) });
 
   for (const rock of w.reef.rocks) move(rock, rock.position.x * SPREAD, 0.02, 0);
-  for (const { object } of w.corals.slice(1)) {
-    if (object) move(object, object.position.x * SPREAD, 0.17, 0.02);
-  }
-  move(w.torch.mesh, w.torch.mesh.position.x * SPREAD, 0.19, 0.02);
+  for (const { object } of w.corals) move(object, object.position.x * SPREAD, 0.17, 0.02);
+  move(w.host.object, w.host.object.position.x * SPREAD, 0.19, 0.02);
   for (const bed of w.reef.bed) move(bed, 0, -0.14, 0);
   for (const lamp of w.shell.lamp) move(lamp, 0, 0.16, 0);
   for (const glass of w.shell.glass) move(glass, 0, 0, 0.3);

@@ -1,7 +1,7 @@
 // The row of buttons at the bottom of the screen and the line of text above it.
-import type { LeanIn, Spot } from './controls';
-
-export type Hour = 'day' | 'evening' | 'moon';
+import type { LeanIn } from '../controls';
+import type { Hour } from '../render/reef-light';
+import type { Spot } from '../scene/part';
 
 const HOURS: [Hour, string][] = [
   ['day', 'Day'],

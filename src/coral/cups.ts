@@ -27,11 +27,12 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { VIEWER_ONLY } from '../scene/shell';
 import { loadBlob } from '../util/blob';
 import { density } from '../render/density';
+import { VIEWER } from '../render/layers';
 import { stage, swap } from '../render/stage';
 import { loadPieces } from '../util/glb';
+import { loadPicture } from '../util/picture';
 
 // three's types for TSL are incomplete, so shader nodes are `any` here; the shader compiler checks
 // them.
@@ -70,7 +71,7 @@ const FULL_CAP = 1600;
 export async function loadCups(name: string) {
   const [blob, tex, pieces] = await Promise.all([
     loadBlob<any>(`assets/${name}/cups`),
-    new THREE.TextureLoader().loadAsync('assets/corallite/corallite-normal.png'),
+    loadPicture('assets/corallite/corallite-normal.png'),
     Promise.all(
       [...KINDS, ...KINDS.map((kind) => `${kind}-low`)].map(
         async (kind) => (await loadPieces(`assets/corallite/${kind}.glb`))[0].geometry,
@@ -224,7 +225,7 @@ export function cupField(
     mesh.count = 0;
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
-    mesh.layers.set(VIEWER_ONLY);
+    mesh.layers.set(VIEWER);
     parent.add(mesh);
     return { mesh, picks, shown: 0, cap };
   });

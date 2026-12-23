@@ -2,10 +2,9 @@
 // It works on the real scene. Each step sets how much of every layer to show (render/stage.ts), where to
 // look from, and which extra drawings to add; everything glides there and back.
 import * as THREE from 'three/webgpu';
+import type { Hour } from '../render/reef-light';
 import { kit, split, stage, tune, type Layer } from '../render/stage';
 import { ripple } from '../render/water';
-import { VIEWS } from '../tank';
-import type { Hour } from '../ui';
 import { Orbit } from './orbit';
 import { buildChains, buildEdges, buildFishMinds, buildLampLid, buildSeat } from './overlays';
 import { buildCover, buildPanel } from './panel';
@@ -103,11 +102,11 @@ export function buildBackstage(w: World) {
 
   // --- things added to the scene
   const orbit = new Orbit(w.camera, w.canvas);
-  const edges = buildEdges(() => [...w.reef.rocks, ...w.corals.slice(1).map((c) => c.object), w.torch.mesh]);
-  const chains = buildChains(w.torch);
-  const seat = buildSeat(w.scene);
+  const edges = buildEdges(() => [...w.reef.rocks, ...[...w.corals, w.host].map((colony) => colony.object)]);
+  const chains = buildChains(w.host);
+  const seat = buildSeat(w.scene, w.tank);
   const minds = w.fish && buildFishMinds(w.scene, w.fish.mind);
-  const lid = buildLampLid(w.shell.lamp[0]);
+  const lid = buildLampLid(w.shell.lamp[0], w.tank.lamp.bar);
   const takeApart = buildTakeApart(w);
 
   // --- things added to the page
@@ -263,7 +262,7 @@ export function buildBackstage(w: World) {
 
   /** Swing the outside camera back to the front of the tank and hand over to the visitor's own. */
   const swingToFront = (then: () => void) => {
-    const { eye, target, fov } = VIEWS.wide;
+    const { eye, target, fov } = w.tank.views.wide;
     orbit.returnTo(new THREE.Vector3(...eye), new THREE.Vector3(...target), fov, () => {
       w.lean.jump(eye, target, fov);
       then();

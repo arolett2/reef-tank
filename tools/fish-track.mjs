@@ -1,9 +1,9 @@
 // Where the tang spends its time.
-//   node tools/fish-track.mjs [steps] [--save]
+//   node tools/fish-track.mjs [steps] [--save] [--port 5340]
 // --save also writes the reef's shape to tests/reef-solids.json for tests/fish.test.ts. Run that
-// after moving rocks or corals. With --save, give the number of steps first.
+// after moving rocks or corals. With an option, give the number of steps first.
 import { writeFileSync } from 'node:fs';
-import { ignoreLiveReload, launchBrowser, waitForTank } from './browser.mjs';
+import { ignoreLiveReload, launchBrowser, option, waitForTank } from './browser.mjs';
 
 const steps = +(process.argv[2] ?? 30000); // of 1/60 s
 
@@ -49,7 +49,7 @@ const browser = await launchBrowser();
 try {
   const page = await browser.newPage({ viewport: { width: 320, height: 180 } });
   await ignoreLiveReload(page);
-  await page.goto('http://127.0.0.1:5340/?t=3');
+  await page.goto(`http://127.0.0.1:${option('port', 5340)}/?t=3`);
   await waitForTank(page, 3, 60000);
   if (process.argv.includes('--save')) {
     writeFileSync('tests/reef-solids.json', await page.evaluate(reefShape));

@@ -120,10 +120,12 @@ export function labelSet(tags: Tags, w: World, seat: THREE.Vector3, apart: () =>
   tags.add('Painted back', beside(shell.back, 0.42, 0.1), { frontOnly: true });
   tags.add('Room wall: one flat card', beside(shell.wall, -0.75, 0.25), { frontOnly: true });
   tags.add('Cabinet: an empty box', beside(shell.cabinet, 0.2, 0.2, 0.28));
-  tags.add('Rock', beside(w.reef.rocks[1], 0.1, 0.06, 0.09));
+  const rock = w.reef.rocks[1];
+  if (rock) tags.add('Rock', beside(rock, 0.1, 0.06, 0.09));
   // sand and pumps are named at a fixed point that travels with them, as in take-apart.ts
   tags.add('Sand', () => new THREE.Vector3(0.46, 0.05 - 0.14 * apart(), -0.05));
-  tags.add('Coral', beside(w.corals[1].object, 0, 0.11));
+  const coral = w.corals[0];
+  if (coral) tags.add('Coral', beside(coral.object, 0, 0.11));
   tags.add('Pump', () => new THREE.Vector3(-0.6, 0.47, -0.36 - 0.12 * apart()));
   tags.add('Glass edges', beside(shell.glass[0], -0.45, 0));
 }

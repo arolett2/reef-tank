@@ -1,4 +1,7 @@
-/** Fleshy corals with no skeleton: the zoanthid mat and the mushroom corals. */
+/**
+ * Fleshy corals with no skeleton, such as zoanthids and mushroom corals: how they move, close at
+ * night and lie over the rock. The colours of each species are in src/coral/species.
+ */
 import * as THREE from 'three/webgpu';
 import {
   Fn as FnTyped,
@@ -21,19 +24,18 @@ import {
 import { flow, waterVelocity } from '../life-flow';
 import { living, pigment } from '../render/living-material';
 import { tune } from '../render/stage';
+import { EVERYONE, MIRRORS, VIEWER } from '../render/layers';
 import type { ReefLights } from '../render/water';
+import type { HeightAt, Seat } from '../scene/aquascape';
+import type { Ball, Frame, TankContext } from '../scene/part';
 import { loadBlob } from '../util/blob';
-import { loadPair, type Piece } from '../util/glb';
+import { loadPair, type Pair, type Piece } from '../util/glb';
 import { night } from './polyps';
+import type { Colony, CoralModel } from './species/species';
 
 // three's types for TSL are incomplete, so shader nodes are `any` here; the shader compiler checks
 // them.
 const Fn = FnTyped as any;
-
-export type SoftKind = 'zoanthid' | 'mushroom';
-
-/** Height of the rock at x, z in the tank, in metres. */
-type HeightAt = (x: number, z: number) => number;
 
 /** Within this many metres of a coral's surface the detailed model is drawn. */
 const CLOSE_UP = 0.75;
@@ -151,7 +153,7 @@ function drape(first: THREE.BufferGeometry, object: THREE.Object3D, under: Heigh
  */
 function findHomes(geometry: THREE.BufferGeometry) {
   const positions = geometry.getAttribute('position');
-  const data = geometry.getAttribute('color_1'); // see loadSoft
+  const data = geometry.getAttribute('color_1'); // see soft()
   const polypOf = (i: number) => Math.round(data.getX(i) * 65535);
   /** Per polyp: sums of x, y and z over its disc, and how many points were summed. */
   const sums = new Map<number, number[]>();
@@ -178,9 +180,20 @@ function findHomes(geometry: THREE.BufferGeometry) {
   geometry.setAttribute('home', new THREE.BufferAttribute(home, 4));
 }
 
+/** How one species is coloured and how it moves. */
+export interface SoftLook {
+  colours(lights: ReefLights, inputs: SkinInputs): { color: any; glow: any; tissue: any };
+  /** How far the water carries its loosest parts, in metres per m/s. */
+  sway: number;
+  /** How far it closes at night, 0-1: at least this much, and up to `varies` more by polyp. */
+  shutsAtNight: { least: number; varies?: number };
+  /** A mat that is laid over the rock instead of standing on it. */
+  drape?: boolean;
+}
+
 /** What the colours are made from. */
-interface SkinInputs {
-  /** The whole of `color_1`, see loadSoft. */
+export interface SkinInputs {
+  /** The whole of `color_1`, see soft(). */
   own: any;
   /** Random number of the polyp. */
   who: any;
@@ -190,62 +203,12 @@ interface SkinInputs {
   detail: any;
 }
 
-/** Orange-red disc, dark ring, green skirt of lashes, pale mouth, dull purple-brown stalk. */
-function zoanthidColours(lights: ReefLights, { own, who, r, detail }: SkinInputs) {
-  const uneven = r.add(detail.mul(0.24));
-  const lash = smoothstep(0.555, 0.615, uneven);
-  const ring = smoothstep(0.41, 0.5, uneven).mul(lash.oneMinus());
-  const mouth = smoothstep(0.16, 0.08, r);
-  const stalk = smoothstep(0.65, 0.35, own.a);
-  const disc = mix(vec3(0.62, 0.13, 0.05), vec3(0.58, 0.1, 0.15), smoothstep(0.3, 0.8, who));
-  const skirt = mix(vec3(0.05, 0.34, 0.07), vec3(0.09, 0.3, 0.1), who);
-  const top = mix(mix(mix(disc, vec3(0.035, 0.012, 0.03), ring), skirt, lash), vec3(0.42, 0.4, 0.1), mouth);
-  const color: any = mix(
-    top,
-    mix(
-      mix(vec3(0.1, 0.045, 0.075), vec3(0.055, 0.045, 0.03), smoothstep(-0.12, 0.1, detail)),
-      vec3(0.13, 0.1, 0.09),
-      smoothstep(0.0, 0.06, own.b),
-    ),
-    stalk,
-  );
-  const glow: any = pigment(lights, 'green')
-    .mul(lash.mul(1.1).add(mouth.mul(0.6)))
-    .add(pigment(lights, 'orange').mul(lash.oneMinus().mul(ring.oneMinus()).mul(0.9)))
-    .mul(stalk.oneMinus());
-  const tissue: any = color.mul(1.6).min(0.9);
-  return { color, glow, tissue };
-}
-
-/**
- * Dark velvet disc, paler ribs from the mouth, scattered blisters, a thin bright rim. Each disc
- * has its own hue.
- */
-function mushroomColours(lights: ReefLights, { who, r, detail }: SkinInputs) {
-  const vein = smoothstep(0.02, 0.22, detail);
-  const rim = smoothstep(0.9, 0.99, r);
-  const mouth = smoothstep(0.14, 0.05, r);
-  const bump = smoothstep(0.24, 0.4, detail);
-  let color: any = mix(
-    mix(vec3(0.02, 0.055, 0.11), vec3(0.055, 0.03, 0.115), smoothstep(0.35, 0.75, who)),
-    vec3(0.03, 0.095, 0.075),
-    smoothstep(0.8, 0.95, who),
-  );
-  color = mix(color, vec3(0.1, 0.24, 0.3), vein.mul(0.55).add(bump.mul(0.35)).min(1));
-  color = mix(color.mul(mix(float(0.75), float(1.15), r)), vec3(0.22, 0.17, 0.3), rim.mul(0.6));
-  color = mix(color, vec3(0.16, 0.24, 0.2), mouth);
-  const glow: any = pigment(lights, 'cyan')
-    .mul(vein.mul(0.22).add(bump.mul(0.25)).add(0.03))
-    .add(pigment(lights, 'green').mul(mouth.mul(0.4).add(rim.mul(0.15))));
-  const tissue: any = color.mul(1.5);
-  return { color, glow, tissue };
-}
-
 /**
  * Vertex shader. Slow, heavy flesh: rims lift and settle, lashes tremble. At night discs draw
  * in.
  */
-function softPosition(name: SoftKind, previousTime: any) {
+function softPosition({ sway, shutsAtNight }: SoftLook, previousTime: any) {
+  const { least, varies } = shutsAtNight;
   return Fn(() => {
     const soft = attribute('color_1', 'vec4') as any;
     const looseness = soft.b.pow(1.6);
@@ -258,7 +221,7 @@ function softPosition(name: SoftKind, previousTime: any) {
       // Closing at night: the skirt folds up and in over the mouth, and the column shortens a
       // little. Polyps do not all keep the same hours.
       const home = attribute('home', 'vec4') as any;
-      const shut = home.w.mul(night).mul(name === 'zoanthid' ? soft.r.mul(0.35).add(0.65) : float(0.25));
+      const shut = home.w.mul(night).mul(varies ? soft.r.mul(varies).add(least) : float(least));
       const fold = smoothstep(0.3, 0.95, soft.g).mul(shut);
       const arm = positionGeometry.xz.sub(home.xz);
       const shape: any = (vec3 as any)(
@@ -267,11 +230,7 @@ function softPosition(name: SoftKind, previousTime: any) {
         arm.y.mul(fold.mul(0.74).oneMinus()),
       ).add(vec3(home.x, positionGeometry.y, home.z));
       return shape
-        .add(
-          vec3(water.x, water.x.abs().mul(-0.3).add(water.y), water.z)
-            .mul(looseness)
-            .mul(name === 'zoanthid' ? 0.022 : 0.045),
-        )
+        .add(vec3(water.x, water.x.abs().mul(-0.3).add(water.y), water.z).mul(looseness).mul(sway))
         .add(vec3(tremble, breathe, tremble.negate()).mul(looseness));
     };
     positionPrevious.assign(at(previousTime));
@@ -280,7 +239,7 @@ function softPosition(name: SoftKind, previousTime: any) {
 }
 
 /** Material of one version of the model. */
-function softMaterial(name: SoftKind, piece: Piece, lights: ReefLights, previousTime: any) {
+function softMaterial(look: SoftLook, piece: Piece, lights: ReefLights, previousTime: any) {
   // r = thickness in cm, a = open to the light
   const mask = varying(attribute('mask', 'vec4')) as any;
   const own = varying(attribute('color_1', 'vec4')) as any;
@@ -288,8 +247,7 @@ function softMaterial(name: SoftKind, piece: Piece, lights: ReefLights, previous
   const who = own.r;
   const r = own.g;
   const detail = piece.map ? (texture(piece.map).r as any).sub(0.5) : float(0);
-  const colours = name === 'zoanthid' ? zoanthidColours : mushroomColours;
-  const { color, glow, tissue } = colours(lights, { own, who, r, detail });
+  const { color, glow, tissue } = look.colours(lights, { own, who, r, detail });
   const blotch = detail.mul(0.9).add(1);
   const material: any = living({
     color: color.mul(blotch),
@@ -303,81 +261,99 @@ function softMaterial(name: SoftKind, piece: Piece, lights: ReefLights, previous
     wrap: 0.5,
     normal: piece.normalMap ? normalMap(texture(piece.normalMap), vec2(1, 1)) : undefined,
   });
-  material.positionNode = softPosition(name, previousTime);
+  material.positionNode = softPosition(look, previousTime);
   return material;
 }
 
-/**
- * Loads a fleshy coral; `place` then puts a colony in the tank. The model carries `color_1`: r
- * = per-polyp random, g = centre 0 to rim and lashes 1, b = how freely it moves, a = 1 on the
- * side facing the light (disc and lashes), 0 on columns.
- */
-export async function loadSoft(name: SoftKind, lights: ReefLights, renderer: THREE.WebGPURenderer) {
-  const base = `assets/${name}/${name}`;
-  const where = new THREE.Vector3(); // tells the loader how near the camera is to this coral
-  const [{ close, mid, whenFull }, blob] = await Promise.all([
-    loadPair(base, renderer, where),
-    loadBlob<any>(base),
-  ]);
-  /** Water time of the frame before, for motion vectors. */
-  const previousTime = uniform(0);
-  findHomes(mid.geometry);
-  const nearMaterial = softMaterial(name, close, lights, previousTime);
-  const farMaterial = softMaterial(name, mid, lights, previousTime);
+/** The files of one species and what is made from them once, for all its colonies. */
+interface Loaded {
+  look: SoftLook;
+  model: Pair;
+  nearMaterial: any;
+  farMaterial: any;
+  spheres: Ball[];
+  /** Tells the loader how near the camera is to this coral. */
+  where: THREE.Vector3;
+}
 
-  let time = 0;
-  const tick = () => {
-    if (flow.time.value !== time) {
-      previousTime.value = time;
-      time = flow.time.value;
-    }
+/** Puts one colony in its seat; a mat is also laid over the rock there. */
+function plant(loaded: Loaded, seat: Seat, scale: number, rockHeight: HeightAt) {
+  const { look, model, nearMaterial, farMaterial, spheres, where } = loaded;
+  const object = new THREE.Group();
+  object.position.copy(seat.at);
+  object.rotation.copy(seat.turn);
+  object.scale.setScalar(scale);
+  const near = new THREE.Mesh(model.close.geometry, nearMaterial);
+  const far = new THREE.Mesh(model.mid.geometry, farMaterial);
+  for (const mesh of [near, far]) {
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    object.add(mesh);
+  }
+  near.layers.set(VIEWER);
+  object.updateMatrixWorld(true);
+  const lay = look.drape ? drape(model.mid.geometry, object, rockHeight) : null;
+  where.copy(seat.at);
+  model.whenFull((geometry) => {
+    findHomes(geometry);
+    lay?.(geometry);
+    near.geometry = geometry;
+  });
+
+  const box = new THREE.Box3().setFromObject(far);
+  const centre = box.getCenter(new THREE.Vector3());
+  const radius = box.getSize(new THREE.Vector3()).length() / 2;
+  return {
+    object,
+    centre,
+    radius,
+    solids: spheres.map(([x, y, z, r]): Ball => {
+      const middle = object.localToWorld(new THREE.Vector3(x, y, z));
+      return [middle.x, middle.y, middle.z, r * scale];
+    }),
+    seenFrom(camera: THREE.PerspectiveCamera) {
+      const close = !tune.light && camera.position.distanceTo(centre) < radius + CLOSE_UP;
+      near.visible = close;
+      far.layers.set(close ? MIRRORS : EVERYONE);
+    },
   };
+}
 
-  /**
-   * One colony. `under(x, z)`, if given, is the height of the rock there: the mat is laid over
-   * it instead of hanging in the water.
-   */
-  const place = (at: THREE.Vector3, turn = new THREE.Euler(), scale = 1, under?: HeightAt) => {
-    const object = new THREE.Group();
-    object.position.copy(at);
-    object.rotation.copy(turn);
-    object.scale.setScalar(scale);
-    const near = new THREE.Mesh(close.geometry, nearMaterial);
-    const far = new THREE.Mesh(mid.geometry, farMaterial);
-    for (const mesh of [near, far]) {
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      object.add(mesh);
-    }
-    near.layers.set(1);
-    object.updateMatrixWorld(true);
-    const lay = under ? drape(mid.geometry, object, under) : null;
-    where.copy(at);
-    whenFull((geometry) => {
-      findHomes(geometry);
-      lay?.(geometry);
-      near.geometry = geometry;
-    });
-    const box = new THREE.Box3().setFromObject(far);
-    const centre = box.getCenter(new THREE.Vector3());
-    const radius = box.getSize(new THREE.Vector3()).length() / 2;
+/**
+ * A fleshy coral, as the `load` of its species. Its files are in assets/<folder>. The model carries
+ * `color_1`: r = per-polyp random, g = centre 0 to rim and lashes 1, b = how freely it moves, a = 1
+ * on the side facing the light (disc and lashes), 0 on columns.
+ */
+export const soft =
+  (folder: string, look: SoftLook) =>
+  async ({ lights, renderer }: TankContext): Promise<CoralModel> => {
+    const base = `assets/${folder}/${folder}`;
+    const where = new THREE.Vector3();
+    const [model, { meta }] = await Promise.all([
+      loadPair(base, renderer, where),
+      loadBlob<{ layout: Record<string, { offset: number; shape: number[] }>; spheres: Ball[] }>(base),
+    ]);
+    /** Water time of the frame before, for motion vectors. */
+    const previousTime = uniform(0);
+    findHomes(model.mid.geometry);
+    const loaded: Loaded = {
+      look,
+      model,
+      nearMaterial: softMaterial(look, model.close, lights, previousTime),
+      farMaterial: softMaterial(look, model.mid, lights, previousTime),
+      spheres: meta.spheres,
+      where,
+    };
+
+    let last = 0;
+    const update = ({ time }: Frame) => {
+      if (time === last) return;
+      previousTime.value = last;
+      last = time;
+    };
     return {
-      object,
-      centre,
-      radius,
-      /** Balls that fish steer round: x, y, z, radius in the tank. */
-      solids: ((blob.meta as any).spheres as number[][]).map(([x, y, z, r]) => {
-        const v = object.localToWorld(new THREE.Vector3(x, y, z));
-        return [v.x, v.y, v.z, r * scale] as [number, number, number, number];
-      }),
-      update: (cam: THREE.Camera) => {
-        tick();
-        // Up close the viewer sees the detailed model and only mirrors see the light one (layer 2).
-        const isClose = !tune.light && cam.position.distanceTo(centre) < radius + CLOSE_UP;
-        near.visible = isClose;
-        far.layers.set(isClose ? 2 : 0);
+      async plant(seat, scale, rockHeight): Promise<Colony> {
+        return { ...plant(loaded, seat, scale, rockHeight), update };
       },
     };
   };
-  return { place };
-}

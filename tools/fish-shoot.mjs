@@ -142,7 +142,6 @@ try {
     await takeShots(page);
   }
   const summary = await page.evaluate(() => ({
-    standIns: window.__fish.fish.standIns,
     triangles: window.__fish.fish.triangles,
     states: window.__fish.fish.mind.fish.map((f) => f.state),
   }));

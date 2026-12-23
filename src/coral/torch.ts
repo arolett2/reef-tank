@@ -4,9 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  Fn as FnTyped,
   If,
-  Loop as LoopTyped,
   attribute,
   attributeArray,
   clamp,
@@ -26,7 +24,6 @@ import {
   positionLocal,
   positionViewDirection,
   positionPrevious,
-  select,
   smoothstep,
   sin,
   storage,
@@ -45,13 +42,12 @@ import { loadBlob } from '../util/blob';
 import { loadPieces, type Piece } from '../util/glb';
 import { living, pigment } from '../render/living-material';
 import { stage, swap } from '../render/stage';
+import { Fn, Loop, select } from '../render/tsl';
 import type { ReefLights } from '../render/water';
+import type { Seat } from '../scene/aquascape';
+import type { Ball, Frame, TankContext } from '../scene/part';
+import type { Colony, CoralModel } from './species/species';
 import { KNOB, tentacleGeometry } from './tentacle';
-
-// three's TSL types do not cover nested loops or typed Fn arguments; the shader compiler checks
-// these instead. For the same reason shader nodes are `any` throughout this file.
-const Fn = FnTyped as any;
-const Loop = LoopTyped as any;
 
 /** Length of one simulation step in seconds. */
 const STEP = 1 / 60;
@@ -145,7 +141,7 @@ interface TentacleVaryings {
 }
 
 /** Colours of the tentacles. `uneven` is the noise that also ruffles the normal. */
-function tentacleSkin(lights: ReefLights, clay: boolean, { vAlong, vSkin }: TentacleVaryings) {
+function tentacleSkin(lights: ReefLights, { vAlong, vSkin }: TentacleVaryings) {
   // Pale lavender-cream fingers with green tips (docs/m0/REFERENCES.md, V1). Colour turns over
   // about 3 mm, never at a line.
   const along = vAlong.x;
@@ -168,28 +164,26 @@ function tentacleSkin(lights: ReefLights, clay: boolean, { vAlong, vSkin }: Tent
   const depthShade = smoothstep(-0.05, 0.72, along).mul(0.8).add(0.2);
   const rim = float(1).sub(normalView.dot(positionViewDirection).abs()).pow(2.2) as any;
   const thickness = mix(float(3.0), float(3.6), tip);
-  const material: any = clay
-    ? new THREE.MeshPhysicalNodeMaterial({ color: 0xb9b4ad, roughness: 0.6 })
-    : living({
-        color: mix(skin, tipSkin, tip)
-          .mul(streak.mul(0.28).add(1))
-          .mul(mix(vec3(1), vec3(0.58, 0.46, 0.36), speck.mul(0.55)))
-          .mul(depthShade)
-          .mul(rim.mul(-0.3).add(1)),
-        tissue: mix(mix(vec3(0.66, 0.46, 0.33), vec3(0.5, 0.28, 0.12), base), vec3(0.2, 0.72, 0.4), tip).mul(
-          depthShade,
-        ),
-        scatter: mix(float(0.05), float(0.16), smoothstep(0.0, 0.8, along)).add(rim.mul(0.42)),
-        softShadowMM: float(9),
-        seep: vec3(0.36, 0.25, 0.17),
-        wrap: 0.6,
-        thicknessMM: thickness,
-        roughness: streak.mul(0.1).add(uneven.x.mul(0.12)).add(0.36),
-        glow: pigment(lights, 'green')
-          .mul(tip.mul(1.5).add(along.mul(0.05)))
-          .add(pigment(lights, 'gold').mul(0.1)),
-        ao: mix(float(0.12), float(1), smoothstep(0.0, 0.8, along)),
-      });
+  const material: any = living({
+    color: mix(skin, tipSkin, tip)
+      .mul(streak.mul(0.28).add(1))
+      .mul(mix(vec3(1), vec3(0.58, 0.46, 0.36), speck.mul(0.55)))
+      .mul(depthShade)
+      .mul(rim.mul(-0.3).add(1)),
+    tissue: mix(mix(vec3(0.66, 0.46, 0.33), vec3(0.5, 0.28, 0.12), base), vec3(0.2, 0.72, 0.4), tip).mul(
+      depthShade,
+    ),
+    scatter: mix(float(0.05), float(0.16), smoothstep(0.0, 0.8, along)).add(rim.mul(0.42)),
+    softShadowMM: float(9),
+    seep: vec3(0.36, 0.25, 0.17),
+    wrap: 0.6,
+    thicknessMM: thickness,
+    roughness: streak.mul(0.1).add(uneven.x.mul(0.12)).add(0.36),
+    glow: pigment(lights, 'green')
+      .mul(tip.mul(1.5).add(along.mul(0.05)))
+      .add(pigment(lights, 'gold').mul(0.1)),
+    ao: mix(float(0.12), float(1), smoothstep(0.0, 0.8, along)),
+  });
   return { material, uneven };
 }
 
@@ -273,13 +267,11 @@ function tentaclePosition(
 }
 
 /**
- * Colours of the flesh the tentacles grow from, or of the bare skeleton stalks under it. In
- * clay view: `clayMaterial`.
+ * Colours of the flesh the tentacles grow from, or of the bare skeleton stalks under it.
  */
-function baseMaterial(piece: Piece, flesh: boolean, mask: any, lights: ReefLights, clayMaterial: any): any {
+function baseMaterial(piece: Piece, flesh: boolean, mask: any, lights: ReefLights): any {
   const detail = piece.map ? (texture(piece.map).r as any).sub(0.5) : float(0);
   const normal = piece.normalMap ? normalMap(texture(piece.normalMap), vec2(1, 1)) : undefined;
-  if (clayMaterial) return clayMaterial;
   if (flesh)
     return living({
       color: mix(vec3(0.15, 0.095, 0.075), vec3(0.17, 0.15, 0.1), mask.b).mul(detail.mul(0.8).add(1)),
@@ -305,12 +297,26 @@ function baseMaterial(piece: Piece, flesh: boolean, mask: any, lights: ReefLight
   });
 }
 
-/** Loads the torch coral. With `clay` everything is plain grey, for judging shape.
- *  Call `warm` once before the first picture and `update` every frame. */
-export async function loadTorch(lights: ReefLights, clay = false) {
-  const { meta, array } = await loadBlob<{ tentacles: number; points: number; layout: any }>(
-    'assets/torch/torch',
-  );
+/** The parts of assets/torch/torch.json used here. */
+interface TorchInfo {
+  /** Number of tentacles, and points in each one's chain. */
+  tentacles: number;
+  points: number;
+  layout: Record<string, { offset: number; shape: number[] }>;
+}
+type TorchData = Awaited<ReturnType<typeof loadBlob<TorchInfo>>>;
+
+/** Heights above the origin and sizes of the crown, in metres. */
+export interface Crown {
+  /** The ball that a visitor leans in on. */
+  middle: number;
+  radius: number;
+  /** The part of the crown that fish live in, and the height of the tentacle tips. */
+  home: { height: number; radius: number; top: number };
+}
+
+/** The tentacles as one mesh, and the simulation that moves them. */
+function growTentacles(lights: ReefLights, { meta, array }: TorchData) {
   const { tentacles: N, points: K } = meta;
   const geometry = tentacleGeometry();
   geometry.instanceCount = N;
@@ -336,32 +342,16 @@ export async function loadTorch(lights: ReefLights, clay = false) {
   const vNormal = varying(vec3(0, 1, 0), 'vTentacleNormal');
   const vSkin = varying(vec3(0), 'vTentacleSkin') as any;
   const varyings = { vAlong, vNormal, vSkin };
-  const { material, uneven } = tentacleSkin(lights, clay, varyings);
+  const { material, uneven } = tentacleSkin(lights, varyings);
   material.positionNode = tentaclePosition({ points: K, chain, older, blend, frameSteps }, varyings);
-  material.normalNode = transformNormalToView(
-    normalize(normalize(vNormal).add(clay ? vec3(0) : uneven.mul(0.1))),
-  );
-  if (!clay) material.ior = 1.2;
+  material.normalNode = transformNormalToView(normalize(normalize(vNormal).add(uneven.mul(0.1))));
+  material.ior = 1.2;
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.castShadow = mesh.receiveShadow = true;
+  return { mesh, chain, bodies, step, stepTime, blend, frameSteps, origin };
+}
 
-  // The flesh the tentacles grow from, and the bare skeleton stalks under it.
-  const mask = varying(attribute('mask', 'vec4'), 'vMask') as any;
-  for (const [file, flesh] of [
-    ['torch-disc', true],
-    ['torch-skeleton', false],
-  ] as const)
-    for (const piece of await loadPieces(`assets/torch/${file}.glb`)) {
-      const part = new THREE.Mesh(
-        piece.geometry,
-        baseMaterial(piece, flesh, mask, lights, clay ? material : null),
-      );
-      part.castShadow = part.receiveShadow = true;
-      part.frustumCulled = false;
-      mesh.add(part);
-    }
-
+/** The clock of the simulation: whole steps of fixed length, whatever the frame rate. */
+function runTentacles({ mesh, step, stepTime, blend, frameSteps, origin }: ReturnType<typeof growTentacles>) {
   let clock = 0;
   let last = 0;
   /** Advance to time t in fixed steps, so sway is the same at any frame rate. */
@@ -391,16 +381,85 @@ export async function loadTorch(lights: ReefLights, clay = false) {
     }
     clock = last = t;
   };
-  return {
-    mesh,
-    chain,
-    points: K,
-    material,
-    along: vAlong,
-    bodies,
-    update,
-    warm,
-    count: N,
-    triangles: (N * geometry.index!.count) / 3,
+  return { update, warm };
+}
+
+/** The flesh the tentacles grow from, and the bare skeleton stalks under it. */
+async function loadBase(lights: ReefLights) {
+  const mask = varying(attribute('mask', 'vec4'), 'vMask') as any;
+  const load = async (file: string, flesh: boolean) =>
+    (await loadPieces(`assets/torch/${file}.glb`)).map(({ geometry, ...piece }) => ({
+      geometry,
+      material: baseMaterial({ geometry, ...piece }, flesh, mask, lights),
+    }));
+  return [...(await load('torch-disc', true)), ...(await load('torch-skeleton', false))];
+}
+
+/** What a planted torch coral offers beyond any other colony. */
+export interface TorchColony extends Colony {
+  /** The tentacles; the other parts hang under it. */
+  mesh: THREE.Mesh;
+  /** What presses on the tentacles: xyz in the coral's own space, w radius, 0 if unused. */
+  bodies: THREE.Vector4[];
+  /** Runs the tentacles up to a moment, for pictures of it that are taken out of turn. */
+  warm(renderer: THREE.WebGPURenderer, time: number, steps?: number): void;
+}
+
+/**
+ * A torch coral, as the `load` of its species. It always stands upright at its natural size: the
+ * simulation of its tentacles knows where the coral is, but not how it is turned or scaled.
+ */
+export const tentacled =
+  (crown: Crown) =>
+  async ({ lights, renderer, startTime }: TankContext): Promise<CoralModel> => {
+    const data = await loadBlob<TorchInfo>('assets/torch/torch');
+    const base = await loadBase(lights);
+
+    const plant = async ({ at }: Seat): Promise<TorchColony> => {
+      const grown = growTentacles(lights, data);
+      const { mesh, bodies, chain } = grown;
+      for (const { geometry, material } of base) mesh.add(new THREE.Mesh(geometry, material));
+      mesh.traverse((part) => {
+        part.castShadow = part.receiveShadow = true;
+        part.frustumCulled = false;
+      });
+      mesh.position.copy(at);
+      const { update, warm } = runTentacles(grown);
+      warm(renderer, startTime);
+
+      const above = (height: number) => at.clone().add(new THREE.Vector3(0, height, 0));
+      const { home } = crown;
+      return {
+        object: mesh,
+        centre: above(crown.middle),
+        radius: crown.radius,
+        // Soft: fish may push in, so there is nothing to steer round.
+        solids: [],
+        host: {
+          at: above(home.height),
+          radius: home.radius,
+          top: at.y + home.top,
+          part: (balls) => pressOn(bodies, balls, mesh.position),
+        },
+        tentacles: { chain, points: data.meta.points, count: data.meta.tentacles },
+        update: ({ renderer, time }: Frame) => update(renderer, time),
+        mesh,
+        bodies,
+        warm,
+      };
+    };
+    return { plant };
   };
+
+/** Hands the first balls, given in tank position, to the simulation, and clears the other places. */
+function pressOn(bodies: THREE.Vector4[], balls: readonly Ball[], origin: THREE.Vector3) {
+  bodies.forEach((body, i) => {
+    const ball = balls[i];
+    if (!ball) {
+      body.set(0, 0, 0, 0);
+      return;
+    }
+    const [x, y, z, radius] = ball;
+    body.set(x - origin.x, y - origin.y, z - origin.z, radius);
+  });
 }

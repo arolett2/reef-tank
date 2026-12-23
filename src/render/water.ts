@@ -28,19 +28,19 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { TANK } from '../tank';
+import type { TankSize } from '../tank';
 import { WATER_N } from './glass';
-import { MIXES, resolveMix, type Setting } from './reef-light';
+import { MIXES, resolveMix, type Hour, type Setting } from './reef-light';
 import { layer } from './stage';
 
 const Fn = FnT as any; // three's types for TSL are incomplete
 
 /** Lamp height above the water, metres. */
-const LAMP_HEIGHT = 0.2;
+export const LAMP_HEIGHT = 0.2;
 /** The same height as straight rays under water would have it. */
 const LAMP_APPARENT_HEIGHT = LAMP_HEIGHT * WATER_N;
-/** Lamps hang a little in front of the middle of the tank. */
-const LAMP_Z = -TANK.depth / 2 + 0.03;
+/** Width and height of each lamp's shadow picture, in pixels. */
+const SHADOW_SIZE = 4096;
 /** Depths in metres at which the ripple pattern is computed; blended between. */
 const LAYERS = [0.08, 0.24, 0.46];
 /** Emitters in one fixture, metres from its centre. */
@@ -50,10 +50,19 @@ const LEDS = [
   [-0.012, 0.017],
   [0.024, 0.012],
 ];
-/** The atlas has one column for each lamp and one row for each of LAYERS. */
-const ATLAS_COLUMNS = 2;
-/** Width and depth of the water surface. */
-const SIZE = [TANK.width, TANK.depth] as const;
+/** Width in pixels of the atlas's column for one lamp, and its height. */
+const ATLAS_COLUMN = 512;
+const ATLAS_HEIGHT = 672;
+
+/** What hangs over the tank. */
+export interface LampSetup {
+  /** x of each lamp, in metres. */
+  xs: number[];
+  /** Length of the bar that carries them, in metres. */
+  bar: number;
+  /** Brightness as a multiple of the usual; 1 if left out. */
+  strength?: number;
+}
 
 /** Clock of the waves, in seconds. */
 export const waterTime = uniform(0);
@@ -132,11 +141,16 @@ export class ReefLights {
   /** Lamp strength in each pigment band: violet, blue, cyan-green, orange-red. */
   readonly band = new THREE.Vector4();
   readonly ambient = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
-  /** Puts pale sand just under white at exposure 1. */
-  readonly intensity = 2.3;
+  /** The usual strength puts pale sand just under white at exposure 1. */
+  readonly intensity: number;
   /** Called after every change of the lamp setting. */
   onMix: (() => void)[] = [];
-  private atlas = new THREE.RenderTarget(1024, 672, { type: THREE.HalfFloatType, depthBuffer: false });
+  /** x of each lamp. */
+  readonly xs: readonly number[];
+  /** Lamps hang a little in front of the middle of the tank. */
+  private readonly lampZ: number;
+  /** The ripple light: one column for each lamp and one row for each of LAYERS. */
+  private atlas: THREE.RenderTarget;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   /** Colour of each emitter relative to the whole lamp. */
@@ -147,12 +161,19 @@ export class ReefLights {
   private now: Setting = { ...MIXES.day };
 
   constructor(
-    readonly xs = [-0.29, 0.29],
-    shadowSize = 4096,
+    private readonly size: TankSize,
+    { xs, strength = 1 }: LampSetup,
   ) {
+    this.xs = xs;
+    this.lampZ = -size.depth / 2 + 0.03;
+    this.intensity = 2.3 * strength;
+    this.atlas = new THREE.RenderTarget(ATLAS_COLUMN * xs.length, ATLAS_HEIGHT, {
+      type: THREE.HalfFloatType,
+      depthBuffer: false,
+    });
     this.buildCaustics();
     xs.forEach((x, i) => {
-      const lamp = this.createLamp(x, i, shadowSize);
+      const lamp = this.createLamp(x, i);
       this.lamps.push(lamp);
       this.group.add(lamp, lamp.target);
     });
@@ -160,14 +181,15 @@ export class ReefLights {
     this.setMix(MIXES.day);
   }
 
-  private createLamp(x: number, index: number, shadowSize: number) {
+  private createLamp(x: number, index: number) {
+    const { size } = this;
     // Straight shadow rays stand in for refracted ones when the lamp is raised by the refractive index.
-    const top = TANK.water + LAMP_APPARENT_HEIGHT;
+    const top = size.water + LAMP_APPARENT_HEIGHT;
     const lamp = new THREE.SpotLight(0xffffff, this.intensity, 0, 1.02, 0.55, 2);
-    lamp.position.set(x, top, LAMP_Z);
-    lamp.target.position.set(x, 0, -TANK.depth / 2 + 0.02);
+    lamp.position.set(x, top, this.lampZ);
+    lamp.target.position.set(x, 0, -size.depth / 2 + 0.02);
     lamp.castShadow = true;
-    lamp.shadow.mapSize.set(shadowSize, shadowSize);
+    lamp.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
     lamp.shadow.camera.near = 0.24;
     lamp.shadow.camera.far = 0.95;
     lamp.shadow.bias = -0.0004;
@@ -220,7 +242,7 @@ export class ReefLights {
   }
 
   /** Slide from the present lamp setting to another, the way tank controllers ramp. */
-  fadeTo(name: keyof typeof MIXES, seconds = 6) {
+  fadeTo(name: Hour, seconds = 6) {
     this.ramp = { from: { ...this.now }, to: { ...MIXES[name] }, t: 0, seconds };
   }
 
@@ -241,19 +263,22 @@ export class ReefLights {
 
   /** Light multiplier at a point under water for one lamp; averages 1 over the tank. */
   caustic(P: any, lamp: number): any {
-    const lampAt = vec2(this.xs[lamp], LAMP_Z);
+    const { size } = this;
+    const lampAt = vec2(this.xs[lamp], this.lampZ);
     const depth = P.y
       .oneMinus()
-      .add(TANK.water - 1)
+      .add(size.water - 1)
       .max(0)
       .toVar();
     // where the undisturbed ray entered the water
     const entry = lampAt
       .add(P.xz.sub(lampAt).mul(vec2(LAMP_APPARENT_HEIGHT).div(depth.add(LAMP_APPARENT_HEIGHT))))
       .toVar();
-    const at = vec2(entry.x.div(SIZE[0]).add(0.5), entry.y.negate().div(SIZE[1])).clamp(0.004, 0.996).toVar();
+    const at = vec2(entry.x.div(size.width).add(0.5), entry.y.negate().div(size.depth))
+      .clamp(0.004, 0.996)
+      .toVar();
     const tile = (row: number): any =>
-      texture(this.atlas.texture, vec2(at.x.add(lamp).div(ATLAS_COLUMNS), at.y.add(row).div(LAYERS.length)))
+      texture(this.atlas.texture, vec2(at.x.add(lamp).div(this.xs.length), at.y.add(row).div(LAYERS.length)))
         .rgb;
     /** 0 at one depth, 1 at another. */
     const between = (from: number, to: number): any =>
@@ -270,7 +295,7 @@ export class ReefLights {
     return mix(
       vec3(1),
       pattern,
-      layer('float', smoothstep(0.004, 0.03, P.z.add(TANK.depth)).mul(0.88).add(0.12), 'ripples'),
+      layer('float', smoothstep(0.004, 0.03, P.z.add(size.depth)).mul(0.88).add(0.12), 'ripples'),
     );
   }
 
@@ -286,6 +311,7 @@ export class ReefLights {
 
   /** Draws one copy of the grid for each emitter, depth and lamp, all added together in the atlas. */
   private createCausticMaterial() {
+    const { size, lampZ } = this;
     const material: any = new THREE.NodeMaterial();
     const leds = uniformArray(
       LEDS.map(([x, z]) => new THREE.Vector4(x, z, 0, 0)),
@@ -311,9 +337,9 @@ export class ReefLights {
       const lamp = instanceIndex.div(LEDS.length * LAYERS.length);
       // overscan, so light from outside a tile still lands in it
       const start = uv().mul(1.24).sub(0.12).toVar();
-      const q = vec2(start.x.sub(0.5).mul(SIZE[0]), start.y.negate().mul(SIZE[1])).toVar(); // metres
+      const q = vec2(start.x.sub(0.5).mul(size.width), start.y.negate().mul(size.depth)).toVar(); // metres
       const depth = depths.element(row).x;
-      const lampAt = vec2(lampXs.element(lamp).x, LAMP_Z);
+      const lampAt = vec2(lampXs.element(lamp).x, lampZ);
       const water = (surface(q) as any).toVar() as any;
       const eta = 1 / WATER_N;
       const flat = vec3(0, 1, 0);
@@ -324,12 +350,12 @@ export class ReefLights {
       const moved = drift(refract(rayFrom(lampAt.add(leds.element(led).xy)), normal, eta))
         .sub(drift(refract(rayFrom(lampAt), flat, eta)))
         .div(depth.div(LAMP_APPARENT_HEIGHT).add(1));
-      const end = start.add(vec2(moved.x.div(SIZE[0]), moved.y.negate().div(SIZE[1]))).toVar();
+      const end = start.add(vec2(moved.x.div(size.width), moved.y.negate().div(size.depth))).toVar();
       flatAt.assign(start);
       bentAt.assign(end);
       tint.assign(tints.element(led).xyz);
       const inAtlas = vec2(
-        end.x.add(lamp.toFloat()).div(ATLAS_COLUMNS),
+        end.x.add(lamp.toFloat()).div(this.xs.length),
         end.y.add(row.toFloat()).div(LAYERS.length),
       );
       return vec4(inAtlas.x.mul(2).sub(1), inAtlas.y.mul(-2).add(1), 0, 1);

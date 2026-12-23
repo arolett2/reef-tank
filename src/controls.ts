@@ -1,7 +1,8 @@
 // The visitor's camera: how mouse, touch and keys move someone who stands in front of a tank.
 import * as THREE from 'three/webgpu';
 import { WATER_N } from './render/glass';
-import { TANK, VIEWS } from './tank';
+import type { Spot } from './scene/part';
+import { roomIn, type TankSize, type View } from './tank';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -14,30 +15,10 @@ export function bendRay(from: THREE.Vector3, towards: THREE.Vector3) {
   return { origin, dir: new THREE.Vector3(x, y, -Math.sqrt(1 - x * x - y * y)) };
 }
 
-/** What you can lean in on: a sphere in true tank position. */
-export interface Spot {
-  name: string;
-  at: THREE.Vector3;
-  radius: number;
-  /** How near the eye comes: metres in front of the glass. */
-  close: number;
-  /** How narrow to look, in degrees. */
-  fov?: number;
-  /** For fish: where it is now. */
-  moving?: () => THREE.Vector3;
-}
-
-/** Stepping back always returns to the opening view. */
-const HOME = {
-  eye: new THREE.Vector3(...(VIEWS.wide.eye as [number, number, number])),
-  target: new THREE.Vector3(...(VIEWS.wide.target as [number, number, number])),
-  fov: VIEWS.wide.fov as number,
-};
-/**
- * Where the eye may go, in metres: left and right by x, height from y0 to y1, distance from z0 to
- * z1.
- */
-const EYE_LIMITS = { x: TANK.width / 2 - 0.03, y0: 0.06, y1: TANK.water - 0.02, z0: 0.05, z1: 1.9 };
+/** How near and how far the eye may be from the glass, in metres, and how low. */
+const NEAREST = 0.05;
+const FARTHEST = 1.9;
+const LOWEST = 0.06;
 /**
  * Leaning scales the distance to a plane this far behind the glass, so it slows down before the
  * glass.
@@ -52,12 +33,18 @@ const CLICK_SLOP = 5;
  */
 export class LeanIn {
   /** Where the camera is now, without the sway. The `want` values are where it is heading. */
-  eye = HOME.eye.clone();
-  target = HOME.target.clone();
-  fov = HOME.fov;
-  private wantEye = HOME.eye.clone();
-  private wantTarget = HOME.target.clone();
-  private wantFov = HOME.fov;
+  eye: THREE.Vector3;
+  target: THREE.Vector3;
+  fov: number;
+  private wantEye: THREE.Vector3;
+  private wantTarget: THREE.Vector3;
+  private wantFov: number;
+  /** Stepping back always returns to the opening view. */
+  private readonly homeEye: THREE.Vector3;
+  private readonly homeTarget: THREE.Vector3;
+  private readonly homeFov: number;
+  /** Where the eye may go sideways (either way) and up, and the look sideways, up and back. */
+  private readonly limits: { eyeX: number; eyeTop: number; lookX: number; lookTop: number; lookBack: number };
   private drag: { x: number; y: number; moved: number } | null = null;
   /** Distance between two fingers in pixels; 0 when not pinching. */
   private pinch = 0;
@@ -80,7 +67,26 @@ export class LeanIn {
   constructor(
     private camera: THREE.PerspectiveCamera,
     private element: HTMLElement,
+    size: TankSize,
+    home: View,
   ) {
+    this.homeEye = new THREE.Vector3(...home.eye);
+    this.homeTarget = new THREE.Vector3(...home.target);
+    this.homeFov = home.fov;
+    this.eye = this.homeEye.clone();
+    this.target = this.homeTarget.clone();
+    this.fov = home.fov;
+    this.wantEye = this.homeEye.clone();
+    this.wantTarget = this.homeTarget.clone();
+    this.wantFov = home.fov;
+    const room = roomIn(size);
+    this.limits = {
+      eyeX: room.side(0.03),
+      eyeTop: room.below(0.02),
+      lookX: room.side(0.04),
+      lookTop: room.below(0.03),
+      lookBack: room.back(0.05),
+    };
     element.style.touchAction = 'none';
     element.tabIndex = 0;
     this.listenToPointers();
@@ -199,9 +205,9 @@ export class LeanIn {
   /** Step back to the opening view. */
   home() {
     this.following = null;
-    this.wantEye.copy(HOME.eye);
-    this.wantTarget.copy(HOME.target);
-    this.wantFov = HOME.fov;
+    this.wantEye.copy(this.homeEye);
+    this.wantTarget.copy(this.homeTarget);
+    this.wantFov = this.homeFov;
     this.onFocus(null);
   }
 
@@ -261,7 +267,7 @@ export class LeanIn {
   lean(factor: number, x = this.element.clientWidth / 2, y = this.element.clientHeight / 2) {
     this.idle = 0;
     const from = this.wantEye.z;
-    const to = clamp((from + LEAN_DEPTH) * factor - LEAN_DEPTH, EYE_LIMITS.z0, EYE_LIMITS.z1);
+    const to = clamp((from + LEAN_DEPTH) * factor - LEAN_DEPTH, NEAREST, FARTHEST);
     const gain = 1 - (to + LEAN_DEPTH) / (from + LEAN_DEPTH);
     const { origin, dir } = this.ray(x, y);
     // The point under the cursor, taken 22 cm into the tank.
@@ -272,27 +278,27 @@ export class LeanIn {
       this.wantTarget.lerp(hit, gain);
     } else {
       // Leaning out drifts back towards the opening view.
-      const back = Math.min((to - from) / Math.max(HOME.eye.z - from, 0.05), 1);
+      const back = Math.min((to - from) / Math.max(this.homeEye.z - from, 0.05), 1);
       this.following = null;
-      this.wantEye.x += (HOME.eye.x - this.wantEye.x) * back;
-      this.wantEye.y += (HOME.eye.y - this.wantEye.y) * back;
-      this.wantTarget.lerp(HOME.target, back);
+      this.wantEye.x += (this.homeEye.x - this.wantEye.x) * back;
+      this.wantEye.y += (this.homeEye.y - this.wantEye.y) * back;
+      this.wantTarget.lerp(this.homeTarget, back);
     }
     this.wantEye.z = to;
-    this.wantFov = lerp(30, HOME.fov, smoothstep(to, 0.2, HOME.eye.z));
+    this.wantFov = lerp(30, this.homeFov, smoothstep(to, 0.2, this.homeEye.z));
     this.clamp();
-    if (to > HOME.eye.z * 0.9) this.onFocus(null);
+    if (to > this.homeEye.z * 0.9) this.onFocus(null);
   }
 
   /** Keeps the eye in front of the pane and the look inside the tank. */
   private clamp() {
-    const { wantEye: eye, wantTarget: target } = this;
-    eye.x = clamp(eye.x, -EYE_LIMITS.x, EYE_LIMITS.x);
-    eye.y = clamp(eye.y, EYE_LIMITS.y0, EYE_LIMITS.y1);
-    eye.z = clamp(eye.z, EYE_LIMITS.z0, EYE_LIMITS.z1);
-    target.x = clamp(target.x, -0.56, 0.56);
-    target.y = clamp(target.y, 0.05, 0.52);
-    target.z = clamp(target.z, -0.45, -0.05);
+    const { wantEye: eye, wantTarget: target, limits } = this;
+    eye.x = clamp(eye.x, -limits.eyeX, limits.eyeX);
+    eye.y = clamp(eye.y, LOWEST, limits.eyeTop);
+    eye.z = clamp(eye.z, NEAREST, FARTHEST);
+    target.x = clamp(target.x, -limits.lookX, limits.lookX);
+    target.y = clamp(target.y, 0.05, limits.lookTop);
+    target.z = clamp(target.z, limits.lookBack, -0.05);
   }
 
   /** Go somewhere at once, without the glide. */
@@ -326,11 +332,11 @@ export class LeanIn {
 
   /** Sets the camera. The sway grows with distance from the glass. */
   private apply(t: number, sway: number) {
-    const { camera } = this;
+    const { camera, limits } = this;
     const reach = sway * (0.01 + 0.016 * this.eye.z);
     camera.position.set(
-      clamp(this.eye.x + Math.sin(t * 0.21) * reach, -EYE_LIMITS.x, EYE_LIMITS.x),
-      Math.min(this.eye.y + Math.sin(t * 0.17 + 1) * reach * 0.4, EYE_LIMITS.y1),
+      clamp(this.eye.x + Math.sin(t * 0.21) * reach, -limits.eyeX, limits.eyeX),
+      Math.min(this.eye.y + Math.sin(t * 0.17 + 1) * reach * 0.4, limits.eyeTop),
       this.eye.z + Math.sin(t * 0.13 + 2) * reach * 0.4,
     );
     camera.fov = this.fov;
