@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5340 --strictPort",
-    "build": "tsc --noEmit && vite build && node tools/pack.mjs",
+    "build": "tsc --noEmit && vite build --base ./ && node tools/pack.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

@@ -9,7 +9,7 @@ const KINDS = ['radial-a', 'radial-b', 'radial-c', 'radial-d', 'axial-a', 'axial
 
 /** Cups of a branching coral as baked by assets/corallite/colony.py: every cup placed on the real skin, its foot bent to fit. */
 export async function loadCups(name: string) {
-  const [blob, tex, pieces] = await Promise.all([loadBlob<any>(`/assets/${name}/cups`), new THREE.TextureLoader().loadAsync('/assets/corallite/corallite-normal.png'), Promise.all([...KINDS, ...KINDS.map((k) => `${k}-low`)].map(async (k) => (await loadPieces(`/assets/corallite/${k}.glb`))[0].geometry))]);
+  const [blob, tex, pieces] = await Promise.all([loadBlob<any>(`assets/${name}/cups`), new THREE.TextureLoader().loadAsync('assets/corallite/corallite-normal.png'), Promise.all([...KINDS, ...KINDS.map((k) => `${k}-low`)].map(async (k) => (await loadPieces(`assets/corallite/${k}.glb`))[0].geometry))]);
   tex.flipY = false; tex.anisotropy = 4; for (const g of pieces) g.deleteAttribute('tangent');
   return { rows: blob.array('cups'), polyps: blob.array('polyps'), skinY: (blob.meta as any).skinY * 1e3 as number, bend: (blob.meta as any).conform as { radialRadius: number; axialRadius: number }, tex, pieces };
 }

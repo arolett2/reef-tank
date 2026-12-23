@@ -24,7 +24,7 @@ export const SKINS: Record<string, Skin> = {
 
 /** A stony coral from a scan: colour comes from where flesh is (tips, valleys, thin edges), never from the museum photograph. */
 export async function loadStony(name: string, lights: ReefLights, renderer: THREE.WebGPURenderer, over: Partial<Skin> = {}) {
-  const base = `/assets/${name}/${name}`, skin = { ...SKINS[name], ...over };
+  const base = `assets/${name}/${name}`, skin = { ...SKINS[name], ...over };
   const where = new THREE.Vector3(), [{ close, mid, whenFull }, blob] = await Promise.all([loadPair(base, renderer, where), loadBlob<any>(base)]);
   mid.geometry.computeBoundingBox(); const high = mid.geometry.boundingBox!.max.y;
   const spheres = (blob.meta as any).spheres as [number, number, number, number][];

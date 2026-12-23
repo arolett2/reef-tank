@@ -12,7 +12,7 @@ const Fn = FnTyped as any, Loop = LoopTyped as any;
 const STEP = 1 / 60, SLIM = 0.8; // drawn thinner than settled: photos show fingers about ten times longer than wide
 
 export async function loadTorch(lights: ReefLights, clay = false) {
-  const { meta, array } = await loadBlob<{ tentacles: number; points: number; layout: any }>('/assets/torch/torch');
+  const { meta, array } = await loadBlob<{ tentacles: number; points: number; layout: any }>('assets/torch/torch');
   const { tentacles: N, points: K } = meta;
   const g = tentacleGeometry();
   g.instanceCount = N;
@@ -92,7 +92,7 @@ export async function loadTorch(lights: ReefLights, clay = false) {
   mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
   // The flesh the tentacles grow from, and the bare skeleton stalks under it.
   const mask = varying(attribute('mask', 'vec4'), 'vMask') as any;
-  for (const [file, flesh] of [['torch-disc', true], ['torch-skeleton', false]] as const) for (const p of await loadPieces(`/assets/torch/${file}.glb`)) {
+  for (const [file, flesh] of [['torch-disc', true], ['torch-skeleton', false]] as const) for (const p of await loadPieces(`assets/torch/${file}.glb`)) {
     const d = p.map ? (texture(p.map).r as any).sub(0.5) : float(0), n = p.normalMap ? normalMap(texture(p.normalMap), vec2(1, 1)) : undefined;
     const pm: any = clay ? m : flesh
       ? living({ color: mix(vec3(0.15, 0.095, 0.075), vec3(0.17, 0.15, 0.10), mask.b).mul(d.mul(0.8).add(1)), tissue: vec3(0.34, 0.20, 0.13), thicknessMM: float(2.2), glow: pigment(lights, 'gold').mul(0.12), scatter: float(0.12), seep: vec3(0.26, 0.17, 0.10), normal: n, ao: mask.a, roughness: float(0.38) })

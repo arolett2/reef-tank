@@ -153,7 +153,7 @@ function foldHeights(g: THREE.BufferGeometry) {
 
 async function model(kind: Kind) {
   try {
-    const base = `/assets/fish/${kind}`, r = await fetch(`${base}.json`); if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) throw 0; const meta = (await r.json()) as Meta;
+    const base = `assets/fish/${kind}`, r = await fetch(`${base}.json`); if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) throw 0; const meta = (await r.json()) as Meta;
     const first = async (u: string) => { const h = await fetch(u); if (!h.ok || (h.headers.get('content-type') ?? '').includes('html')) throw 0; let m: any = null; (await loader.parseAsync(await h.arrayBuffer(), '')).scene.traverse((o: any) => { if (o.isMesh) m ??= o; }); if (!m) throw 0; return m as THREE.Mesh; };
     const mesh = await first(`${base}.glb`), m: any = mesh.material; if (!m.map || !mesh.geometry.getAttribute('color')) throw 0; const cornea = await first(`${base}-cornea.glb`).then((o) => o.geometry, () => undefined);
     for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 8; return { geometry: mesh.geometry, meta, mats: { map: m.map as THREE.Texture, normal: m.normalMap, arm: m.roughnessMap }, cornea, real: true };

@@ -26,6 +26,8 @@ Run it: `npm run dev`, then open http://localhost:5340 in desktop Chrome (WebGPU
 - A browser's first visit also had to build about 170 graphics programs, 20 s one after another whatever the connection. They are now built side by side: 23 s became 5.6 s with instant download
 - `node tools/pack-check.mjs` compares the packed shapes with their originals. With this build `controls` and `vitest` pass, and eight fixed views look the same as before. `gate` was not repeated
 
+- Also a private artifact since 12-23: (a private page) . To update it: `npm run build`, then upload `dist/` without `packed.json` in parts under 64 MB, removing the old `assets/index-*.js`. A public link would not work: claude.ai does not give `.glb` and `.bin` files to public visitors
+
 ## For the owner
 
 **Learn the project:** (a private page) (private to you). Source in `docs/explainer`; after changing code it quotes, run `node docs/explainer/build.mjs`.

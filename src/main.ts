@@ -42,7 +42,7 @@ async function start() {
   const torch = await loadTorch(lights, clay), torchSeat = reef.seat(TORCH.x, TORCH.z, 0, 0, -TORCH.rise); torch.mesh.position.copy(torchSeat.at); scene.add(torch.mesh);
   const corals: { update(c: THREE.Camera): void }[] = [reef], spots: Spot[] = [], solids: Ball[] = [...reef.solids];
   const planned = params.has('lineup') ? [] : await Promise.all(CORALS.map(async (c) => {
-    if (!(await exists(`/assets/${c.kind}/${c.kind}.glb`))) { console.warn('coral not built yet:', c.kind); return null; }
+    if (!(await exists(`assets/${c.kind}/${c.kind}.glb`))) { console.warn('coral not built yet:', c.kind); return null; }
     return { c, make: c.kind === 'zoanthid' || c.kind === 'mushroom' ? await loadSoft(c.kind, lights, renderer) : await loadStony(c.kind, lights, renderer) };
   }));
   for (const p of planned) if (p) { // seated in order on the finished rock

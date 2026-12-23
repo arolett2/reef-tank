@@ -30,7 +30,7 @@ function drape(first: THREE.BufferGeometry, o: THREE.Object3D, under: (x: number
 
 /** Fleshy corals with no skeleton. color_1: r = per-polyp random, g = centre 0 to rim and lashes 1, b = how freely it moves, a = 1 on the side facing the light (disc and lashes), 0 on columns. */
 export async function loadSoft(name: SoftKind, lights: ReefLights, renderer: THREE.WebGPURenderer) {
-  const base = `/assets/${name}/${name}`, where = new THREE.Vector3(), [{ close, mid, whenFull }, blob] = await Promise.all([loadPair(base, renderer, where), loadBlob<any>(base)]);
+  const base = `assets/${name}/${name}`, where = new THREE.Vector3(), [{ close, mid, whenFull }, blob] = await Promise.all([loadPair(base, renderer, where), loadBlob<any>(base)]);
   const tPrev = uniform(0);
   // Every vertex learns which polyp it belongs to: xz of the polyp's middle and the height of its disc. The mat between them (no "top side", no sway) stays on its own.
   const settle = (geometry: THREE.BufferGeometry) => {

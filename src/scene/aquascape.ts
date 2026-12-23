@@ -58,8 +58,8 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights, renderer
     return living({ color: m, tissue: m, thicknessMM: float(12), softShadowMM: mix(float(0.4), deep.add(3), cut), scatter: cut.mul(soak), wrap: 0.15, roughness: float(0.92), normal: p?.normalMap ? normalMap(texture(p.normalMap, p.geometry.hasAttribute('uv') ? undefined : uv), vec2(1, 1)) : undefined });
   };
   // The bed is two pieces: the top, and the cut faces against the glass with their own layered texture.
-  const sand = (await exists('/assets/sand/sand.glb')) ? await loadPieces('/assets/sand/sand.glb') : (missing.push('sand'), []);
-  const bedInfo = sand.length ? await fetch('/assets/sand/sand.json').then((q) => q.json()) : null;
+  const sand = (await exists('assets/sand/sand.glb')) ? await loadPieces('assets/sand/sand.glb') : (missing.push('sand'), []);
+  const bedInfo = sand.length ? await fetch('assets/sand/sand.json').then((q) => q.json()) : null;
   for (const p of sand) {
     const P = p.geometry.getAttribute('position'), N = p.geometry.getAttribute('normal'), { nx, nz, values } = bedInfo.height as { nx: number; nz: number; values: number[] }, side = new Float32Array(P.count);
     const top = (x: number, z: number) => { const u = Math.min(Math.max(x / TANK.width + 0.5, 0), 0.9999) * (nx - 1), v = Math.min(Math.max(-z / TANK.depth, 0), 0.9999) * (nz - 1), i = u | 0, j = v | 0, a = u - i, b = v - j, h = (q: number, w: number) => values[w * nx + q]; return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
@@ -71,8 +71,8 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights, renderer
     bed.receiveShadow = true; bed.frustumCulled = false; root.add(bed); bed.updateMatrixWorld(true); hit.push(bed);
   }
   // Loose grains along the front lip, where the eye is nearest the sand.
-  if (bedInfo?.lipGrains && (await exists('/assets/sand/sand-grains.glb'))) {
-    const grains = await loadPieces('/assets/sand/sand-grains.glb'), at = new THREE.Object3D();
+  if (bedInfo?.lipGrains && (await exists('assets/sand/sand-grains.glb'))) {
+    const grains = await loadPieces('assets/sand/sand-grains.glb'), at = new THREE.Object3D();
     grains.forEach((g, k) => {
       const rows = (bedInfo.lipGrains.rows as number[][]).filter((r) => r[7] === k); if (!rows.length) return;
       const m = new THREE.InstancedMesh(g.geometry, sandMat(g) as any, rows.length); m.receiveShadow = true; m.frustumCulled = false; m.layers.set(1); root.add(m);
@@ -82,7 +82,7 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights, renderer
 
   // --- rock
   // The baked maps hold about 0.15 mm per texel; a tiling grain carries the surface below that, fading out with distance.
-  const grain = (await exists('/assets/sand/sand-height.jpg')) ? await new THREE.TextureLoader().loadAsync('/assets/sand/sand-height.jpg') : null;
+  const grain = (await exists('assets/sand/sand-height.jpg')) ? await new THREE.TextureLoader().loadAsync('assets/sand/sand-height.jpg') : null;
   if (grain) { grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.anisotropy = 8; }
   const rockMat = (p: Piece, fine: boolean) => {
     const k = varying(attribute('mask', 'vec4')) as any, base = p.map ? srgb(p.map) : vec3(0.3, 0.26, 0.2), g1 = fine && grain ? (triplanarTexture(texture(grain), null as any, null as any, float(11), positionLocal, normalLocal).r as any) : float(0.5), g2 = fine && grain ? (triplanarTexture(texture(grain), null as any, null as any, float(3.2), positionLocal, normalLocal).r as any) : float(0.5), cut = g1.sub(0.55).mul(1.3).add(g2.sub(0.55).mul(1.0)).add(1).clamp(0.35, 1.6), algae = smoothstep(0.35, 0.7, k.r);
@@ -90,9 +90,9 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights, renderer
     const dust = smoothstep(0.75, 1, k.g).mul(0.18), color = mix(base.mul(1.35), vec3(0.46, 0.41, 0.33), dust).mul(cut); // wet live rock photographs paler than the dry scan
     return living({ color, glow: pigment(lights, 'orange').mul(algae).mul(0.06), tissue: base.mul(algae).mul(0.5), thicknessMM: float(6), softShadowMM: float(0.6), scatter: float(0.03), wrap: 0.1, ao: k.a.mul(cut.min(1)), roughness: mix(float(0.88), float(0.62), algae), normal: fine && grain ? carve(baked, g1.mul(0.0007).add(g2.mul(0.0016))) : baked });
   };
-  const meta: any = (await exists('/assets/rock/rock.json')) ? await (await fetch('/assets/rock/rock.json')).json() : null;
+  const meta: any = (await exists('assets/rock/rock.json')) ? await (await fetch('assets/rock/rock.json')).json() : null;
   const swaps: { near: THREE.Mesh; far: THREE.Mesh; c: THREE.Vector3; r: number }[] = [];
-  const have = await Promise.all(ROCKS.map(async (r) => (await exists(`/assets/rock/rock-${r.id}.glb`)) ? loadPair(`/assets/rock/rock-${r.id}`, renderer, new THREE.Vector3(r.x, 0.15, r.z)) : null));
+  const have = await Promise.all(ROCKS.map(async (r) => (await exists(`assets/rock/rock-${r.id}.glb`)) ? loadPair(`assets/rock/rock-${r.id}`, renderer, new THREE.Vector3(r.x, 0.15, r.z)) : null));
   ROCKS.forEach((r, i) => {
     const got = have[i]; if (!got) { missing.push(`rock-${r.id}`); return; }
     const { close, mid, whenFull } = got, o = new THREE.Group(), near = new THREE.Mesh(close.geometry, rockMat(close, true) as any), far = new THREE.Mesh(mid.geometry, rockMat(mid, false) as any);
@@ -113,8 +113,8 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights, renderer
       for (let i = 0; i < P.count; i++) { if (D.getX(i) >= 0) continue; const x = P.getX(i), z = P.getZ(i), h = heap(x, z); if (h < 1e-4) continue; P.setY(i, P.getY(i) + h); n.set(N.getX(i) - (heap(x + e, z) - heap(x - e, z)) / (2 * e), N.getY(i), N.getZ(i) - (heap(x, z + e) - heap(x, z - e)) / (2 * e)).normalize(); N.setXYZ(i, n.x, n.y, n.z); }
       P.needsUpdate = N.needsUpdate = true;
     }
-    if (chipped && (await exists('/assets/sand/sand-grains.glb'))) {
-      const chips = await loadPieces('/assets/sand/sand-grains.glb'), at = new THREE.Object3D(), rows: THREE.Matrix4[][] = chips.map(() => []); let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    if (chipped && (await exists('assets/sand/sand-grains.glb'))) {
+      const chips = await loadPieces('assets/sand/sand-grains.glb'), at = new THREE.Object3D(), rows: THREE.Matrix4[][] = chips.map(() => []); let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       for (let i = 0; i < 6000 && feet.length; i++) {
         const [fx, fz, r] = feet[Math.floor(rnd() * feet.length)], a = rnd() * Math.PI * 2, off = -Math.log(1 - rnd() * 0.98) * 0.0085, x = fx + Math.cos(a) * (r + off), z = fz + Math.sin(a) * (r + off), big = rnd() ** 5;
         if (Math.abs(away(x, z) - off) > 0.0015 || z > -0.004 || Math.sin(x * 47 + 1) * Math.sin(z * 59) < rnd() * 1.6 - 1.1) continue; // gathered in drifts, not a tidy ring

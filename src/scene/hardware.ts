@@ -10,7 +10,7 @@ export async function buildHardware(scene: THREE.Scene) {
   const m = living({ color: mix(vec3(0.022, 0.023, 0.026), vec3(0.085, 0.030, 0.052), grown), roughness: mix(float(0.38), float(0.9), grown), ao: mask.r, wrap: 0.05 });
   const spin: THREE.Object3D[] = [], group = new THREE.Group(); scene.add(group);
   const load = async (name: string, spots: { at: [number, number, number]; turn?: [number, number, number] }[]) => {
-    const pieces = await loadPieces(`/assets/hardware/${name}.glb`);
+    const pieces = await loadPieces(`assets/hardware/${name}.glb`);
     for (const s of spots) {
       const o = new THREE.Group(); o.position.set(...s.at); if (s.turn) o.rotation.set(...s.turn);
       for (const p of pieces) { const q = new THREE.Mesh(p.geometry, m); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; o.add(q); if (/propeller/i.test(p.name)) spin.push(q); }
