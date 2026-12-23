@@ -30,7 +30,7 @@ const leadSteps = Math.round(Number(option('lead', '0')) * 60); // the fish move
 function settleTentacles() {
   const reef = window.__reef;
   const time = Number(new URLSearchParams(location.search).get('t') ?? NaN);
-  if (reef.torch && Number.isFinite(time)) reef.torch.warm(reef.renderer, time);
+  if (Number.isFinite(time)) reef.host.warm?.(reef.renderer, time);
 }
 
 /** In the page: show one entry of --views. */

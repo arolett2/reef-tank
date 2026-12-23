@@ -5,7 +5,6 @@ import type { LeanIn } from '../controls';
 import type { Colony } from '../coral/species/species';
 import type { TorchColony } from '../coral/torch';
 import { flow } from '../life-flow';
-import type { Reef } from '../scene/aquascape';
 import type { Tank } from './build-tank';
 import type { Loop } from './loop';
 import type { Tour } from './panels';
@@ -19,12 +18,12 @@ interface ReefDebug
   THREE: typeof THREE;
   /** What the tank was built from. */
   tank: Tank['definition'];
-  /** The visitor's camera. Its `spots` are the host, the other corals, then the fish. */
+  /** The visitor's camera. Its `spots` are the corals, in the order of `corals`, then the fish. */
   lean: LeanIn;
-  /** The reef, then the corals without the host. */
-  corals: readonly (Reef | Colony)[];
-  /** The host. A torch coral also offers its tentacles, and `warm` to run them up to a moment. */
-  torch: Colony & Partial<Pick<TorchColony, 'mesh' | 'warm'>>;
+  /** The coral that fish live in. A torch coral also offers `warm`, to run its tentacles up to a moment. */
+  host: Colony & Partial<Pick<TorchColony, 'warm'>>;
+  /** All corals, the host first: `corals[i]` is what `setSpot(i)` looks at. */
+  corals: readonly Colony[];
   /** The moving water: its clock, and its strength (1 is normal). */
   flow: typeof flow;
   post: Post;
@@ -56,8 +55,8 @@ export function exposeDebug(tank: Tank, post: Post, views: Views, loop: Loop, to
     fish,
     solids,
     lean,
-    corals: [reef, ...corals],
-    torch: host,
+    host,
+    corals: [host, ...corals],
     flow,
     lights,
     post,
