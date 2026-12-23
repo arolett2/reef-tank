@@ -26,6 +26,7 @@ import {
 import { InTank } from '../../render/glass';
 import { LivingMaterial } from '../../render/living-material';
 import { layer } from '../../render/stage';
+import { extendLighting } from '../../render/three-private';
 import { select, type ShaderNode } from '../../render/tsl';
 import type { ReefLights } from '../../render/water';
 import type { Look } from '../species/species';
@@ -75,10 +76,9 @@ const hueAt = (cosine: ShaderNode, { front, tilted, shift }: Platelets): ShaderN
   mix(front, tilted, smoothstep(0.02, 0.32, float(1).sub(cosine).add(shift)));
 
 /** Adds the shine to what each lamp does. */
-function shineInLamps(model: any, platelets: Platelets) {
+function shineInLamps(model: THREE.LightingModel, platelets: Platelets) {
   const { tilt, strength, rough } = platelets;
-  const stockDirect = model.direct;
-  model.direct = function (light: any, builder: any) {
+  extendLighting(model, 'direct', (light: any) => {
     const normal = normalize(normalView.add(tilt)).toVar();
     const view = positionViewDirection;
     const halfway: ShaderNode = normalize(light.lightDirection.add(view)).toVar();
@@ -104,15 +104,13 @@ function shineInLamps(model: any, platelets: Platelets) {
         .mul(normalDotLight)
         .mul(light.lightColor),
     );
-    stockDirect.call(this, light, builder);
-  };
+  });
 }
 
 /** The same for the light that comes from all around. */
-function shineFromAround(model: any, platelets: Platelets) {
+function shineFromAround(model: THREE.LightingModel, platelets: Platelets) {
   const { tilt, tilted, strength, sparkle } = platelets;
-  const stockIndirect = model.indirectDiffuse;
-  model.indirectDiffuse = function (builder: any) {
+  extendLighting(model, 'indirectDiffuse', (builder: any) => {
     const { irradiance, reflectedLight } = builder.context;
     const normal = normalize(normalView.add(tilt));
     const normalDotView = normal.dot(positionViewDirection).abs();
@@ -128,8 +126,7 @@ function shineFromAround(model: any, platelets: Platelets) {
         .mul(1 / Math.PI)
         .mul(sparkle),
     );
-    stockIndirect.call(this, builder);
-  };
+  });
 }
 
 // ---- the skin

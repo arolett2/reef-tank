@@ -30,6 +30,7 @@ import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { TankVelocityNode } from './glass';
 import { lensBlur } from './lens-blur';
 import { on, onScreen, split, swap, type Layer } from './stage';
+import { createLighting } from './three-private';
 import { select, type ShaderNode } from './tsl';
 
 /** One step that finishes the picture, once its edges are steady. */
@@ -56,9 +57,7 @@ function createPrePass(scene: THREE.Scene, camera: THREE.Camera, velocity: Shade
   prePass.getTexture('output').type = THREE.UnsignedByteType;
   // Movement has a sign and is often tiny: bytes would drop anything going left, down or slowly.
   prePass.getTexture('velocity').type = THREE.HalfFloatType;
-  const noLighting = new (THREE as any).Lighting();
-  noLighting.enabled = false;
-  prePass.lighting = noLighting;
+  prePass.lighting = createLighting({ enabled: false });
   return prePass;
 }
 

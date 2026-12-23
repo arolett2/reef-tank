@@ -17,6 +17,7 @@ import {
 import { InTank } from './glass';
 import { PIGMENT } from './reef-light';
 import { extra, kit, on, stage, swap } from './stage';
+import { extendLighting } from './three-private';
 import { Fn, type ShaderNode } from './tsl';
 import type { ReefLights } from './water';
 
@@ -45,10 +46,9 @@ interface Tissue {
 }
 
 /** Adds glow and light through the flesh to what each lamp does. */
-function addToDirect(model: any, tissue: Tissue) {
+function addToDirect(model: THREE.LightingModel, tissue: Tissue) {
   const { glow, flesh, thicknessMM, wrap, scatter, fullColour } = tissue;
-  const stockDirect = model.direct;
-  model.direct = function (light: any, builder: any) {
+  extendLighting(model, 'direct', (light: any) => {
     const facing = normalView.dot(light.lightDirection).toVar();
     const out = light.reflectedLight.directDiffuse;
     if (glow)
@@ -84,23 +84,20 @@ function addToDirect(model: any, tissue: Tissue) {
     // Light that has bounced between and through neighbouring fingers arrives from all sides: soft, and
     // coloured by the flesh.
     if (scatter && flesh) out.addAssign(flesh.mul(scatter).mul(fullColour(light.lightColor)).mul(LAMBERT));
-    stockDirect.call(this, light, builder);
-  };
+  });
 }
 
 /** The same for the light that comes from all around. */
-function addToIndirect(model: any, tissue: Tissue) {
+function addToIndirect(model: THREE.LightingModel, tissue: Tissue) {
   const { glow, flesh, scatter, fullColour } = tissue;
-  const stockIndirect = model.indirectDiffuse;
-  model.indirectDiffuse = function (builder: any) {
+  extendLighting(model, 'indirectDiffuse', (builder: any) => {
     const { irradiance, reflectedLight } = builder.context;
     if (glow) reflectedLight.indirectDiffuse.addAssign(glow.mul(irradiance.b).mul(LAMBERT));
     if (scatter && flesh)
       reflectedLight.indirectDiffuse.addAssign(
         flesh.mul(scatter).mul(2).mul(fullColour(irradiance)).mul(LAMBERT),
       );
-    stockIndirect.call(this, builder);
-  };
+  });
 }
 
 /**

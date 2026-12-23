@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { convertToTexture, max, mix, uniformArray, uv, vec4 } from 'three/tsl';
 import DepthOfFieldNode from 'three/addons/tsl/display/DepthOfFieldNode.js';
+import { privatePart } from './three-private';
 import { Fn, Loop, type ShaderNode } from './tsl';
 
 /** How much of the brightest tap is mixed into the average. */
@@ -17,24 +18,28 @@ class LensBlurNode extends (DepthOfFieldNode as any) {
     return 'LensBlurNode';
   }
   setup(builder: any) {
-    const self = this as any; // the parent's private members are not in its types
     const output = super.setup(builder);
-    const offsets = uniformArray(self._generateKernels().points16) as ShaderNode;
-    self._blur16Material.fragmentNode = Fn(() => {
+    const kernels = privatePart(this, '_generateKernels').call(this);
+    const offsets = uniformArray(kernels.points16) as ShaderNode;
+    const blurredOnce = privatePart(this, '_blur64TextureNode');
+    const pixel = privatePart(this, '_invSize');
+    const discSize = privatePart(this, 'bokehScaleNode');
+    const secondPass = privatePart(this, '_blur16Material');
+    secondPass.fragmentNode = Fn(() => {
       const here = uv();
-      const centre = self._blur64TextureNode.sample(here).toVar();
+      const centre = blurredOnce.sample(here).toVar();
       const sum = centre.rgb.toVar();
       const brightest = centre.rgb.toVar();
-      const step = self._invSize.mul(self.bokehScaleNode).mul(centre.a).mul(0.8);
+      const step = pixel.mul(discSize).mul(centre.a).mul(0.8);
       Loop(16, ({ i }: ShaderNode) => {
-        const tap = self._blur64TextureNode.sample(here.add(step.mul(offsets.element(i)))).rgb.toVar();
+        const tap = blurredOnce.sample(here.add(step.mul(offsets.element(i)))).rgb.toVar();
         sum.addAssign(tap);
         brightest.assign(max(brightest, tap));
       });
       // 17 = the centre and 16 taps around it
       return vec4(mix(sum.div(17), brightest, GLINT), centre.a);
     })();
-    self._blur16Material.needsUpdate = true;
+    secondPass.needsUpdate = true;
     return output;
   }
 }

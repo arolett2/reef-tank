@@ -20,6 +20,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { stage, swap } from './stage';
+import { privatePart } from './three-private';
 import { Fn, select, type ShaderNode } from './tsl';
 
 /** Refractive index of sea water. */
@@ -101,6 +102,7 @@ export const InTank = <T extends new (...a: any[]) => THREE.NodeMaterial>(Base: 
       ).xyz;
     }
     setup(builder: any) {
+      privatePart(Base.prototype, 'setupPositionView'); // or the method above would replace nothing
       builder.context.positionView = cameraViewMatrix.mul(vec4(positionWorld, 1)).xyz;
       (super.setup as any)(builder);
     }

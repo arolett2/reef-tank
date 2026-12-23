@@ -1,6 +1,6 @@
 // Prepares the graphics programs. The first time something is drawn, the browser has to build a
 // program for it, and the picture would stop for that.
-import { collectPrograms, newFrame } from '../render/three-private';
+import { collectPrograms, gpuDevice, newFrame } from '../render/three-private';
 import type { Tank } from './build-tank';
 import { showMessage } from './loading-message';
 import type { Post, Views } from './views';
@@ -31,10 +31,6 @@ export function buildPreparation(tank: Tank, post: Post, { lean, place }: Views)
       await new Promise((resolve) => setTimeout(resolve));
     }
   };
-  const graphicsCardIsDone = () => {
-    const { device } = renderer.backend as unknown as { device: GPUDevice };
-    return device.queue.onSubmittedWorkDone();
-  };
 
   // A browser's first visit has to build some 170 programs: 20 s one after another. So the first
   // round only collects them (what is not ready is not drawn), and they are built side by side.
@@ -44,7 +40,7 @@ export function buildPreparation(tank: Tank, post: Post, { lean, place }: Views)
     showMessage(message);
     await Promise.all(programs);
     await visitAll();
-    await graphicsCardIsDone();
+    await gpuDevice(renderer).queue.onSubmittedWorkDone();
     place(before);
   };
 }
