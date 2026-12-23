@@ -3,25 +3,15 @@
 //                       [--hour evening|moon] [--q "a=b"] [--out artifacts/film]
 // --view s11@20 is spot 11 through a 20 degree lens; --for and --feed are seconds; --q is added to
 // the URL.
-import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { collectErrors, ignoreLiveReload, launchBrowser, option, waitForTank } from './browser.mjs';
-import { ffmpeg, requireFfmpeg } from './ffmpeg.mjs';
+import { collectErrors, ignoreLiveReload, launchBrowser, option, showView, waitForTank } from './browser.mjs';
+import { requireFfmpeg, tile } from './ffmpeg.mjs';
 
 const out = option('out', 'artifacts/film');
 const shots = +option('shots', 12);
 const seconds = +option('for', 24);
 const feedAt = option('feed', null);
 const hour = option('hour', null);
-
-/** In the page: go to a named view, or to a spot written as s<number>[@<lens degrees>]. */
-function showView(name) {
-  const spot = name.match(/^s(\d+)(?:@([\d.]+))?$/);
-  const reef = window.__reef;
-  if (spot) reef.setSpot(+spot[1], undefined, spot[2] ? +spot[2] : undefined);
-  else if (name in reef.tank.views) reef.setView(name);
-  else throw new Error(`This tank has no view "${name}".`);
-}
 
 /** In the page: from now on, note after every frame how each fish moved. Kept in window.__log. */
 function recordFish() {
@@ -97,6 +87,8 @@ function readLog() {
   };
 }
 
+const pictureFile = (i) => `${out}/f${String(i).padStart(2, '0')}.png`;
+
 /**
  * Saves the pictures, evenly spread from the start to the end, and feeds the fish on the way if asked
  * to. A single picture is taken at the end.
@@ -114,7 +106,7 @@ async function takeShots(page) {
       await page.evaluate(() => window.__reef.fish.feed(0, -0.2));
     }
     await waitUntil(at);
-    await page.screenshot({ path: `${out}/f${String(i).padStart(2, '0')}.png` });
+    await page.screenshot({ path: pictureFile(i) });
   }
 }
 
@@ -141,13 +133,6 @@ function printLog(log) {
     );
 }
 
-/** Puts the pictures into one, three to a row. */
-function makeStrip() {
-  const input = ['-framerate', '1', '-i', `${out}/f%02d.png`];
-  const tile = ['-vf', `tile=3x${Math.ceil(shots / 3)}`, '-frames:v', '1'];
-  execFileSync(ffmpeg, ['-loglevel', 'error', '-y', ...input, ...tile, `${out}/strip.png`]);
-}
-
 requireFfmpeg('film');
 mkdirSync(out, { recursive: true });
 const browser = await launchBrowser();
@@ -158,12 +143,13 @@ try {
   collectErrors(page, logs);
   await page.goto(`http://127.0.0.1:${option('port', '5340')}/?${option('q', '')}`);
   await waitForTank(page, 5, 60000);
-  await page.evaluate(showView, option('view', 'wide'));
+  await showView(page, option('view', 'wide'));
   await page.evaluate(recordFish);
   if (hour) await page.getByRole('button', { name: new RegExp(hour, 'i') }).click();
   await takeShots(page);
   printLog(await page.evaluate(readLog));
-  makeStrip();
+  const pictures = Array.from({ length: shots }, (_, i) => pictureFile(i));
+  tile(pictures, `${out}/strip.png`, { columns: 3 });
 } catch (error) {
   logs.push(String(error));
 } finally {

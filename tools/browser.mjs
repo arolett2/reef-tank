@@ -32,6 +32,24 @@ export async function waitForTank(page, minFrames, timeout) {
   if (missing.length) throw new Error(`Close-up detail did not arrive: ${missing.join(', ')}`);
 }
 
+/**
+ * Goes to one of the tank's views, by name, or to a spot: s3 is spot 3, and s3@14 is spot 3 through a
+ * 14 degree lens. Fails if the tank has no such view or spot.
+ */
+export async function showView(page, name) {
+  const [, spot, lens] = name.match(/^s(\d+)(?:@([\d.]+))?$/) ?? [];
+  await page.evaluate(
+    ([name, spot, lens]) => {
+      const { tank, lean, setView, setSpot } = window.__reef;
+      const isThere = spot === undefined ? name in tank.views : spot in lean.spots;
+      if (!isThere) throw new Error(`This tank has no view "${name}".`);
+      if (spot === undefined) setView(name);
+      else setSpot(spot, undefined, lens);
+    },
+    [name, spot && Number(spot), lens && Number(lens)],
+  );
+}
+
 /** Waits for the buttons, which appear when the loading screen is gone. */
 export const waitForControls = (page, timeout) => page.waitForSelector('#ui', { timeout });
 

@@ -16,6 +16,7 @@ import {
   launchBrowser,
   option,
   percentile,
+  showView,
   sizeOption,
   waitForTank,
 } from './browser.mjs';
@@ -33,54 +34,50 @@ function settleTentacles() {
   if (Number.isFinite(time)) reef.host.warm?.(reef.renderer, time);
 }
 
-/** In the page: show one entry of --views. */
-function showView(name) {
+/** In the page: let the fish swim on until this one is side-on, in the front half and clear of the rocks. */
+function waitForSide(spotIndex) {
   const reef = window.__reef;
-  const lens = (degrees) => (degrees ? +degrees : undefined);
+  const { spots } = reef.lean;
+  if (!spots[spotIndex]?.moving) throw new Error(`Spot ${spotIndex} is not a fish.`);
+  // the fish come last, in the order in which the simulation knows them
+  const fishIndex = spotIndex - spots.findIndex((spot) => spot.moving);
+  const { mind } = reef.fish;
+  const MAX_STEPS = 60000;
+  const pose = {};
+  // no ball within 5 cm of the line from the fish towards the viewer
+  const isClear = () =>
+    reef.solids.every(([x, y, z, radius]) => {
+      const t = Math.min(Math.max((z - pose.z) / (0.3 - pose.z), 0), 1);
+      const depth = t > 0 && t < 1 ? 0 : z - pose.z;
+      return Math.hypot(x - pose.x, y - pose.y, depth) > radius + 0.05;
+    });
+  for (let step = 0; step < MAX_STEPS; step++) {
+    mind.step();
+    if (step < 120) continue;
+    mind.pose(fishIndex, pose);
+    if (Math.abs(Math.cos(pose.yaw)) < 0.96 || Math.abs(pose.pitch) > 0.2 || pose.z < -0.33) continue;
+    if (isClear()) return `after ${step} steps`;
+  }
+  return 'never clear';
+}
 
-  /** Lets the fish swim on until this one is side-on, in the front half and clear of the rocks. */
-  const waitForSide = (spotIndex) => {
-    const { spots } = reef.lean;
-    if (!spots[spotIndex]?.moving) throw new Error(`Spot ${spotIndex} is not a fish.`);
-    // the fish come last, in the order in which the simulation knows them
-    const fishIndex = spotIndex - spots.findIndex((spot) => spot.moving);
-    const { mind } = reef.fish;
-    const MAX_STEPS = 60000;
-    const pose = {};
-    // no ball within 5 cm of the line from the fish towards the viewer
-    const isClear = () =>
-      reef.solids.every(([x, y, z, radius]) => {
-        const t = Math.min(Math.max((z - pose.z) / (0.3 - pose.z), 0), 1);
-        const depth = t > 0 && t < 1 ? 0 : z - pose.z;
-        return Math.hypot(x - pose.x, y - pose.y, depth) > radius + 0.05;
-      });
-    for (let step = 0; step < MAX_STEPS; step++) {
-      mind.step();
-      if (step < 120) continue;
-      mind.pose(fishIndex, pose);
-      if (Math.abs(Math.cos(pose.yaw)) < 0.96 || Math.abs(pose.pitch) > 0.2 || pose.z < -0.33) continue;
-      if (isClear()) return `after ${step} steps`;
-    }
-    return 'never clear';
-  };
-
-  const [kind, eye, target, fov] = name.split(':');
-  if (kind === 'eye') {
-    const vector = (text) => text.split('_').map(Number);
-    reef.setView('wide');
-    reef.lean.jump(vector(eye), vector(target), +fov);
+/** Shows one entry of --views. */
+async function show(page, view) {
+  if (view.startsWith('eye:')) {
+    const [eye, target, [fov]] = view
+      .split(':')
+      .slice(1)
+      .map((part) => part.split('_').map(Number));
+    await showView(page, 'wide'); // holds the camera still
+    await page.evaluate(
+      ([eye, target, fov]) => window.__reef.lean.jump(eye, target, fov),
+      [eye, target, fov],
+    );
     return;
   }
-  const side = name.match(/^side(\d+)(?:@([\d.]+))?$/);
-  if (side) {
-    console.warn(`side${side[1]}: ${waitForSide(+side[1])}`);
-    reef.setSpot(+side[1], undefined, lens(side[2]));
-    return;
-  }
-  const spot = name.match(/^s(\d+)(?:@([\d.]+))?$/);
-  if (spot) reef.setSpot(+spot[1], undefined, lens(spot[2]));
-  else if (name in reef.tank.views) reef.setView(name);
-  else throw new Error(`This tank has no view "${name}".`);
+  const side = view.match(/^side(\d+)/);
+  if (side) console.log(`${view}: ${await page.evaluate(waitForSide, Number(side[1]))}`);
+  await showView(page, view.replace(/^side/, 's'));
 }
 
 /**
@@ -142,7 +139,7 @@ try {
   await page.evaluate(settleTentacles);
   for (const view of option('views', 'wide').split(',')) {
     const file = `${out}/${view.replaceAll(':', '+')}`; // not every system allows a colon in a file name
-    await page.evaluate(showView, view);
+    await show(page, view);
     await page.waitForTimeout(settleSeconds * 1000);
     await page.screenshot({ path: `${file}.png` });
     if (benchSeconds) {

@@ -1,6 +1,6 @@
 // Where ffmpeg is: $FFMPEG, else the first line of .ffmpeg-path in the repo root (not in git), else
-// the PATH. modes.sh, sheet.sh and shrink-glb.py look in the same places in the same order.
-import { spawnSync } from 'node:child_process';
+// the PATH. Also what more than one tool does with it.
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -18,4 +18,17 @@ export function requireFfmpeg(tool) {
       'or write its path into .ffmpeg-path in the repo root.',
   );
   process.exit(1);
+}
+
+/**
+ * Puts pictures of one size into the file `out`, `columns` to a row. The result is `width` pixels wide,
+ * or as large as its parts if that is left out.
+ */
+export function tile(pictures, out, { columns, width }) {
+  const rows = Math.ceil(pictures.length / columns);
+  const steps = [`concat=n=${pictures.length}`, `tile=${columns}x${rows}`];
+  if (width) steps.push(`scale=${width}:-2`);
+  const inputs = pictures.flatMap((picture) => ['-i', picture]);
+  const result = ['-filter_complex', steps.join(','), '-frames:v', '1', out];
+  execFileSync(ffmpeg, ['-loglevel', 'error', '-y', ...inputs, ...result]);
 }

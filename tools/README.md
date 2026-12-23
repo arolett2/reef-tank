@@ -10,12 +10,11 @@ listed at the top of its file.
 | Tool | What it answers | How to run it |
 | --- | --- | --- |
 | `shoot.mjs` | What does it look like from here? How long does a frame take? | Needs dev. `node tools/shoot.mjs --views wide,s3 --q "t=3"` |
-| `modes.sh` | How do day, evening and moonlight compare? | Needs dev and ffmpeg. `tools/modes.sh wide,corner` |
+| `sheet.mjs` | How do day, evening and moonlight compare? Or, with files: puts any pictures side by side | Needs ffmpeg, and dev for `--views`. `node tools/sheet.mjs --views wide,corner`, or `node tools/sheet.mjs out.png a.png b.png` |
 | `film.mjs` | What do the fish do over time, and how far and fast do they swim? | Needs dev and ffmpeg. `node tools/film.mjs --view wide --feed 4` |
 | `follow.mjs` | Does the camera stay on a fish it follows? | Needs dev. `node tools/follow.mjs --spot 11` |
 | `fish-shoot.mjs` | How does one fish look and move, on its own test page? | Needs dev. `node tools/fish-shoot.mjs --run close --fish 0` |
 | `fish-track.mjs` | Where does the tang spend its time? With `--save`: refresh the reef shape the tests use | Needs dev. `node tools/fish-track.mjs 30000 --save`, with `--tank nano` for another tank |
-| `sheet.sh` | (Puts four pictures into one, two by two) | Needs ffmpeg. `tools/sheet.sh out.png a.png b.png c.png d.png` |
 
 ## Checking it
 
@@ -43,8 +42,10 @@ share.
 
 ## ffmpeg
 
-`pack.mjs` needs an ffmpeg with `libaom-av1`; any version will do for the others. They look for it in this order:
+`pack.mjs` needs an ffmpeg with `libaom-av1`; any version will do for the others. The `.mjs` tools look for it in this order:
 
 1. the environment variable `FFMPEG`
 2. the first line of a file `.ffmpeg-path` in the repo root (not in git)
 3. `ffmpeg` on the `PATH`
+
+`shrink-glb.py` only knows the first and the last.

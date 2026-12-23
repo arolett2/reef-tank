@@ -3,6 +3,7 @@
     python3 -I tools/shrink-glb.py <max pixels> file.glb ...
 
 Images already small enough are left alone. The images must be square: larger ones become max x max.
+The work is done by ffmpeg: the one $FFMPEG names, or else the one on the PATH.
 """
 
 import json
@@ -16,13 +17,6 @@ import tempfile
 PNG_MAGIC = b'\x89PNG'
 CHUNK_JSON = 0x4E4F534A
 CHUNK_BIN = 0x4E4942
-
-
-def find_ffmpeg():
-    """$FFMPEG, else the first line of .ffmpeg-path in the repo root, else the PATH (as in ffmpeg.mjs)."""
-    path_file = pathlib.Path(__file__).resolve().parents[1] / '.ffmpeg-path'
-    from_file = path_file.read_text().split('\n')[0].strip() if path_file.exists() else ''
-    return os.environ.get('FFMPEG') or from_file or 'ffmpeg'
 
 
 def longest_side(image):
@@ -87,7 +81,7 @@ def shrink(ffmpeg, path, max_pixels):
 
 
 def main():
-    ffmpeg = find_ffmpeg()
+    ffmpeg = os.environ.get('FFMPEG', 'ffmpeg')
     max_pixels = int(sys.argv[1])
     for path in sys.argv[2:]:
         shrink(ffmpeg, path, max_pixels)
