@@ -25,11 +25,13 @@ export const nano: TankDefinition = {
 
   fish: [{ species: 'clownfish', lengths: [0.08, 0.06] }],
 
+  // The pump hangs on the left, because the current in src/life-flow.ts comes from there. Fish do not
+  // steer round equipment, so it hangs in the back corner, behind the water the clownfish use.
   equipment: [
-    { model: 'wavemaker', wall: 'right', along: -0.3, height: 0.3 },
-    { model: 'nozzle', wall: 'back', along: 0.18, height: 0.45 },
-    { model: 'weir', wall: 'back', along: -0.18, height: 0.38 },
-    { model: 'probe', wall: 'back', along: 0.24, height: 0.24 },
+    { model: 'wavemaker', wall: 'left', along: -0.4, height: 0.33 },
+    { model: 'nozzle', wall: 'back', along: -0.19, height: 0.45 },
+    { model: 'weir', wall: 'back', along: 0.17, height: 0.38 },
+    { model: 'probe', wall: 'back', along: 0.265, height: 0.22 },
   ],
 
   views: {
