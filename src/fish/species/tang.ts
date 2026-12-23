@@ -56,7 +56,6 @@ export const tang: FishSpecies = {
     plateletTilt: 0.03,
     scalePitch: 1 / 130,
     normalStrength: 0.7,
-    wrap: 0.24,
     fill: 0.16,
     flankLight: 0.42,
     mark: [1, 0.82, 0.1],

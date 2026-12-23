@@ -115,8 +115,6 @@ export interface Look {
   /** Size of one scale, in body lengths. */
   scalePitch: number;
   normalStrength: number;
-  /** How far light creeps round the body past the edge of the lit side. */
-  wrap: number;
   /** Light wandering inside the flesh, which lifts the shaded side. */
   fill: number;
   /** How much lamp light reaches a flank that is turned away. */

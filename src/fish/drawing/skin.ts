@@ -54,7 +54,7 @@ interface Platelets {
 
 /**
  * Living skin plus the shine of the platelets under it: a coloured lobe, not a wet gloss (skin in
- * water hardly reflects). The tour looks for this material by its type.
+ * water hardly reflects).
  */
 class FishMaterial extends LivingMaterial {
   static get type() {
@@ -170,13 +170,16 @@ export function skinMaterial({ look, maps, lights, rows, passed }: SkinSource) {
   const material = new FishMaterial();
   material.side = THREE.DoubleSide;
   material.colorNode = paint;
+  // Skin throws back the red and green that the lamp's screen colour leaves out. They must land where the
+  // rest of the lamp's light does, or a yellow fish turns green wherever only they reach.
   material.glowNode = paint.mul(lights.lost);
+  material.glowLayer = 'paint';
+  material.wrapNode = null;
   material.spillNode = lights.lost;
   material.metalness = 0;
   material.iorNode = mix(float(1.05), float(1.22), eye);
   material.roughnessNode = mix(shadeAndRoughness.y, 0.09, eye);
   material.aoNode = shadeAndRoughness.x;
-  material.wrapNode = float(look.wrap).add(fin.mul(0.35));
   material.tissueNode = flesh.mul(mix(float(1), clear.mul(1.9), fin));
   // light wandering inside the flesh lifts the shaded side
   material.scatterNode = fin.oneMinus().mul(eye.oneMinus()).mul(look.fill);

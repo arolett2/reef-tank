@@ -54,7 +54,6 @@ export const chromis: FishSpecies = {
     plateletTilt: 0.16,
     scalePitch: 1 / 27,
     normalStrength: 1.0,
-    wrap: 0.05,
     fill: 0.03,
     flankLight: 0.72,
     // the lamp already adds the blue

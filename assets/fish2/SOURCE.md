@@ -49,7 +49,6 @@
 
 **Known faults**
 - Tail root: a faint warm band remains where flesh light changes to fin light (`thicknessMM` in the runtime).
-- In evening light the tang's fins are greener than its flank; the change is gradual now, but only bodies get `scatterNode`.
 - Eyes: turned by the full 15 degrees the pupil sits at the front of its socket, with iris behind it.
 - `render.py` shows an orange band along the tang's back and belly that the tank page does not have: its light model is a stand-in.
 - Pelvic fins: the front corner of the root stands out of the belly slightly.

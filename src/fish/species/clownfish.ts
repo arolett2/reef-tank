@@ -52,7 +52,6 @@ export const clownfish: FishSpecies = {
     plateletTilt: 0.02,
     scalePitch: 0.0185,
     normalStrength: 0.6,
-    wrap: 0.15,
     fill: 0.1,
     flankLight: 0.72,
     mark: [1, 0.35, 0.08],

@@ -330,7 +330,8 @@ export interface Habits {
 export interface Look {
   wave: number; curl: number; translucency: number; clearness: number;
   sheen: Sheen; plateletTilt: number; scalePitch: number; normalStrength: number;
-  wrap: number; fill: number;
+  /** Light wandering inside the flesh, which lifts the shaded side. */
+  fill: number;
   /** How much lamp light reaches a flank that is turned away. */
   flankLight: number;
   /** Tint of the light inside the flesh. */

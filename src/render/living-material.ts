@@ -16,7 +16,7 @@ import {
 } from 'three/tsl';
 import { InTank } from './glass';
 import { PIGMENT } from './reef-light';
-import { extra, kit, on, stage, swap } from './stage';
+import { extra, kit, on, stage, swap, type Layer } from './stage';
 import { extendLighting } from './three-private';
 import { Fn, type ShaderNode } from './tsl';
 import type { ReefLights } from './water';
@@ -51,25 +51,23 @@ interface Tissue {
   fullColour: (light: ShaderNode) => ShaderNode;
 }
 
+/**
+ * Share of the glow at a point whose skin faces the lamp by the cosine `facing`. Pigment also glows a
+ * little beyond the edge of the light, and on the far side of thin parts.
+ */
+function glowReach(facing: ShaderNode, { wrap, thicknessMM }: Tissue): ShaderNode {
+  if (!wrap) return facing.saturate();
+  const throughThin = thicknessMM ? (exp(thicknessMM.negate().div(1.0)) as ShaderNode).mul(0.35) : 0;
+  return facing.add(wrap).div(wrap.add(1)).saturate().add(throughThin);
+}
+
 /** Adds glow and light through the flesh to what each lamp does. */
 function addToDirect(model: THREE.LightingModel, tissue: Tissue) {
-  const { glow, flesh, thicknessMM, wrap, scatter, fullColour } = tissue;
+  const { glow, flesh, thicknessMM, scatter, fullColour } = tissue;
   extendLighting(model, 'direct', (light: any) => {
     const facing = normalView.dot(light.lightDirection).toVar();
     const out = light.reflectedLight.directDiffuse;
-    if (glow)
-      out.addAssign(
-        glow
-          .mul(light.lightColor.b)
-          .mul(
-            facing
-              .add(wrap)
-              .div(wrap.add(1))
-              .saturate()
-              .add(thicknessMM ? (exp(thicknessMM.negate().div(1.0)) as ShaderNode).mul(0.35) : 0),
-          )
-          .mul(LAMBERT),
-      );
+    if (glow) out.addAssign(glow.mul(light.lightColor.b).mul(glowReach(facing, tissue)).mul(LAMBERT));
     if (flesh && thicknessMM) {
       // Light arriving on the far side, reddened by the depth of flesh it crossed. The divisor is how far
       // red, green and blue get, in mm.
@@ -117,11 +115,16 @@ export class LivingMaterial extends InTank(THREE.MeshPhysicalNodeMaterial) {
   }
   /** Colour given off per unit of blue light that arrives. */
   glowNode: ShaderNode = null;
+  /** The tour's switch for `glowNode`. */
+  glowLayer: Layer = 'glow';
   /** Colour of the flesh, for light that passes through it. */
   tissueNode: ShaderNode = null;
   /** Thickness of the flesh in millimetres. */
   thicknessMM: ShaderNode = null;
-  /** How far the glow reaches round to the side that faces away from the lamp. */
+  /**
+   * How far the glow reaches round to the side that faces away from the lamp. Null if `glowNode` stands
+   * for light that is thrown back, not given off: it then falls exactly where the lamp's own light does.
+   */
   wrapNode: ShaderNode = float(0.35);
   /** Strength of light that has wandered between neighbouring parts and arrives from all sides. */
   scatterNode: ShaderNode = null;
@@ -190,8 +193,7 @@ export class LivingMaterial extends InTank(THREE.MeshPhysicalNodeMaterial) {
     const flesh = this.tissueNode;
     const spill = this.spillNode;
     const tissue: Tissue = {
-      // a fish's `glow` is lamp colour, not pigment, so it goes with the paint
-      glow: glow && kit.in ? glow.mul(on(spill ? 'paint' : 'glow')) : glow,
+      glow: glow && kit.in ? glow.mul(on(this.glowLayer)) : glow,
       flesh: flesh && kit.in ? flesh.mul(on('flesh')) : flesh,
       thicknessMM: this.thicknessMM,
       wrap: this.wrapNode,
