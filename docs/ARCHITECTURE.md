@@ -30,12 +30,17 @@ There is no plugin system, no event bus and no base class for things in the tank
 
 ```
 src/
-  main.ts              start here: reads the options, builds the tank, runs it (about 80 lines)
+  main.ts              start here: reads the options, builds the tank, runs it (about 50 lines)
   tank.ts              the size of a tank, and helpers for "this far from the glass"
-  life-flow.ts         the moving water that corals and tentacles feel
+  life-flow.ts         what living things feel, as shader code: the moving water, its clock, the night
   controls.ts          the visitor's camera
-  util/                loading files
+  util/                loading files, repeatable random numbers, making parts of the page
   render/              light, water, glass, living tissue, and the steps that finish the picture
+    pipeline.ts          the passes and steps from scene to finished picture
+    water.ts             waves, lamps and the ripple light; reef-light.ts holds the lamp settings
+    glass.ts             bends what is seen through the front pane
+    living-material.ts   skin and flesh: glow, and light that gets through
+    stage.ts             the switches with which the tour takes the picture apart
     layers.ts            who sees what: EVERYONE, VIEWER, MIRRORS
     tsl.ts               the one place that says shader nodes are untyped, and why
     three-private.ts     every use of three.js's private renderer parts, with the version checked
@@ -52,19 +57,42 @@ src/
     species/             one file per coral, and index.ts, the list
     stony.ts, soft.ts, torch.ts    the three ways to build a coral
     plant.ts             loads each species once and seats the colonies
-    near-view.ts         what the eye is close enough to see, for cups and polyps
+    colony.ts            what stony and soft corals share: their files, and one colony in its seat
+    drape.ts             lays a mat of polyps over uneven rock
+    cups.ts, polyps.ts   small things on stony corals, drawn only near the eye
+    near-view.ts         what the eye is close enough to see, for both
+    tentacle.ts          the shape of one tentacle; tentacle-motion.ts moves the torch coral's
   fish/
-    mind.ts, fish.ts, field.ts, food.ts, fright.ts, night.ts    the simulation: no three.js
+    The simulation, without three.js:
+    mind.ts              the whole tank: clock, events, places, and what each fish does next
+    fish.ts              one fish: where it is, what it wants, what it remembers
+    steering.ts          finds the way to its goal, round rock, glass and other fish
+    moving.ts            turns and drives the body; fins.ts beats the fins that go with it
+    field.ts             the solids as fish feel them
+    food.ts, fright.ts, night.ts    eating, fleeing, sleeping
     lives/               three ways to spend a day: coral.ts, grazing.ts, school.ts
     species/             one file per fish, and index.ts, the list
     drawing/             turns the simulation's numbers into bent, coloured meshes
+      load-fish.ts         the fish as a scene part
+      pose-rows.ts         sends the pose of every fish to the graphics card
+      swim.ts, skin.ts     the two halves of the shader: movement, then colour and shine
   tanks/
     definition.ts        what a tank definition holds
     home-reef.ts         the tank you see
     nano.ts              a small second tank: ?tank=nano
     index.ts             the list
   backstage/           the behind-the-scenes tour
-  app/                 options, building, frame loop, preparation, buttons, console hooks
+    words.ts             its steps: text and controls
+    actions.ts           what each control does
+    step.ts              the kinds of controls, and their ids
+    index.ts             opens it, goes from step to step, closes it
+  app/
+    options.ts           what the address asks for
+    build-tank.ts        builds every part from a tank's definition
+    loop.ts              what happens in one frame
+    prepare.ts           builds the graphics programs behind the loading screen
+    panels.ts, ui.ts     buttons, and the link to the tour
+    debug.ts             window.__reef, for the console and the tools
   dev/                 the fish test page (fish.html)
 ```
 
@@ -155,8 +183,9 @@ export interface TankContext {
 /** One moment, the same for every part. */
 export interface Frame {
   renderer: THREE.WebGPURenderer;
-  /** Tank time in seconds, and how much of it has passed since the last frame; 0 in a still. */
+  /** Tank time in seconds. */
   time: number;
+  /** By how much life moves on in this frame; 0 in a still, and never more than a short step. */
   dt: number;
 }
 
@@ -286,7 +315,7 @@ export interface Habits {
 
 /** How it answers light. */
 export interface Look {
-  wave: number; curl: number; translucency: number; clearness: number; roughness: number;
+  wave: number; curl: number; translucency: number; clearness: number;
   sheen: Sheen; plateletTilt: number; scalePitch: number; normalStrength: number;
   wrap: number; fill: number;
   /** How much lamp light reaches a flank that is turned away. */
@@ -350,7 +379,7 @@ The normal tank and the tour walk the same list. The passes before it (depth and
 
 1. Read the clock. Slow motion and stills are decided here and nowhere else.
 2. Move the camera, or let the tour move it.
-3. Move the light and the time of day towards what was asked for.
+3. Move the light and the time of day towards what was asked for, and set the water's clock. It keeps the time of the frame before as well: the shaders of soft corals, polyps and tentacles need both to say how far they moved, and in a still the two are equal.
 4. Call `update(frame)` on every part, fish before corals: the fish push the host's tentacles aside in the same frame.
 5. Call `seenFrom(camera)` on every part.
 6. Draw the ripple light, then the picture.
@@ -391,7 +420,7 @@ The time, the current and the night are uniforms at the top of their files. That
    };
    ```
 
-2. Add it to the list in `src/fish/species/index.ts`.
+2. Add it to the list in `src/fish/species/index.ts`. Its key there may be any text, such as `'royal-gramma'`.
 3. Add `{ species: 'anthias', lengths: { count: 5, from: 0.06, to: 0.08 } }` to a tank.
 4. Run `npm test`. The fish tests run every tank in the list.
 
@@ -456,7 +485,7 @@ Add one entry to `finishing` in `src/render/pipeline.ts`, where it belongs in th
 ## How to add a tour step
 
 1. Add an entry to `STEPS` in `src/backstage/words.ts`: its text, where to sit (`'outside'`, `'front'` or a coral's key), which layers to show, and its controls.
-2. A control of kind `layer` works at once. Any other control needs its id in `ControlId` and a function in `src/backstage/actions.ts`. TypeScript asks for the function if you forget it.
+2. A control of kind `layer` works at once. Any other control needs its id in `src/backstage/step.ts`, with the values it can have, and a function in `src/backstage/actions.ts`. TypeScript asks for the function if you forget it.
 3. Run `npm test`. It checks that the source files a step names exist, that its coral is in the list, and that its address works. `#behind-the-scenes-<id>` opens the tour at that step.
 
 ## How to check a change
@@ -467,6 +496,7 @@ Add one entry to `finishing` in `src/render/pipeline.ts`, where it belongs in th
 | Do the fish still swim exactly as before? | `npx vitest run tests/fish-trace.test.ts` |
 | Are the graphics programs the same? | `node tools/compare-programs.mjs` |
 | Does everything stand in the same place? | `node tools/compare-scene.mjs` |
+| Is it slower than before? | `node tools/compare-speed.mjs` |
 | Is it still fast enough? | `node tools/gate.mjs` |
 
 If you change fish behaviour on purpose, record the trace again and say so in the commit. The trace is compared only on the kind of computer it was recorded on, because the last digits of sines differ between processors.
