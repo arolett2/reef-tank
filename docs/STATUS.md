@@ -23,7 +23,7 @@ Run it: `npm run dev`, then open http://localhost:5340 in desktop Chrome (WebGPU
 - `node tools/soak.mjs --minutes 20`: **still to do**, only tried for 1.5 minutes. The owner paused testing on 12-22 because it got in the way: run it hidden, when they say they are away
 
 - Download size, 12-22: 275 MB before the first picture became 45 MB, the other 105 MB (close-up models) follows by itself. At 100 Mbit: 7.1 s to the first picture (was 25.5), all detail at 16 s, no frame over 17 ms meanwhile. `node tools/pack-check.mjs` compares every packed shape with its original
-- With this build `controls` and `vitest` pass; twelve frozen views look the same as before. `gate` was not repeated
+- With this build `controls` and `vitest` pass; eight frozen close-ups and wide views look the same as before. `gate` was not repeated
 
 ## For the owner
 
