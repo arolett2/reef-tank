@@ -1,4 +1,6 @@
+// The tour's own camera, for walking round the outside of the tank.
 import * as THREE from 'three/webgpu';
+import { tidy, type TankSize } from '../tank';
 
 /** The camera's place on a sphere round the tank: angles in radians, distance in metres. */
 interface Place {
@@ -11,8 +13,9 @@ interface Place {
 
 /** Angle of view outside the tank, in degrees. */
 const OUTSIDE_FOV = 38;
+/** Where it swings to first: to the right and a little above. */
+const FIRST_LOOK = { turn: 0.78, tilt: 0.34 };
 const TILT_RANGE = [-0.12, 1.35] as const;
-const DISTANCE_RANGE = [0.7, 3] as const;
 /** How turn and tilt change with one press of an arrow key. */
 const KEY_STEPS: Record<string, [turn: number, tilt: number]> = {
   ArrowLeft: [-0.15, 0],
@@ -27,25 +30,37 @@ const KEY_STEPS: Record<string, [turn: number, tilt: number]> = {
  */
 export class Orbit {
   active = false;
-  readonly centre = new THREE.Vector3(0, 0.29, -0.25);
-  private now: Place = { turn: 0, tilt: 0, far: 1.37 };
-  private want: Place = { ...this.now };
+  /** What the camera circles: a point just below the middle of the tank. */
+  private readonly centre: THREE.Vector3;
+  /** Distance from there that shows the whole tank with its lamp, in metres. */
+  private readonly overview: number;
+  private readonly range: [nearest: number, farthest: number];
+  private now: Place;
+  private want: Place;
   private pointers = new Map<number, PointerEvent>();
   /** Distance between two fingers at the last move, in pixels; 0 when not pinching. */
   private pinch = 0;
-  private home = true;
   private fov = OUTSIDE_FOV;
   private wantFov = OUTSIDE_FOV;
   /** Set while swinging back to the front: what to do on arrival. */
   private arrive: (() => void) | null = null;
   /** The point the camera looks at, and the one it is turning towards. */
-  private look = this.centre.clone();
-  private wantLook = this.centre.clone();
+  private look: THREE.Vector3;
+  private wantLook: THREE.Vector3;
 
   constructor(
     private camera: THREE.PerspectiveCamera,
     element: HTMLElement,
+    { width, depth, height }: TankSize,
   ) {
+    this.centre = new THREE.Vector3(0, tidy(height / 2 - 0.01), -depth / 2);
+    // room above the tank for its lamp; never so near that the camera would enter through a side pane
+    this.overview = tidy(width + 0.95);
+    this.range = [tidy(width / 2 + 0.1), tidy(width + 1.8)];
+    this.now = { turn: 0, tilt: 0, far: this.overview };
+    this.want = { ...this.now };
+    this.look = this.centre.clone();
+    this.wantLook = this.centre.clone();
     this.listenToPointers(element);
     element.addEventListener(
       'wheel',
@@ -98,35 +113,29 @@ export class Orbit {
     this.want.turn += turnBy;
     this.want.tilt = THREE.MathUtils.clamp(this.want.tilt + tiltBy, ...TILT_RANGE);
   }
-  /** Go to this distance from the centre. */
-  back(far: number) {
-    this.want.far = far;
+  /** Go this much further away than the distance that shows the whole tank, in metres. */
+  stepBack(extra: number) {
+    this.want.far = this.overview + extra;
   }
   zoom(factor: number) {
-    this.want.far = THREE.MathUtils.clamp(this.want.far * factor, ...DISTANCE_RANGE);
+    this.want.far = THREE.MathUtils.clamp(this.want.far * factor, ...this.range);
   }
 
   /** Start from where the visitor's eye is now, then swing out. */
-  leaveSeat(turn = 0.78, tilt = 0.34, far = 2.15) {
+  leaveSeat() {
     this.startFromCamera();
     this.active = true;
-    this.home = false;
     this.arrive = null;
     this.fov = this.camera.fov;
     this.wantFov = OUTSIDE_FOV;
-    this.want = { turn, tilt, far };
+    this.want = { ...FIRST_LOOK, far: this.overview };
   }
   /** Swing back to the front, then hand the camera over. */
   returnTo(eye: THREE.Vector3, target: THREE.Vector3, fov: number, then: () => void) {
-    if (!this.active) {
-      then();
-      return;
-    }
     // drop whole turns, so it takes the short way back
     this.now.turn = Math.atan2(Math.sin(this.now.turn), Math.cos(this.now.turn));
     this.want = this.placeOf(eye);
     this.wantFov = fov;
-    this.home = true;
     this.wantLook = target.clone();
     this.arrive = then;
   }
@@ -171,9 +180,5 @@ export class Orbit {
       this.active = false;
       then();
     }
-  }
-  /** True until the camera leaves the visitor's seat, and again from when it starts back. */
-  get atSeat() {
-    return this.home;
   }
 }

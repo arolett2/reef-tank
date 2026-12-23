@@ -305,6 +305,8 @@ export const css = `
   z-index: 4;
   display: grid;
   place-items: center;
+  padding: 24px;
+  text-align: center;
   background: #0b1019;
   color: #d5deea;
   font:

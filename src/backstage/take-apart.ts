@@ -22,13 +22,9 @@ export function buildTakeApart(w: World) {
   move(w.shell.cabinet, 0, -0.34, 0);
   move(w.hardware, 0, 0.02, -0.12);
 
-  let apart = 0;
+  let apart = 0; // how far apart the set is now
   return {
-    /** 0 together, 1 fully apart. */
-    get amount() {
-      return apart;
-    },
-    /** Go a share `ease` of the way from here to `target`. */
+    /** Go a share `ease` of the way from here to `target`: 0 together, 1 fully apart. */
     update(target: number, ease: number) {
       const before = apart;
       apart += (target - apart) * ease;

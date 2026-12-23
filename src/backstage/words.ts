@@ -1,52 +1,14 @@
-// The words of the behind-the-scenes tour: its nine steps with their controls, and the stops of the last
-// step's slider. What a control does is in index.ts, under the same id.
-import type { Layer } from '../render/stage';
+// The words of the behind-the-scenes tour: its nine steps with their controls. What a control does is in
+// actions.ts, under the same id.
+import type { CoralId } from '../coral/species';
+import { BUILD } from './build-up';
+import type { CloseUp, Step } from './step';
 
-/** One control in the panel. `layer` is a switch for one layer of the picture. */
-export type Control =
-  | { kind: 'layer'; layer: Layer | 'mirrors'; label: string; note: string }
-  | {
-      kind: 'choice';
-      id: string;
-      label: string;
-      options: [value: string, label: string, note?: string][];
-      start: string;
-    }
-  | {
-      kind: 'slider';
-      id: string;
-      label: string;
-      ends: [string, string];
-      min: number;
-      max: number;
-      start: number;
-      steps?: number;
-    }
-  | { kind: 'switch'; id: string; label: string; note?: string; start: boolean }
-  | { kind: 'button'; id: string; label: string };
-export interface Step {
-  id: string;
-  /** Short name for the tab. */
-  name: string;
-  title: string;
-  /** Paragraphs, as HTML. */
-  text: string[];
-  controls: Control[];
-  /** What to try, as HTML. */
-  look: string;
-  /** Source files to read, each with what is in it. */
-  code: [file: string, what: string][];
-  /** `outside`, `front`, or the name of the coral to lean in on. */
-  seat: string;
-  /** Eye distance from the glass and angle of view, when the usual ones are too far off. */
-  close?: [distance: number, fov: number];
-  /** Layers that differ from the finished tank. */
-  base: Partial<Record<Layer, number>>;
-  /** Whether the surface and side panes mirror; yes if left out. */
-  mirrors?: boolean;
-  /** Where the before/after line starts; none if this step has no use for it. */
-  wipe?: number;
-}
+/** Near enough to see single polyps. */
+const POLYPS_VISIBLE: CloseUp = { distance: 0.06, fov: 9 };
+
+/** Corals that the choice `where` shows from nearer than usual. */
+export const CLOSE_UPS: Partial<Record<CoralId, CloseUp>> = { seriatopora: POLYPS_VISIBLE };
 
 /** Shapes and lamps only, without the finer effects of light. */
 const BARE = { ripples: 0, glow: 0, flesh: 0, shade: 0, haze: 0 } as const;
@@ -60,7 +22,7 @@ export const STEPS: Step[] = [
     base: { bend: 0, haze: 0, lens: 0 },
     mirrors: false,
     text: [
-      'You have stepped out of your chair. The tank is a stage: rock, sand, eight kinds of coral plus a torch coral, some pumps, and two lamps. Behind it, the room is one flat painted card.',
+      'You have stepped out of your chair. The tank is a stage: rock, sand, corals, pumps and lamps. Behind it, the room is one flat painted card.',
       'There is no water in it. Water is something the computer works out later, from how it bends, tints and mirrors light.',
     ],
     controls: [
@@ -92,8 +54,8 @@ export const STEPS: Step[] = [
     id: 'shapes',
     name: 'Shapes',
     title: 'Everything solid is triangles',
-    seat: 'Meat coral',
-    close: [0.06, 9],
+    seat: 'mussa',
+    close: POLYPS_VISIBLE,
     base: { ...BARE, paint: 0, bump: 0, facets: 1 },
     wipe: 0.42,
     text: [
@@ -126,14 +88,14 @@ export const STEPS: Step[] = [
     look: 'Switch from Flat sides to Smooth. No triangle moves. The computer only blends the light from corner to corner, and the edges disappear.',
     code: [
       ['src/util/glb.ts', 'loads both copies of a model'],
-      ['src/coral/stony.ts', 'swaps them by distance'],
+      ['src/scene/two-models.ts', 'swaps them by distance'],
     ],
   },
   {
     id: 'paint',
     name: 'Paint',
     title: 'Colour comes from hidden numbers',
-    seat: "Bird's nest coral",
+    seat: 'seriatopora',
     base: BARE,
     wipe: 0,
     text: [
@@ -158,13 +120,14 @@ export const STEPS: Step[] = [
     look: 'Turn Colour off, then flip Fine bumps. The tiny pores are not in the mesh at all. They come from a picture called a <b>normal map</b>.',
     code: [
       ['src/coral/stony.ts', 'numbers in, colour out'],
+      ['src/coral/species/seriatopora.ts', 'the colours of this coral'],
       ['src/coral/soft.ts', 'the same for zoanthids and mushrooms'],
     ],
   },
   {
     id: 'light',
     name: 'Light',
-    title: 'Two lamps and four tricks',
+    title: 'Lamps and four tricks',
     seat: 'front',
     base: { ...BARE, shadow: 0 },
     wipe: 0.3,
@@ -191,7 +154,7 @@ export const STEPS: Step[] = [
         kind: 'switch',
         id: 'map',
         label: 'See the ripple picture',
-        note: 'Two lamps across, three depths down',
+        note: 'One column for each lamp, three depths down',
         start: false,
       },
       {
@@ -216,25 +179,43 @@ export const STEPS: Step[] = [
     id: 'coral',
     name: 'Living coral',
     title: 'Coral is grown in layers',
-    seat: 'Table Acropora',
+    seat: 'hyacinthus',
     base: {},
     text: [
       "The scan is too coarse to hold a coral's tiny cups, so thousands of small cup models are planted on it, and little animals, the <b>polyps</b>, are planted in those.",
       'All polyps are one model drawn again and again with a different place, size and mood. That is called <b>instancing</b>, and it is why thousands cost so little. Only those near your eye are drawn.',
     ],
     controls: [
-      { kind: 'slider', id: 'cups', label: 'Cups', ends: ['Bare scan', 'Grown'], min: 0, max: 1, start: 1 },
-      { kind: 'slider', id: 'polyps', label: 'Polyps', ends: ['None', 'Grown'], min: 0, max: 1, start: 1 },
+      {
+        kind: 'slider',
+        id: 'cups',
+        label: 'Cups',
+        ends: ['Bare scan', 'Grown'],
+        min: 0,
+        max: 1,
+        start: 1,
+        coral: 'hyacinthus',
+      },
+      {
+        kind: 'slider',
+        id: 'polyps',
+        label: 'Polyps',
+        ends: ['None', 'Grown'],
+        min: 0,
+        max: 1,
+        start: 1,
+        coral: 'seriatopora',
+      },
       {
         kind: 'choice',
         id: 'where',
         label: 'Look at',
         options: [
-          ['Table Acropora', 'Cups'],
-          ["Bird's nest coral", 'Polyps'],
-          ['Torch coral', 'Torch coral'],
+          ['hyacinthus', 'Cups'],
+          ['seriatopora', 'Polyps'],
+          ['torch', 'Torch coral'],
         ],
-        start: 'Table Acropora',
+        start: 'hyacinthus',
       },
       {
         kind: 'slider',
@@ -244,6 +225,7 @@ export const STEPS: Step[] = [
         min: 0.12,
         max: 1,
         start: 1,
+        coral: 'torch',
       },
     ],
     look: 'Go to the torch coral and slide its flesh away. Each of its 729 tentacles is a chain of 14 beads. Water pushes the beads, the chain pulls them back, 60 times a second.',
@@ -317,7 +299,7 @@ export const STEPS: Step[] = [
     id: 'darkroom',
     name: 'Darkroom',
     title: 'The picture is developed',
-    seat: 'Zoanthids',
+    seat: 'zoanthid',
     base: {},
     wipe: 0,
     text: [
@@ -330,21 +312,21 @@ export const STEPS: Step[] = [
         id: 'view',
         label: 'Working picture',
         options: [
-          ['0', 'Final', 'Everything combined.'],
-          ['1', 'Distance', 'Light is near, dark is far. The lens blur uses it.'],
+          ['final', 'Final', 'Everything combined.'],
+          ['distance', 'Distance', 'Light is near, dark is far. The lens blur uses it.'],
           [
-            '2',
+            'direction',
             'Direction',
             'Each colour is a way a surface can face. Crevices are found from this and Distance.',
           ],
-          ['3', 'Crevices', 'Dark where neighbours block the light.'],
+          ['crevices', 'Crevices', 'Dark where neighbours block the light.'],
           [
-            '4',
+            'movement',
             'Movement',
             'Bright is moving, dark is still. You are back at the front, where the fish are. It lets Steady edges find where each point was one frame ago.',
           ],
         ],
-        start: '0',
+        start: 'final',
       },
       {
         kind: 'layer',
@@ -393,9 +375,9 @@ export const STEPS: Step[] = [
         label: 'Build',
         ends: ['Triangles', 'Finished'],
         min: 0,
-        max: 9,
+        max: BUILD.length - 1,
         start: 0,
-        steps: 9,
+        steps: BUILD.length - 1,
       },
       { kind: 'button', id: 'play', label: 'Play it' },
     ],
@@ -407,41 +389,20 @@ export const STEPS: Step[] = [
   },
 ];
 
-/** Where the last step's slider starts: bare triangles. */
-const TRIANGLES: Partial<Record<Layer, number>> = {
-  paint: 0,
-  bump: 0,
-  shadow: 0,
-  ripples: 0,
-  glow: 0,
-  flesh: 0,
-  shade: 0,
-  haze: 0,
-  bend: 0,
-  smooth: 1,
-  lens: 0,
-  grade: 0,
-  facets: 1,
-};
-/** The last step's slider: what each stop adds, on top of the ones before. */
-export const BUILD: { name: string; adds: Partial<Record<Layer, number>>; mirrors?: boolean }[] = [
-  { name: 'Triangles', adds: {} },
-  { name: 'Smooth surfaces', adds: { facets: 0 } },
-  { name: 'Shadows', adds: { shadow: 1 } },
-  { name: 'Colour', adds: { paint: 1 } },
-  { name: 'Fine bumps', adds: { bump: 1 } },
-  { name: 'Ripples', adds: { ripples: 1 } },
-  { name: 'Glow and light through flesh', adds: { glow: 1, flesh: 1 } },
-  { name: 'Crevice shade', adds: { shade: 1 } },
-  { name: 'Water: bending, haze, mirrors', adds: { haze: 1, bend: 1 }, mirrors: true },
-  { name: 'Lens and film colour: finished', adds: { lens: 1, grade: 1 } },
-];
-/** Everything the stops up to and including `stop` have added. */
-export const buildAt = (stop: number) => {
-  const added = BUILD.slice(0, stop + 1);
-  const look: Partial<Record<Layer, number>> = Object.assign({}, TRIANGLES, ...added.map((b) => b.adds));
-  return { look, mirrors: added.some((b) => b.mirrors) };
-};
+const ADDRESS = '#behind-the-scenes';
+
+/** The end of an address that opens the tour at this step. */
+export const addressOf = (step: Step) => `${ADDRESS}-${step.id}`;
+
+/**
+ * The number of the step that the end of an address asks for, or null when it does not ask for the tour.
+ * An unknown step opens the first one.
+ */
+export function stepAtAddress(hash: string) {
+  if (hash !== ADDRESS && !hash.startsWith(`${ADDRESS}-`)) return null;
+  const index = STEPS.findIndex((step) => addressOf(step) === hash);
+  return Math.max(index, 0);
+}
 
 /** Plain words for what a fish's mind is doing, by the name of its state. */
 export const DOING: Record<string, string> = {

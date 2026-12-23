@@ -1,6 +1,7 @@
 // The panel beside the tank: steps along the top, the text of one step, and buttons to move on.
 import { button, el } from './dom';
-import { STEPS, type Step } from './words';
+import type { ChoiceId, ChoiceValues, SliderId, Step } from './step';
+import { STEPS } from './words';
 
 export interface PanelActions {
   close(): void;
@@ -9,6 +10,7 @@ export interface PanelActions {
   next(): void;
 }
 
+/** `data-id` marks each choice and slider; widgets.ts puts it there. */
 export function buildPanel(actions: PanelActions) {
   const root = el('aside');
   root.id = 'back';
@@ -51,7 +53,22 @@ export function buildPanel(actions: PanelActions) {
     next.textContent = isLast ? 'Finish' : `Next: ${STEPS[index + 1].name}`;
     return board;
   };
-  return { root, body, stats, next, showStep };
+  /** Press an option of a choice in this step, unless it is missing or already pressed. */
+  const press = <Id extends ChoiceId>(id: Id, value: ChoiceValues[Id]) => {
+    const option = `[data-id="${id}"] [data-v="${value}"][aria-pressed=false]`;
+    body.querySelector<HTMLButtonElement>(option)?.click();
+  };
+  /** Move a slider of this step without running its action. */
+  const moveSlider = (id: SliderId, value: number) => {
+    const bar = body.querySelector<HTMLInputElement>(`[data-id="${id}"] input`);
+    if (bar) bar.value = String(value);
+  };
+  /** Name the stop that the slider of the last step has reached. */
+  const nameStop = (name: string) => {
+    const label = body.querySelector('.stop');
+    if (label) label.textContent = name;
+  };
+  return { root, stats, next, showStep, press, moveSlider, nameStop };
 }
 
 /** The texts in words.ts are our own and may hold <b>, so they go in as HTML. */
@@ -91,11 +108,22 @@ function explainerLink() {
   return p;
 }
 
-/** Hides the tank while its graphics programs are built again. */
+/** Hides the tank while its graphics programs are built again, and says so. */
 export function buildCover() {
-  const cover = el('div', '', 'Opening the workshop… (longer the first time)');
+  const cover = el('div');
   cover.id = 'cover';
   cover.hidden = true;
   cover.setAttribute('role', 'status');
-  return cover;
+  return {
+    root: cover,
+    show(text: string) {
+      cover.textContent = text;
+      cover.hidden = false;
+    },
+    hide() {
+      cover.hidden = true;
+    },
+  };
 }
+
+export type Panel = ReturnType<typeof buildPanel>;

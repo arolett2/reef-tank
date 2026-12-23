@@ -2,6 +2,8 @@
 import * as THREE from 'three/webgpu';
 import { apparentDepth } from '../render/glass';
 import { stage } from '../render/stage';
+import { positionOf } from '../scene/hardware';
+import { SAND_DEPTH } from '../tank';
 import { el } from './dom';
 import { DOING } from './words';
 import type { World } from './world';
@@ -111,23 +113,30 @@ const beside =
   () =>
     object.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(x, y, z));
 
-/** Name the pieces of the set. `apart` tells how far the set is pulled apart, 0 to 1. */
-export function labelSet(tags: Tags, w: World, seat: THREE.Vector3, apart: () => number) {
-  const { shell } = w;
+/**
+ * Name the pieces of the set. Each tag hangs on its piece and travels with it. Distances from the middle
+ * of a pane are written as distances from its edge, so that they fit every tank.
+ */
+export function labelSet(tags: Tags, w: World, seat: THREE.Vector3) {
+  const { shell, reef, tank, hardware } = w;
+  const side = tank.size.width / 2;
   tags.clear();
   tags.add('Your eye', () => seat.clone());
-  tags.add('Lamp', beside(shell.lamp[0], 0.3, 0.03));
-  tags.add('Painted back', beside(shell.back, 0.42, 0.1), { frontOnly: true });
-  tags.add('Room wall: one flat card', beside(shell.wall, -0.75, 0.25), { frontOnly: true });
-  tags.add('Cabinet: an empty box', beside(shell.cabinet, 0.2, 0.2, 0.28));
-  const rock = w.reef.rocks[1];
+  tags.add('Lamp', beside(shell.lamp[0], tank.lamp.bar / 2 - 0.19, 0.03));
+  tags.add('Painted back', beside(shell.back, side - 0.18, 0.1), { frontOnly: true });
+  tags.add('Room wall: one flat card', beside(shell.wall, -side - 0.15, 0.25), { frontOnly: true });
+  tags.add('Cabinet: an empty box', beside(shell.cabinet, side / 3, 0.2, tank.size.depth / 2 + 0.03));
+  const rock = reef.rocks[1];
   if (rock) tags.add('Rock', beside(rock, 0.1, 0.06, 0.09));
-  // sand and pumps are named at a fixed point that travels with them, as in take-apart.ts
-  tags.add('Sand', () => new THREE.Vector3(0.46, 0.05 - 0.14 * apart(), -0.05));
+  tags.add('Sand', beside(reef.bed[0], side - 0.14, SAND_DEPTH + 0.005, -0.05));
   const coral = w.corals[0];
   if (coral) tags.add('Coral', beside(coral.object, 0, 0.11));
-  tags.add('Pump', () => new THREE.Vector3(-0.6, 0.47, -0.36 - 0.12 * apart()));
-  tags.add('Glass edges', beside(shell.glass[0], -0.45, 0));
+  const pump = tank.equipment.find(({ model }) => model === 'wavemaker');
+  if (pump) {
+    const [x, y, z] = positionOf(tank.size, pump);
+    tags.add('Pump', beside(hardware, x, y + 0.07, z));
+  }
+  tags.add('Glass edges', beside(shell.glass[0], 0.15 - side));
 }
 
 /** Say above each fish what it is doing. */

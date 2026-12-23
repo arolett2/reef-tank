@@ -1,9 +1,8 @@
-// Extra drawings the tour lays over the tank: mesh edges, the torch coral's bead chains, what the fish
-// steer by, and the visitor's seat. All start hidden, and only the visitor's camera draws them, not the
-// mirrors.
+// Extra drawings the tour lays over the tank: mesh edges, the bead chains in the host coral, what the
+// fish steer by, and the visitor's seat. All start hidden, and only the visitor's camera draws them, not
+// the mirrors.
 import * as THREE from 'three/webgpu';
 import {
-  Fn as TypedFn,
   attribute,
   cameraPosition,
   cameraViewMatrix,
@@ -19,12 +18,12 @@ import {
 import type { Colony } from '../coral/species/species';
 import type { Fish, Mind } from '../fish/mind';
 import { InTank, apparentWorld } from '../render/glass';
-import { VIEWER } from '../render/layers';
+import { EVERYONE, VIEWER } from '../render/layers';
 import { onlyHere } from '../render/stage';
+import { Fn } from '../render/tsl';
 import type { TankDefinition } from '../tanks/definition';
 
-// three's types for shader nodes and node materials are incomplete, hence the "any"s in this file
-const Fn = TypedFn as any;
+// three's types for shader nodes and node materials are incomplete, hence the "any"s in this file.
 
 /** Plain colours without lighting, bent by the water like everything else in the tank. */
 const LineMaterial = InTank(THREE.LineBasicNodeMaterial as any) as any;
@@ -98,8 +97,9 @@ export function buildEdges(roots: () => THREE.Object3D[]) {
       for (const { own, line } of pairs) {
         line.geometry = own.geometry;
         if (own.count !== undefined) line.count = own.count;
-        // layer 1 (VIEWER) if the original is on layer 0 or 1, else none
-        line.layers.mask = own.layers.mask & 0b11 ? 0b10 : 0;
+        // nothing to draw where the visitor does not see the original
+        const seen = own.layers.isEnabled(EVERYONE) || own.layers.isEnabled(VIEWER);
+        line.layers.mask = seen ? 1 << VIEWER : 0;
       }
     },
   };
@@ -277,8 +277,8 @@ export function buildSeat(scene: THREE.Scene, { size, views }: TankDefinition) {
 }
 
 /**
- * A dark lid on the lamp bar, `length` metres long, for when you look down on it: the lights hang above the bar, to stand in
- * for bending, and would light its top.
+ * A dark lid on the lamp bar, `length` metres long, for when you look down on it: the lights hang above
+ * the bar, to stand in for bending, and would light its top.
  */
 export function buildLampLid(lamp: THREE.Mesh, length: number) {
   const lid = new THREE.Mesh(

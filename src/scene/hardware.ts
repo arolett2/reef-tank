@@ -37,7 +37,8 @@ const plasticMaterial = () => {
   });
 };
 
-const positionOf = ({ width, depth }: TankSize, { wall, along, height }: EquipmentPlace): Triple => {
+/** Where a piece of equipment is fixed to its pane. */
+export const positionOf = ({ width, depth }: TankSize, { wall, along, height }: EquipmentPlace): Triple => {
   if (wall === 'back') return [along, height, -depth];
   return [wall === 'left' ? -width / 2 : width / 2, height, along];
 };
