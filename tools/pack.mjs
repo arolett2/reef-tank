@@ -1,7 +1,7 @@
 // Makes the finished build small enough to send. `npm run build` does this by itself.
 //   node tools/pack.mjs [dist folder]
-// Shapes: meshopt. Whole numbers and colours are kept exactly; positions and uvs to 1 part in
-// 65,000, normals to about 0.03 degrees.
+// Shapes: meshopt. Whole numbers and colours are kept exactly, positions and uvs to 1 part in 65,000,
+// normals to about 0.03 degrees.
 // Pictures: AVIF at their full size (see pack-pictures.mjs). Needs an ffmpeg with libaom-av1 (see
 // ffmpeg.mjs).
 // public/ is never touched: the dev server and the tests use the original files.
@@ -57,6 +57,17 @@ const bytesOfViews = (views, bin) =>
 const accessorsOf = (primitive) => [primitive.indices, ...Object.values(primitive.attributes)];
 
 /**
+ * Rounds floats to `bits` bits. The positions of a mesh share one exponent for each axis, so that corners
+ * which meet still meet afterwards. For an exact 0 meshopt would choose the exponent of 1, and round the
+ * whole axis to 0.01 mm: a number that is as good as 0 stands in for it.
+ */
+function roundFloats(floats, name, count, stride, bits) {
+  if (name !== 'POSITION') return MeshoptEncoder.encodeFilterExp(floats, count, stride, bits, 'Separate');
+  const withoutZeros = floats.map((value) => value || 1e-30);
+  return MeshoptEncoder.encodeFilterExp(withoutZeros, count, stride, bits, 'SharedComponent');
+}
+
+/**
  * Packs one primitive's indices and attributes into `packed`, and drops the vertices no triangle
  * uses.
  */
@@ -92,10 +103,7 @@ function packPrimitive(file, primitive, accessors, viewBytes, packed) {
       if (inUse[i]) to.set(from.subarray(i * stride, (i + 1) * stride), remap[i] * stride);
 
     const bits = accessor.componentType === FLOAT && ATTRIBUTE_BITS[name];
-    const exponents = name === 'POSITION' ? 'SharedComponent' : 'Separate';
-    const values = bits
-      ? MeshoptEncoder.encodeFilterExp(new Float32Array(to.buffer), count, stride, bits, exponents)
-      : to;
+    const values = bits ? roundFloats(new Float32Array(to.buffer), name, count, stride, bits) : to;
     packed.set(accessor.bufferView, {
       data: MeshoptEncoder.encodeVertexBuffer(values, count, stride),
       count,

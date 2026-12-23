@@ -33,12 +33,13 @@ listed at the top of its file.
 | Tool | What it does | How to run it |
 | --- | --- | --- |
 | `pack.mjs` | Shrinks the models and pictures of the finished build | Needs ffmpeg. Part of `npm run build` |
-| `pack-check.mjs` | Compares the packed models and tables with the originals | `node tools/pack-check.mjs` |
+| `pack-check.mjs` | Compares the packed models and tables with the originals; fails if a number is too far off | `node tools/pack-check.mjs` |
 | `share.mjs` | Serves the finished build on this computer | `node tools/share.mjs 5345 dist` (the folder is relative to the repo root) |
 | `fetch.py` | Downloads the source scans and textures and checks them | `python3 tools/fetch.py` |
 | `shrink-glb.py` | Scales down the images inside a model, in place | Needs ffmpeg. `python3 -I tools/shrink-glb.py 2048 model.glb` |
 
-`browser.mjs` and `ffmpeg.mjs` are not tools: they hold what the others share.
+`browser.mjs`, `ffmpeg.mjs`, `pack-pictures.mjs` and `packed-format.mjs` are not tools: they hold what the others
+share.
 
 ## ffmpeg
 
