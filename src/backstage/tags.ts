@@ -122,7 +122,7 @@ export function labelSet(tags: Tags, w: World, seat: THREE.Vector3) {
   const side = tank.size.width / 2;
   tags.clear();
   tags.add('Your eye', () => seat.clone());
-  tags.add('Lamp', beside(shell.lamp[0], tank.lamp.bar / 2 - 0.19, 0.03));
+  tags.add('Lamp', beside(shell.lamp.bar, tank.lamp.bar / 2 - 0.19, 0.03));
   tags.add('Painted back', beside(shell.back, side - 0.18, 0.1), { frontOnly: true });
   tags.add('Room wall: one flat card', beside(shell.wall, -side - 0.15, 0.25), { frontOnly: true });
   tags.add('Cabinet: an empty box', beside(shell.cabinet, side / 3, 0.2, tank.size.depth / 2 + 0.03));
@@ -136,7 +136,7 @@ export function labelSet(tags: Tags, w: World, seat: THREE.Vector3) {
     const [x, y, z] = positionOf(tank.size, pump);
     tags.add('Pump', beside(hardware, x, y + 0.07, z));
   }
-  tags.add('Glass edges', beside(shell.glass[0], 0.15 - side));
+  tags.add('Glass edges', beside(shell.glass.topEdge, 0.15 - side));
 }
 
 /** Say above each fish what it is doing. */

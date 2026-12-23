@@ -15,8 +15,8 @@ export function buildTakeApart(w: World) {
   for (const { object } of w.corals) move(object, object.position.x * SPREAD, 0.17, 0.02);
   move(w.host.object, w.host.object.position.x * SPREAD, 0.19, 0.02);
   for (const bed of w.reef.bed) move(bed, 0, -0.14, 0);
-  for (const lamp of w.shell.lamp) move(lamp, 0, 0.16, 0);
-  for (const glass of w.shell.glass) move(glass, 0, 0, 0.3);
+  for (const lamp of w.shell.lamp.pieces) move(lamp, 0, 0.16, 0);
+  for (const glass of w.shell.glass.pieces) move(glass, 0, 0, 0.3);
   move(w.shell.back, 0, 0, -0.28);
   move(w.shell.wall, 0, 0, -0.75);
   move(w.shell.cabinet, 0, -0.34, 0);

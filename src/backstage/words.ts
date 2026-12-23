@@ -47,7 +47,7 @@ export const STEPS: Step[] = [
     ],
     look: 'Drag to walk round the back. The back wall vanishes: flat cards are only drawn from their front side, because nobody was meant to stand there.',
     code: [
-      ['src/scene/shell.ts', 'glass, lamps, room'],
+      ['src/scene/shell.ts', 'glass, mirrors, lamp, room'],
       ['src/tanks/home-reef.ts', 'where every rock and coral stands'],
       ['src/scene/drifts.ts', 'how sand gathers against the rock'],
     ],
@@ -295,7 +295,8 @@ export const STEPS: Step[] = [
     look: 'Turn Bending off and on while watching the back corners. The whole tank gets deeper, then shallower. Then set Waves to Still: the ripples on the sand stop too, because one surface makes both.',
     code: [
       ['src/render/glass.ts', 'bending at the glass'],
-      ['src/scene/shell.ts', 'haze and mirrors'],
+      ['src/scene/water-veil.ts', 'the blue haze'],
+      ['src/scene/mirrors.ts', 'the mirrors'],
       ['src/render/water.ts', 'the waves'],
     ],
   },

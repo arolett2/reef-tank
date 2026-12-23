@@ -12,7 +12,8 @@ import { ReefLights } from '../render/water';
 import { buildReef, type Reef } from '../scene/aquascape';
 import { buildHardware } from '../scene/hardware';
 import type { Ball, ScenePart, Spot, TankContext } from '../scene/part';
-import { buildShell, waterVeil, type ShellParts } from '../scene/shell';
+import { buildShell, type ShellParts } from '../scene/shell';
+import { waterVeil } from '../scene/water-veil';
 import type { TankDefinition } from '../tanks/definition';
 import type { Options } from './options';
 

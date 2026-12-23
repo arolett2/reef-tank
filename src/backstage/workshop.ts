@@ -22,7 +22,7 @@ function buildOverlays({ scene, tank, shell, reef, host, corals, fish }: World) 
     seat: buildSeat(scene, tank),
     /** Null when the page was opened without fish. */
     minds: fish && buildFishMinds(scene, fish.mind),
-    lid: buildLampLid(shell.lamp[0], tank.lamp.bar),
+    lid: buildLampLid(shell.lamp.bar, tank.lamp.bar),
   };
 }
 
