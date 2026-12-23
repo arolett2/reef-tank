@@ -163,7 +163,6 @@ def tilt(b):
 def fins(b):
     out = []
     Z = lambda j: (0, 0, 1.0)
-    I = np.arange
     T = (0.40, 0.82)
     # dorsal XII,10, pointed behind
     s = np.r_[np.linspace(0.285, 0.610, 12), np.linspace(0.632, 0.795, 10)]
@@ -453,7 +452,6 @@ def paint_fin(f, b):
     P = f.mid
     p, d = f.p, f.d_edge
     paired = f.name in ('pectoral', 'pelvic')
-    up = P[..., 1] > 0
     c = skin(P, 0 * p if paired else b.rel(P[..., 0], P[..., 1]))
     mem = rgb('#6FC4C0') * (1 + 0.06 * fbm(P, 30, 103, 3))[..., None]
     c = mix(

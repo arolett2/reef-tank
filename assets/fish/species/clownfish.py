@@ -332,7 +332,7 @@ def fins(b):
     n = 17
     k = np.linspace(1, -1, n)
     base = np.radians(60)
-    up = np.array([-np.cos(base) * 1.0, np.sin(base), 0]) * np.array([1, 1, 1])
+    up = np.array([-np.cos(base), np.sin(base), 0])
     out_, splay = np.array([0, 0, 1.0]), np.radians(36)
     back = np.array([np.cos(splay), 0, np.sin(splay)])
     R = []
@@ -381,11 +381,10 @@ def fins(b):
     )
     # pelvic I,5, right side
     R = []
-    ax = np.array([0.45, -0.62, 0.30])
     for i in range(6):
         x = i / 5
         q = np.array([0.288 + 0.040 * x, 0, 0])
-        w = 0.030 + 0.000 * x
+        w = 0.030
         d = (b.s0 - q[0]) ** 2 + (b.P0[..., 2] - w) ** 2 + 9 * (b.v0 > -0.05)
         j = np.unravel_index(np.argmin(d), d.shape)
         q = b.Pm[j] + np.array([0, 0.022, -0.006])

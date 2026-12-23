@@ -25,7 +25,7 @@
 - The tang's white tail spine is a small separate shell with body values (r = 0, b = 0). It is in the folded position.
 - The chromis normal map carries a lean per scale (dome plus a random angle), so single scales light up. The runtime also adds its own random tilt on a different grid.
 - Chromis total length is measured to the filament tips.
-- `render.py` adds see-through fins and a coloured sheen with values taken from `src/fish/body.ts`; its sheen is a simple stand-in for the runtime's.
+- `render.py` adds see-through fins and a coloured sheen with values taken from `src/fish/drawing/skin.ts`; its sheen is a simple stand-in for the runtime's.
 
 - The eye is one smooth ball that goes on under the skin. JSON `eye` is the point it turns about, inside the head, so the ball slides in its socket when `eyeYaw` moves it. Pupil, iris and cornea are concentric.
 - Pectorals are built 42 (tang) and 40 degrees (chromis) off the flank, because the runtime folds them in by up to 0.5 rad when gliding. Folded that far, the blade clears the flank and only its root is sunk. Built flatter, it cuts into the body.

@@ -1,7 +1,7 @@
 """Turntable of the shipped GLB. blender -b ... -P assets/fish/render.py -- clownfish <outdir> [view,view] [samples]
 Views are written as single tiles; --sheet assembles turntable.png from all of them."""
 
-import sys, os, math, json
+import sys, os, json
 import bpy, numpy as np
 from mathutils import Vector
 

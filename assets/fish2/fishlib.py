@@ -679,7 +679,6 @@ class Eye:
         # u angle, v radius: polar strip keeps rings crisp
         e.ang = U * 2 * np.pi
         e.r = np.clip(V, 0, 1) * REACH
-        pr = c['pupil']
         b = c['bulge'] * c['dia']
         e.ball = (R * R + b * b) / (2 * b)
         e.pivot = (

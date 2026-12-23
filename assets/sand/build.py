@@ -1,13 +1,16 @@
-"""Sand: 12 instancing grains with a shared atlas, a tiling 2k grain texture, the same sand pressed against glass, and the bed.
-Blender -b --factory-startup --python-exit-code 1 -P assets/sand/build.py -- <grains|tile|face|bed|view> ..."""
+"""Sand: 12 instancing grains with a shared atlas, a tiling 2k grain texture, the same sand pressed against
+glass, and the bed.
 
-import sys, pathlib, json, struct
+  Blender -b --factory-startup --python-exit-code 1 -P assets/sand/build.py -- <grains|tile|face|bed|view> ..."""
+
+import sys, pathlib, json, struct, math
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'rock'))
 from lib import *
 
 HERE = pathlib.Path(__file__).parent
 CACHE = HERE / 'cache'
+CACHE.mkdir(exist_ok=True)
 PUB = ROOT / 'public/assets/sand'
 steps = sys.argv[sys.argv.index('--') + 1 :]
 TILE = 120.0  # mm
@@ -92,7 +95,6 @@ def grains(seed, count, tris, n0=56, hs=(0.3, 0.4), hi=False):
             else rng.choice(['chip', 'worn', 'shard', 'branch', 'flake'], p=[0.46, 0.24, 0.17, 0.08, 0.05])
         )
         n = n0
-        r = 1.0
         X, _ = grid(1.25, n)
         if k in ('chip', 'worn'):
             j = rng.integers(len(b['P']))
@@ -243,7 +245,8 @@ if 'grains' in steps:
         out = nt.nodes['Material Output']
         pb = nt.nodes['Principled BSDF']
         em = new('ShaderNodeEmission')
-        # skin from the scans: porous rock for chips, corallites for branch bits, stained pits for worn grains; shells stay nearly smooth
+        # skin from the scans: porous rock for chips, corallites for branch bits, stained pits for worn
+        # grains; shells stay nearly smooth
         nm, tile, amp = dict(
             chip=('porous', 11, 0.20),
             worn=('pits', 13, 0.10),
@@ -460,11 +463,7 @@ if 'tile' in steps:
                 FF.append(F + base)
                 base += len(Q)
                 CC.append(np.repeat(gc[i : i + 1], len(Q), 0))
-                UU.append(
-                    (P @ R.T)[:, :2] * sz[i] * 0.012 + rng.random(2)
-                    if False
-                    else np.repeat(rng.random((1, 2)), len(Q), 0)
-                )
+                UU.append(np.repeat(rng.random((1, 2)), len(Q), 0))
     PP.append(np.array([[-9, -9, 0.0], [TILE + 9, -9, 0.0], [TILE + 9, TILE + 9, 0.0], [-9, TILE + 9, 0.0]]))
     FF.append(np.array([[0, 1, 2], [0, 2, 3]]) + base)
     CC.append(np.tile([0.60, 0.54, 0.45], (4, 1)))
@@ -595,7 +594,8 @@ if 'tile' in steps:
     json.dump(dict(tile=TILE / 1000, heightRange=0.004), open(CACHE / 'tile.json', 'w'))
     log('tile done, holes', float(hole.mean()))
 if 'face' in steps:
-    # the same sand seen through the glass: grains flattened where they touch, gaps packed with fines, sorted layers, an algae line
+    # the same sand seen through the glass: grains flattened where they touch, gaps packed with fines, sorted
+    # layers, an algae line
     W, Hh, FW, FH = 4096, 1024, 280.0, 70.0
     px = FW / W
     rd = lambda n, c: read_img(PUB / f'sand-{n}.jpg', c)[..., :3]
@@ -655,7 +655,7 @@ if 'face' in steps:
     c = fcol * (1 - soft[..., None]) + lin * soft[..., None]
     touch = sstep(0, 0.25, hh - top + 0.1)
     c = c * (1 + 0.05 * touch[..., None])  # wet contact spots
-    c *= (LIN(mean) / c.mean((0, 1))) * 1.0
+    c *= LIN(mean) / c.mean((0, 1))
     c *= (1 - 0.13 * sstep(28, 58, depth + 8 * (nz(40, 2, 64) - 0.5) * 2))[..., None]
     c = c * (1 - 0.07 * band[..., None] * [0.6, 1.0, 1.6])
     # algae line: strongest some way down, broken along its length, in the fines more than on the grains
@@ -695,7 +695,8 @@ if 'bed' in steps:
     X, Y = np.meshgrid(x, y)
     p = np.stack([X.ravel(), Y.ravel(), 0 * X.ravel()], 1).astype(np.float32)
     f = lambda s, o, k: fbm(p, s, o, k).reshape(ny, nx) - 0.5
-    # flow from the left: long low dunes with a steep lee side, ripples in the open, scour hollows, a few pits dug by animals
+    # flow from the left: long low dunes with a steep lee side, ripples in the open, scour hollows, a few pits
+    # dug by animals
     warp = f(260, 3, 1) * 240
     ph = (X + 0.45 * Y + warp) / 330
     s = ph - np.floor(ph)
@@ -753,7 +754,7 @@ if 'bed' in steps:
     arc[9:] = y[9:, None]
     for r_ in range(7, -1, -1):
         arc[r_] = arc[r_ + 1] - st[r_]  # texture runs along the rounded lip, not through it
-    arc = np.minimum(arc, y[:, None] + 0)
+    arc = np.minimum(arc, y[:, None])
     top_uv = np.stack([X, arc], -1).reshape(-1, 2) / TILE
     U = [top_uv]
     U2 = [top_uv]

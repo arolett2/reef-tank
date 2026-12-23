@@ -154,7 +154,6 @@ def wavemaker():
         r, z = curve(t)
         th = th0 + swirl * t**1.4
         p = np.stack([r * np.cos(th), r * np.sin(th), z], 1)
-        up = np.stack([np.cos(th), np.sin(th), np.zeros(ns)], 1)
         dr = np.gradient(r)
         dz = np.gradient(z)
         nrm = unit(np.stack([np.abs(dz), -dr * np.sign(dz + 1e-9)], 1))
@@ -270,7 +269,6 @@ def rot_to(d):
 def nozzle():
     rng = np.random.default_rng(7)
     S = []
-    GLASS = 10.0
     # rim saddle: U clip over a 10 mm pane (pane z -10..0, top at y 0), inverted U in (z, y)
     u = [
         (0.3, -24),
@@ -284,7 +282,7 @@ def nozzle():
         (0.3, 0.3),
     ]
     V, F = slab(
-        fillet(u, [0.8, 1, 1.5, 3, 3, 1.2, 1.2, 0.5, 0.5], seg=3, maxlen=2.4)[::1],
+        fillet(u, [0.8, 1, 1.5, 3, 3, 1.2, 1.2, 0.5, 0.5], seg=3, maxlen=2.4),
         30,
         1.1,
         spacing=3.4,
@@ -304,7 +302,6 @@ def nozzle():
             'plastic',
         )
     )
-    S.append(part(slab(rect(14, 9, 1.5) + [0, 7.2], 8, 1.0), 'plastic')) if False else None
     V, F = slab(rect(13, 8, 1.2), 9, 1.0)
     S.append(part((V + [0, 6.3, -9.5], F), 'plastic'))
     # rigid elbow from the pump hose outside, over the rim
@@ -435,7 +432,6 @@ def nozzle():
         W = np.stack([V[:, 2] - 0.55 + x * ((V[:, 1] - 12) / 22), V[:, 0] * 0.85, V[:, 1]], 1)
         S.append(part((pos + W @ R.T, F[:, ::-1]), 'plastic'))
     mouth = pos + d * 35.2
-    path = resample(np.array([(0, 4, -5)] + joints + [pos.tolist(), mouth.tolist()]), 2.0)
     info = dict(
         mouth=(mouth / 1000).round(4).tolist(), mouthDirection=d.round(4).tolist(), glassThickness=0.010
     )
@@ -471,7 +467,7 @@ def weir():
                 revolve(
                     fillet(boss, [0, 0.4, 0.9, 0.6, 0.3, 0.3, 0.2, 0], closed=False, maxlen=1.8),
                     30,
-                    origin=(x, -50.5 + 0, 2.6),
+                    origin=(x, -50.5, 2.6),
                 ),
                 'gloss',
             )
@@ -581,7 +577,8 @@ def hemi(n):
 
 
 def attributes(nodes, seed, glass):
-    """AO by ray casts against the whole assembly (and the glass), growth mask from facing, convex edges, age and noise."""
+    """AO by ray casts against the whole assembly (and the glass), growth mask from facing, convex edges, age
+    and noise."""
     allV, allF = merge([(p[0], p[1]) for parts, _ in nodes.values() for p in parts])
     vs, fs = allV.tolist(), allF.tolist()
     if glass is not None:

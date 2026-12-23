@@ -1,7 +1,7 @@
 """Turntable of the shipped GLB. blender -b ... -P assets/fish2/render.py -- tang|chromis|tang-mid|chromis-mid <outdir> [view,view] [samples]
 Views are written as single tiles; --sheet assembles turntable.png from all of them."""
 
-import sys, os, math, json
+import sys, os, json
 import bpy, numpy as np
 from mathutils import Vector
 
@@ -87,7 +87,7 @@ def material(clay):
     K.new(mu.outputs[0], mx.inputs[0])
     K.new(bs.outputs[0], mx.inputs[1])
     K.new(tr.outputs[0], mx.inputs[2])
-    # clear membranes and the platelet sheen, with the runtime's numbers (src/fish/body.ts)
+    # clear membranes and the platelet sheen, with the runtime's numbers (src/fish/drawing/skin.ts)
     tp, m2 = N.new('ShaderNodeBsdfTransparent'), N.new('ShaderNodeMixShader')
     mc = N.new('ShaderNodeMath')
     mc.operation = 'MULTIPLY'

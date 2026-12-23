@@ -1,6 +1,10 @@
-"""Evidence, rendered from the exported GLBs:
-  Blender -b --factory-startup --python-exit-code 1 -P assets/hardware/render.py -- [--only name] [--px 600] [--mode sheet|look] [--out f.png]
-sheet: one row per asset = view A clay, view A growth mask, view B clay, view B growth mask. look: the GLB material, two views."""
+"""Evidence, rendered from the exported GLBs.
+
+  Blender -b --factory-startup --python-exit-code 1 -P assets/hardware/render.py --
+      [--only name] [--px 600] [--mode sheet|look] [--out file.png]
+
+sheet: one row per asset = view A clay, view A growth mask, view B clay, view B growth mask.
+look: the GLB material, two views."""
 
 import bpy, sys, pathlib, numpy as np
 from mathutils import Vector

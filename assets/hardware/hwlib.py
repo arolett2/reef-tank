@@ -195,7 +195,7 @@ def rect(w, h, r, seg=2, maxlen=2.0):
     )
 
 
-def slab(outline, thick, bev, spacing=2.4, seg=3, zfun=None):
+def slab(outline, thick, bev, spacing=2.4, seg=3):
     """Extrude a CCW 2D loop from z=0 to thick with quarter-round edges both sides."""
     P = np.asarray(outline, 'f8')
     n = len(P)
@@ -208,8 +208,7 @@ def slab(outline, thick, bev, spacing=2.4, seg=3, zfun=None):
     for k in range(seg + 1):
         a = k / seg * np.pi / 2
         rings.append((bev * (1 - np.sin(a)), thick - bev * (1 - np.cos(a))))
-    prof = rings[::1]
-    prof = prof[::-1]  # side top .. face top
+    prof = rings[::-1]  # side top .. face top
     low = [(o, thick - z) for o, z in prof]  # mirrored
     side = [(0, z) for z in np.linspace(bev, thick - bev, max(2, int((thick - 2 * bev) / spacing) + 2))[1:-1]]
     prof = low[::-1] + side + prof
