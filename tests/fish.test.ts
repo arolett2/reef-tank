@@ -2,18 +2,14 @@
 import { describe, expect, test, vi } from 'vitest';
 import { CH, LIMITS, Mind, STEP } from '../src/fish/mind';
 import type { Fish, MindWorld, Pose, V3 } from '../src/fish/mind';
-import { stockFor } from '../src/fish/species';
 import type { Ball } from '../src/scene/part';
 import { insideTank } from '../src/tank';
-import { homeReef } from '../src/tanks/home-reef';
-import reef from './solids/home.json';
+import { frozenWorld } from './frozen-world';
 
 // Minutes of tank life take some seconds, and on a busy computer much longer.
 vi.setConfig({ testTimeout: 120_000 });
 
-/** The size of the app's tank and the fish in it. */
-const { size } = homeReef;
-const stock = stockFor(homeReef.fish);
+const { size, stock } = frozenWorld;
 
 /** A small made-up reef: four big balls and a mound of little ones. */
 const world = (): MindWorld => {
@@ -35,8 +31,6 @@ const world = (): MindWorld => {
   }
   return { size, stock, solids, host: { at: [0.06, 0.17, -0.22], radius: 0.07, top: 0.2 } };
 };
-/** The reef of the app, saved by tools/fish-track.mjs. */
-const realReef = { ...reef, size, stock } as unknown as MindWorld;
 
 const distance = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const blankPose = () => Object.fromEntries(CH.map((channel) => [channel, 0])) as Pose;
@@ -286,7 +280,7 @@ test('tentacles hear about the clownfish: spheres near the torch, along the body
 test.each([1, 2, 3, 7, 9])(
   'in the real reef the tang never gets stuck (seed %i)',
   (seed) => {
-    const mind = new Mind(realReef, seed);
+    const mind = new Mind(frozenWorld, seed);
     const tang = mind.fish.find((fish) => fish.kind === 'tang')!;
     // the last place it left behind, and when it was there
     let from = [...tang.p] as V3;

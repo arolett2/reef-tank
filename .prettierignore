@@ -7,6 +7,7 @@ docs/explainer/index.html
 docs/m0/
 package-lock.json
 tests/solids/
+tests/frozen-world.json
 *.md
 docs/explainer/page.src.html
 package.json

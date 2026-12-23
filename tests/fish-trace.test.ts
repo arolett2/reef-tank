@@ -1,5 +1,6 @@
 // Do the fish still swim exactly as before? Seven minutes with a feeding, a fright and a night, for
-// four seeds, boiled down to one hash each and compared with tests/fish-trace.json.
+// four seeds, boiled down to one hash each and compared with tests/fish-trace.json. The tank is
+// frozen-world.ts, not one of src/tanks, so only the simulation and the species can change a hash.
 //
 // After changing behaviour on purpose, record it again:
 //   npx vitest run tests/fish-trace.test.ts -u
@@ -8,11 +9,8 @@
 // `platform` and `arch` into the file first.
 import { describe, expect, test, vi } from 'vitest';
 import { CH, Mind } from '../src/fish/mind';
-import type { MindWorld } from '../src/fish/mind';
-import { stockFor } from '../src/fish/species';
-import { homeReef } from '../src/tanks/home-reef';
 import recorded from './fish-trace.json';
-import reef from './solids/home.json';
+import { frozenWorld } from './frozen-world';
 
 // Four long lives take some 20 s, and on a busy computer much longer.
 vi.setConfig({ testTimeout: 300_000 });
@@ -31,11 +29,9 @@ const EVENTS: Record<number, (mind: Mind) => void> = {
 /** The mouth is left out: it moves nothing else, and nothing steers by it. */
 const CHANNELS = CH.filter((channel) => channel !== 'mouth');
 
-const world = { ...reef, size: homeReef.size, stock: stockFor(homeReef.fish) } as unknown as MindWorld;
-
 /** SHA-256 over every fish's place, heading and pose after every step. */
 async function trace(seed: number) {
-  const mind = new Mind(world, seed);
+  const mind = new Mind(frozenWorld, seed);
   const numbers = new Float64Array(STEPS * mind.fish.length * (6 + CHANNELS.length));
   let next = 0;
   for (let i = 0; i < STEPS; i++) {

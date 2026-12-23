@@ -2,16 +2,15 @@
 import { expect, test } from 'vitest';
 import { Mind } from '../src/fish/mind';
 import type { MindWorld } from '../src/fish/mind';
-import { stockFor } from '../src/fish/species';
 import { insideTank } from '../src/tank';
-import { homeReef } from '../src/tanks/home-reef';
+import { frozenWorld } from './frozen-world';
 
-const { size } = homeReef;
+const { size, stock } = frozenWorld;
 
-/** The home tank with a tang and the host coral, but without any rock. */
+/** A tank with a tang and the host coral, but without any rock. */
 const bareWorld: MindWorld = {
   size,
-  stock: stockFor(homeReef.fish).filter(({ kind }) => kind === 'tang'),
+  stock: stock.filter(({ kind }) => kind === 'tang'),
   solids: [],
   host: { at: [0.06, 0.17, -0.22], radius: 0.07, top: 0.2 },
 };
