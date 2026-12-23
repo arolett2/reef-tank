@@ -36,12 +36,15 @@ function settleTentacles() {
 /** In the page: show one entry of --views. */
 function showView(name) {
   const reef = window.__reef;
-  const FIRST_FISH_SPOT = 9; // the spots before it are corals
   const lens = (degrees) => (degrees ? +degrees : undefined);
 
   /** Lets the fish swim on until this one is side-on, in the front half and clear of the rocks. */
-  const waitForSide = (fishIndex) => {
-    const mind = reef.fish.mind;
+  const waitForSide = (spotIndex) => {
+    const { spots } = reef.lean;
+    if (!spots[spotIndex]?.moving) throw new Error(`Spot ${spotIndex} is not a fish.`);
+    // the fish come last, in the order in which the simulation knows them
+    const fishIndex = spotIndex - spots.findIndex((spot) => spot.moving);
+    const { mind } = reef.fish;
     const MAX_STEPS = 60000;
     const pose = {};
     // no ball within 5 cm of the line from the fish towards the viewer
@@ -70,13 +73,14 @@ function showView(name) {
   }
   const side = name.match(/^side(\d+)(?:@([\d.]+))?$/);
   if (side) {
-    console.warn(`side${side[1]}: ${waitForSide(+side[1] - FIRST_FISH_SPOT)}`);
+    console.warn(`side${side[1]}: ${waitForSide(+side[1])}`);
     reef.setSpot(+side[1], undefined, lens(side[2]));
     return;
   }
   const spot = name.match(/^s(\d+)(?:@([\d.]+))?$/);
   if (spot) reef.setSpot(+spot[1], undefined, lens(spot[2]));
-  else reef.setView(name);
+  else if (name in reef.tank.views) reef.setView(name);
+  else throw new Error(`This tank has no view "${name}".`);
 }
 
 /**
@@ -137,13 +141,14 @@ try {
   await page.waitForTimeout(150);
   await page.evaluate(settleTentacles);
   for (const view of option('views', 'wide').split(',')) {
+    const file = `${out}/${view.replaceAll(':', '+')}`; // not every system allows a colon in a file name
     await page.evaluate(showView, view);
     await page.waitForTimeout(settleSeconds * 1000);
-    await page.screenshot({ path: `${out}/${view.replaceAll(':', '+')}.png` });
+    await page.screenshot({ path: `${file}.png` });
     if (benchSeconds) {
       const result = summarize(await page.evaluate(timeFrames, benchSeconds));
       console.log(view, `${width}x${height}`, JSON.stringify(result));
-      writeFileSync(`${out}/${view}.bench.json`, JSON.stringify({ view, width, height, ...result }));
+      writeFileSync(`${file}.bench.json`, JSON.stringify({ view, width, height, ...result }));
     }
   }
 } catch (error) {
