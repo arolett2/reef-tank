@@ -14,7 +14,8 @@ export function roam(mind: Mind, fish: Fish): void {
   fish.phase -= THINK_STEP;
   if (fish.phase <= 0 && fish.state !== 'graze') chooseActivity(mind, fish);
   if (fish.state === 'cruise') cruise(mind, fish);
-  else if (fish.state === 'pause' || (fish.state === 'graze' && !mind.world.solids.length)) pause(mind, fish);
+  // after a meal, a fright or a night it has no activity yet: it grazes, or without rock hangs still
+  else if (fish.state === 'pause' || !mind.world.solids.length) pause(mind, fish);
   else graze(mind, fish);
 }
 
