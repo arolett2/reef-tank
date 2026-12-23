@@ -1,5 +1,5 @@
-// The room the tank stands in: a wall behind it and the cabinet under it. Both are dark, because all
-// the light there is comes from the lamp and the tank.
+// The room the tank stands in: a wall behind it and the cabinet under it. Both are dark: nearly
+// all the light there is comes from the lamp and the tank.
 import * as THREE from 'three/webgpu';
 import { exp, hash, length, positionWorld, uv, vec2, vec3 } from 'three/tsl';
 import { VIEWER } from '../render/layers';
@@ -42,10 +42,11 @@ function buildWall({ size, lights }: TankContext) {
 function buildCabinet({ size, lights }: TankContext) {
   const { width, depth, glass } = size;
   const material = dryMaterial();
+  const nearTank = exp(positionWorld.y.mul(5)); // 1 at the top, fading on the way down
   material.colorNode = lights.glowRGB
     .mul(vec3(0.6, 0.5, 0.42))
-    .mul(exp(positionWorld.y.mul(5)).mul(0.016).add(0.0025))
-    .add(roomLight.mul(exp(positionWorld.y.mul(5)).mul(0.4)));
+    .mul(nearTank.mul(0.016).add(0.0025))
+    .add(roomLight.mul(nearTank.mul(0.4)));
   const box = new THREE.BoxGeometry(width + 0.05, 0.8, depth + 0.06);
   return pieceAt([0, -0.4 - glass, -depth / 2], box, material);
 }

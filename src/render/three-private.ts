@@ -1,4 +1,5 @@
-// Everything here that leans on the insides of three.js. Written for three.js 0.187.0.
+// What leans on the insides of three.js, and a list of where else that is done. Written for three.js
+// 0.187.0.
 //
 // Insides may change with any release. `privatePart` checks that what is needed is still there, so an
 // update of three.js fails with a clear message and not with a wrong picture. After an update, go through
