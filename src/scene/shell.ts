@@ -15,7 +15,6 @@ import {
   reflector,
   sin,
   smoothstep,
-  time,
   uniform,
   uv,
   varying,
@@ -23,6 +22,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { flow } from '../life-flow';
 import { InTank, apparentWorld } from '../render/glass';
 import { EVERYONE, MIRRORS, VIEWER } from '../render/layers';
 import { kit, layer, on } from '../render/stage';
@@ -301,9 +301,9 @@ function buildGlass(group: THREE.Group, { size, lights }: TankContext) {
 
   // The meniscus: water climbs the glass by 2-3 mm and catches the lamp here and there.
   const lineMaterial = dryMaterial({ transparent: true, depthWrite: false });
-  const lap = sin(positionWorld.x.mul(31).add(time.mul(0.9)))
-    .add(sin(positionWorld.x.mul(83).sub(time.mul(1.7))))
-    .add(sin(positionWorld.x.mul(14).sub(time.mul(0.5))))
+  const lap = sin(positionWorld.x.mul(31).add(flow.time.mul(0.9)))
+    .add(sin(positionWorld.x.mul(83).sub(flow.time.mul(1.7))))
+    .add(sin(positionWorld.x.mul(14).sub(flow.time.mul(0.5))))
     .mul(0.16)
     .add(0.42)
     .clamp(0.08, 1);
@@ -355,7 +355,7 @@ function buildSnow(group: THREE.Group, { size, lights }: TankContext) {
   /** One of several independent random numbers, 0 to 1, that belong to each speck. */
   const random = (which: number) => hash(instanceIndex.add(which * 977));
   const position = Fn(() => {
-    const drift = time.mul(0.012);
+    const drift = flow.time.mul(0.012);
     const home = vec3(random(1), random(2), random(3)).toVar();
     return vec3(
       fract(home.x.add(drift.mul(random(4).sub(0.35))))
@@ -364,7 +364,7 @@ function buildSnow(group: THREE.Group, { size, lights }: TankContext) {
       fract(home.y.sub(drift.mul(random(5).mul(0.5))))
         .mul(water * 0.96)
         .add(0.01),
-      fract(home.z.add(sin(time.mul(0.13).add(random(6).mul(6.28))).mul(0.012)))
+      fract(home.z.add(sin(flow.time.mul(0.13).add(random(6).mul(6.28))).mul(0.012)))
         .mul(-depth * 0.96)
         .sub(0.005),
     );
