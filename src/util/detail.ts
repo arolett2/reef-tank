@@ -46,19 +46,23 @@ const takeNearest = (eye: THREE.Vector3) => {
  */
 export async function bringDetail(eye: THREE.Vector3) {
   const missed: string[] = [];
-  let turn = Promise.resolve();
+  let lastTurn = Promise.resolve();
+  /** Waits until everything before it is in place, then does the same with this model. */
+  const putIn = (place: () => void) => {
+    const turn = lastTurn.then(() => {
+      place();
+      return nextFrame();
+    });
+    lastTurn = turn.catch(() => {}); // a failure must not hold up the others
+    return turn;
+  };
   const worker = async () => {
     while (waiting.length) {
       const job = takeNearest(eye);
       try {
         // One more try: a phone or laptop changes network.
         const place = await job.load().catch(() => job.load());
-        await (turn = turn
-          .catch(() => {})
-          .then(() => {
-            place();
-            return nextFrame();
-          }));
+        await putIn(place);
       } catch (error) {
         missed.push(job.url);
         console.warn('close-up detail did not arrive, keeping the light version:', job.url, error);
