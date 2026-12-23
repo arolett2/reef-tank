@@ -1,7 +1,8 @@
 // A day of grazing: laps of the tank, stops to pick at the rock. Here `phase` counts down the
 // seconds of the current activity, and `left` those of its current part.
 import { SAND_DEPTH } from '../../tank';
-import { THINK_STEP, type Fish } from '../fish';
+import { THINK_STEP } from '../clock';
+import type { Fish } from '../fish';
 import type { Mind } from '../mind';
 import { RAD, TAU, add, clamp, dist, dot, len, sub, unit, yawOf, type V3 } from '../vec';
 

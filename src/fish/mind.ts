@@ -4,11 +4,12 @@
 //
 // This file holds the whole tank: clock, events, places, and the order of a fish's decisions. What
 // a fish does is in fright.ts, night.ts, food.ts and, for an ordinary day, in lives/; how it gets
-// there is in fish.ts. Everything the rest of the app needs is exported from here.
+// there is in steering.ts, moving.ts and fins.ts. Everything the rest of the app needs is exported from here.
 import type { Ball } from '../scene/part';
 import { roomIn, SAND_DEPTH, tidy, type Room } from '../tank';
+import { STEP, THINK_EVERY, THINK_STEP } from './clock';
 import { Field, wallsOf, type MindWorld, type Wall } from './field';
-import { Fish, STEP, THINK_EVERY, THINK_STEP } from './fish';
+import { Fish } from './fish';
 import { eat, moveFood, type Flake, type Pinch } from './food';
 import { flee } from './fright';
 import { formSchool, moveSchool, newSlot, type School } from './lives/school';
@@ -17,7 +18,9 @@ import { CH, type Pose } from './pose';
 import type { Lengths } from './species/species';
 import { TAU, add, clamp, dist, dot, forward, random, type V3 } from './vec';
 
-export { Fish, LIMITS, STEP } from './fish';
+export { STEP } from './clock';
+export { Fish } from './fish';
+export { LIMITS } from './moving';
 export { CH, type Pose } from './pose';
 export { forward, type V3 } from './vec';
 export { water } from './water';

@@ -1,6 +1,7 @@
 // Food: how flakes fall into the tank and drift, and how a fish hunts them.
 import { SAND_DEPTH } from '../tank';
-import { STEP, type Fish } from './fish';
+import { STEP } from './clock';
+import type { Fish } from './fish';
 import { aboveHost } from './lives/coral';
 import type { Mind } from './mind';
 import { TAU, add, clamp, dist, dot, follow, len, mix, smooth, sub, unit, type V3 } from './vec';

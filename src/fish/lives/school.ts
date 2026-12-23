@@ -1,6 +1,7 @@
 // A day in a school: a loose group in midwater, facing the flow, everybody picking at something.
 // Each species that lives this way has a school of its own.
-import { STEP, type Fish } from '../fish';
+import { STEP } from '../clock';
+import type { Fish } from '../fish';
 import type { Mind } from '../mind';
 import { TAU, add, clamp, dist, forward, len, mix, sub, yawOf, type V3 } from '../vec';
 
