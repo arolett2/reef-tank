@@ -1,6 +1,6 @@
 // Loads the model of a fish: two shapes, the pictures of the skin, and a few measures.
 import * as THREE from 'three/webgpu';
-import type { Triple } from '../../tank';
+import type { Vec3 } from '../../tank';
 import { fetchFile } from '../../util/fetch-file';
 import { loadScene } from '../../util/glb';
 import { foldHeights, PART, restDirection } from './shape';
@@ -9,11 +9,11 @@ import { foldHeights, PART, restDirection } from './shape';
 interface Measures {
   length: number;
   /** Joint and hinge direction of the two pectoral fins. */
-  pivots: Record<'pectoralL' | 'pectoralR' | 'axisL' | 'axisR', Triple>;
+  pivots: Record<'pectoralL' | 'pectoralR' | 'axisL' | 'axisR', Vec3>;
   /** Middle of the left eye; the right one mirrors it. */
-  eye: Triple;
+  eye: Vec3;
   /** Where the lips meet in front, and the left corner of the mouth. */
-  mouth: { middle: Triple; corner: Triple };
+  mouth: { middle: Vec3; corner: Vec3 };
 }
 
 /** The pictures of the skin. */
@@ -35,7 +35,7 @@ export interface FishModel {
   /** x of the snout. */
   nose: number;
   /** Where the left and right pectoral point at rest: the length axis, about which they twist. */
-  blades: [left: Triple, right: Triple];
+  blades: [left: Vec3, right: Vec3];
 }
 
 /** Loads the three files of a model. A file that is missing or incomplete is an error with its name. */

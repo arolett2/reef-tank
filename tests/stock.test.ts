@@ -4,13 +4,14 @@
 import { describe, expect, test, vi } from 'vitest';
 import { hang } from '../src/fish/lives/school';
 import { roam } from '../src/fish/lives/grazing';
-import { CH, Mind } from '../src/fish/mind';
-import type { Fish, MindWorld, V3 } from '../src/fish/mind';
+import { POSE_CHANNELS, Mind } from '../src/fish/mind';
+import type { Fish, MindWorld } from '../src/fish/mind';
 import { stockFor, type FishGroup } from '../src/fish/species';
 import { chromis } from '../src/fish/species/chromis';
 import { clownfish } from '../src/fish/species/clownfish';
 import type { FishSpecies, StockGroup } from '../src/fish/species/species';
-import { insideTank, type TankSize } from '../src/tank';
+import { dist } from '../src/fish/vec';
+import { insideTank, type TankSize, type Vec3 } from '../src/tank';
 import { TANKS } from '../src/tanks';
 import type { TankDefinition } from '../src/tanks/definition';
 
@@ -42,19 +43,17 @@ const EVENTS: Record<number, (mind: Mind) => void> = {
   // far outside the tank: the food must still land in it
   [2 * MINUTE]: (mind) => mind.feed(9, 9),
   [2.2 * MINUTE]: (mind) => mind.feed(-9, -9),
-  [4 * MINUTE]: (mind) => mind.fish.forEach((fish) => mind.startle(fish.p)),
+  [4 * MINUTE]: (mind) => mind.fish.forEach((fish) => mind.startle(fish.position)),
   [5 * MINUTE]: (mind) => mind.setNight(1),
   [8 * MINUTE]: (mind) => mind.setNight(0),
 };
 
-const distance = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const isFinitePose = (fish: Fish) => POSE_CHANNELS.every((channel) => Number.isFinite(fish.pose[channel]));
 
-const isFinitePose = (fish: Fish) => CH.every((channel) => Number.isFinite(fish.c[channel]));
-
-const isInRock = ({ solids }: MindWorld, [x, y, z]: V3) =>
+const isInRock = ({ solids }: MindWorld, [x, y, z]: Vec3) =>
   solids.some(([a, b, c, radius]) => (x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2 < radius ** 2);
 
-const isBehindGlass = ({ width, depth, water }: TankSize, [x, y, z]: V3) =>
+const isBehindGlass = ({ width, depth, water }: TankSize, [x, y, z]: Vec3) =>
   Math.abs(x) < width / 2 && y > 0 && y < water && z < 0 && z > -depth;
 
 /** Lives ten minutes and counts what must never happen, looking ten times a second. */
@@ -68,13 +67,13 @@ function live(world: MindWorld, watch = (_mind: Mind) => {}) {
     if (i % 6) continue;
     for (const fish of mind.fish) {
       if (!isFinitePose(fish)) wrong.notFinite++;
-      if (!insideTank(world.size, ...fish.p, 0.005)) wrong.outOfWater++;
-      if (isInRock(world, fish.p)) wrong.inRock++;
+      if (!insideTank(world.size, ...fish.position, 0.005)) wrong.outOfWater++;
+      if (isInRock(world, fish.position)) wrong.inRock++;
     }
     for (const flake of mind.flakes) {
       if (!flake.alive) continue;
       flakesSeen++;
-      if (!isBehindGlass(world.size, flake.p)) wrong.flakesOutside++;
+      if (!isBehindGlass(world.size, flake.position)) wrong.flakesOutside++;
     }
     watch(mind);
   }
@@ -148,7 +147,7 @@ test('only fish that live in the coral carry food there', () => {
     mind.feed(0, -0.2);
     for (let i = 0; i < MINUTE; i++) mind.step();
     expect(mind.fish.some(({ bites }) => bites > 0)).toBe(true);
-    return mind.fish.map(({ p }) => p);
+    return mind.fish.map(({ position }) => position);
   };
   expect(placesAfterMeal(1)).toEqual(placesAfterMeal(0));
 });
@@ -160,12 +159,12 @@ test('a second species that schools lives as a school of its own', () => {
   let atHost = 0;
   const mind = live(world, ({ fish: everyone, hostBall, night, time }) => {
     if (night || time > 8 * 60) return; // by day only, and not while they get up again
-    for (const { kind, state, p, school: own } of everyone) {
+    for (const { kind, state, position, school: own } of everyone) {
       if (kind !== 'anthias' || state === 'feed') continue;
       looks++;
-      if (distance(p, own!.c) < 0.25) withSchool++;
+      if (dist(position, own!.centre) < 0.25) withSchool++;
       const [x, y, z, radius] = hostBall;
-      if (distance(p, [x, y, z]) < radius + 0.02) atHost++;
+      if (dist(position, [x, y, z]) < radius + 0.02) atHost++;
     }
   });
   expectOwnKind(mind);

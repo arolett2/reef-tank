@@ -68,12 +68,12 @@ function writeFlake(flake: Flake | undefined, time: number, now: THREE.Vector4, 
     now.set(0, HIDDEN_Y, 0, 0);
     return;
   }
-  const { p, spin, settled } = flake;
+  const { position, spin, settled } = flake;
   const tumbled = settled ? 0 : time * TUMBLE * (1 + (spin % 1));
   const turn = (spin + tumbled) % 1;
   const fade = settled ? Math.min((SETTLED_SECONDS - settled) / FADE_SECONDS, 1) : 1;
   const size = Math.max(Math.floor(flake.size * fade * SIZE_STEPS), 1);
-  now.set(p[0], p[1], p[2], size + turn);
+  now.set(position[0], position[1], position[2], size + turn);
   if (!wasShown) before.copy(now);
 }
 

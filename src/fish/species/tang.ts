@@ -15,7 +15,7 @@ export const tang: FishSpecies = {
     burst: 8,
     dash: 1.7,
     chewing: 0.6,
-    pec: [0.9, 1.0, 3],
+    sideFinBeat: { atRest: 0.9, perSpeed: 1.0, max: 3 },
     sweep: 40 * RAD,
     alternate: false,
     tail: [1.2, 2.2],

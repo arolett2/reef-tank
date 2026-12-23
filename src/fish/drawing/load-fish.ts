@@ -112,13 +112,13 @@ function loadModels(groups: readonly StockGroup[]): Promise<FishModel[]> {
 /** One spot per fish that the camera can lean in on and follow. */
 function fishSpots(mind: Mind): Spot[] {
   const pose = {} as Pose;
-  return mind.fish.map(({ id, kind, species, p, TL }) => {
-    const at = new THREE.Vector3(...p);
+  return mind.fish.map(({ id, kind, species, position, length }) => {
+    const at = new THREE.Vector3(...position);
     return {
       kind,
       name: species.name,
       at,
-      radius: TL * 0.6,
+      radius: length * 0.6,
       close: species.close,
       moving: () => {
         mind.pose(id, pose);

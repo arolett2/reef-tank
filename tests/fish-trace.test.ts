@@ -8,7 +8,7 @@
 // computer named in the file; elsewhere the test is skipped. To record on another kind, write its
 // `platform` and `arch` into the file first.
 import { describe, expect, test, vi } from 'vitest';
-import { CH, Mind } from '../src/fish/mind';
+import { POSE_CHANNELS, Mind } from '../src/fish/mind';
 import recorded from './fish-trace.json';
 import { frozenWorld } from './frozen-world';
 
@@ -22,12 +22,12 @@ const STEPS = 420 * 60;
 /** What happens, by the number of the step before which it does. */
 const EVENTS: Record<number, (mind: Mind) => void> = {
   3600: (mind) => mind.feed(0.2, -0.2),
-  9000: (mind) => mind.startle([...mind.school!.c]),
+  9000: (mind) => mind.startle([...mind.school!.centre]),
   11000: (mind) => mind.setNight(1),
   20000: (mind) => mind.setNight(0),
 };
 /** The mouth is left out: it moves nothing else, and nothing steers by it. */
-const CHANNELS = CH.filter((channel) => channel !== 'mouth');
+const CHANNELS = POSE_CHANNELS.filter((channel) => channel !== 'mouth');
 
 /** SHA-256 over every fish's place, heading and pose after every step. */
 async function trace(seed: number) {
@@ -38,8 +38,8 @@ async function trace(seed: number) {
     EVENTS[i]?.(mind);
     mind.step();
     for (const fish of mind.fish) {
-      const pose = CHANNELS.map((channel) => fish.c[channel]);
-      numbers.set([...fish.p, fish.yaw, fish.pitch, fish.roll, ...pose], next);
+      const pose = CHANNELS.map((channel) => fish.pose[channel]);
+      numbers.set([...fish.position, fish.yaw, fish.pitch, fish.roll, ...pose], next);
       next += 6 + CHANNELS.length;
     }
   }

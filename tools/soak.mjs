@@ -52,7 +52,7 @@ function measure() {
     heapMB: +(performance.memory.usedJSHeapSize / 1e6).toFixed(1),
     textures: reef.renderer.info.memory.textures,
     geometries: reef.renderer.info.memory.geometries,
-    out: reef.fish.mind.fish.filter((fish) => !inTank(fish.p)).length,
+    out: reef.fish.mind.fish.filter((fish) => !inTank(fish.position)).length,
     lost: reef.lost,
   };
 }

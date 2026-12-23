@@ -16,11 +16,11 @@ export function sleep(mind: Mind, fish: Fish): boolean {
   if (!isNight && fish.bedAt >= 0) wake(fish);
   if (fish.bedAt < 0 || t <= fish.bedAt) return false;
 
-  fish.seen = -1;
-  fish.asleep = dist(fish.p, fish.nook) < fish.TL * 1.2 || fish.livesInCoral;
+  fish.noticesFoodAt = -1;
+  fish.asleep = dist(fish.position, fish.nook) < fish.length * 1.2 || fish.livesInCoral;
   if (fish.state !== 'sleep') {
     fish.state = 'sleep';
-    fish.left = 0;
+    fish.secondsLeft = 0;
   }
   if (fish.asleep) fish.bedAt = t;
   else if (t > fish.bedAt + GIVE_UP_BED_SECONDS) {
@@ -38,21 +38,21 @@ function wake(fish: Fish) {
   if (!fish.asleep) return;
   fish.asleep = false;
   fish.state = 'start';
-  fish.left = fish.range(1, 12);
+  fish.secondsLeft = fish.range(1, 12);
 }
 
 /** Swim to the nook, by way of its door if need be, and lie there. `count` is the yaw to lie at. */
 function restInNook(mind: Mind, fish: Fish) {
-  const speed = fish.S.cruise * 0.8;
-  if (fish.left <= 0) {
-    fish.left = fish.range(30, 90);
+  const speed = fish.body.cruise * 0.8;
+  if (fish.secondsLeft <= 0) {
+    fish.secondsLeft = fish.range(30, 90);
     fish.count = fish.yaw + fish.range(-0.5, 0.5);
   }
   if (fish.asleep) {
     fish.go(fish.nook, speed, { face: fish.count, roll: fish.species.habits.bedRoll });
     return;
   }
-  const radius = fish.S.girth * fish.TL * 0.9;
-  if (mind.fieldFor(fish).open(fish.p, fish.nook, radius)) fish.go(fish.nook, speed);
+  const radius = fish.body.girth * fish.length * 0.9;
+  if (mind.fieldFor(fish).open(fish.position, fish.nook, radius)) fish.go(fish.nook, speed);
   else fish.go(fish.door, speed, { through: true });
 }

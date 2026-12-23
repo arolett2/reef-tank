@@ -5,7 +5,7 @@
 //   x  0 body, 1 fin        y  fin flex, 0 at its base to 1 at its free edge
 //   z  part id / 7          w  translucency
 import * as THREE from 'three/webgpu';
-import type { Triple } from '../../tank';
+import type { Vec3 } from '../../tank';
 
 /** Part ids, as stored in the vertex colour. */
 export const PART = { dorsal: 1, anal: 2, tail: 3, pectoralL: 4, pectoralR: 5, pelvic: 6, eye: 7 };
@@ -24,7 +24,7 @@ function verticesOf(geometry: THREE.BufferGeometry, part: number): number[] {
 }
 
 /** Direction in which a pectoral points at rest: from its joint to the middle of its vertices. */
-export function restDirection(geometry: THREE.BufferGeometry, part: number, joint: Triple): Triple {
+export function restDirection(geometry: THREE.BufferGeometry, part: number, joint: Vec3): Vec3 {
   const position = geometry.getAttribute('position');
   const vertices = verticesOf(geometry, part);
   if (!vertices.length) return [-1, 0, 0]; // no such fin, so nothing will turn about this

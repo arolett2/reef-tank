@@ -44,8 +44,8 @@ export function buildShoal(
     object,
     triangles: (model.body.index!.count / 3) * members.length,
     write() {
-      members.forEach(({ id, TL, tint }, index) => {
-        rows.write(index, mind.pose(id, pose), { scale: TL / model.measures.length, tint });
+      members.forEach(({ id, length, tint }, index) => {
+        rows.write(index, mind.pose(id, pose), { scale: length / model.measures.length, tint });
       });
     },
   };

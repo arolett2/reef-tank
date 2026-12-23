@@ -33,7 +33,7 @@ function recordFish() {
     dt: [],
     per: allFish.map((fish) => ({
       kind: fish.kind,
-      TL: +fish.TL.toFixed(3), // total length, metres
+      TL: +fish.length.toFixed(3), // total length, metres
       dist: 0,
       vmax: 0,
       turn: 0,
@@ -76,7 +76,7 @@ function recordFish() {
     last = time;
     log.dt.push(dt);
     log.n++;
-    const now = allFish.map((fish) => ({ p: [...fish.p], yaw: fish.yaw }));
+    const now = allFish.map((fish) => ({ p: [...fish.position], yaw: fish.yaw }));
     now.forEach((_, i) => note(now, i, dt));
     before = now;
     requestAnimationFrame(step);

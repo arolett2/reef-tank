@@ -13,12 +13,13 @@ export interface TankSize {
   glass: number;
 }
 
-export type Triple = [number, number, number];
+/** x, y, z: a place in metres, a direction, or a colour. */
+export type Vec3 = [number, number, number];
 
 /** A camera position: where the eye is, what it looks at, and the vertical angle in degrees. */
 export interface View {
-  eye: Triple;
-  target: Triple;
+  eye: Vec3;
+  target: Vec3;
   fov: number;
 }
 

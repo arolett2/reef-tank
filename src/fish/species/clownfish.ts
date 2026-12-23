@@ -13,7 +13,7 @@ export const clownfish: FishSpecies = {
     burst: 8,
     dash: 2.4,
     chewing: 1.4,
-    pec: [1.6, 1.6, 5],
+    sideFinBeat: { atRest: 1.6, perSpeed: 1.6, max: 5 },
     sweep: 35 * RAD,
     alternate: true,
     tail: [0.3, 1.5],

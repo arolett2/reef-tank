@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, float, mix, smoothstep, varying, vec3 } from 'three/tsl';
 import { living } from '../render/living-material';
 import type { ShaderNode } from '../render/tsl';
-import type { TankSize, Triple } from '../tank';
+import type { TankSize, Vec3 } from '../tank';
 import { loadPieces } from '../util/glb';
 import type { Frame, TankContext } from './part';
 
@@ -38,7 +38,7 @@ const plasticMaterial = () => {
 };
 
 /** Where a piece of equipment is fixed to its pane. */
-export const positionOf = ({ width, depth }: TankSize, { wall, along, height }: EquipmentPlace): Triple => {
+export const positionOf = ({ width, depth }: TankSize, { wall, along, height }: EquipmentPlace): Vec3 => {
   if (wall === 'back') return [along, height, -depth];
   return [wall === 'left' ? -width / 2 : width / 2, height, along];
 };

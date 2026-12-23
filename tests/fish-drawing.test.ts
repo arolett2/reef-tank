@@ -8,7 +8,7 @@ import tang from '../public/assets/fish/tang.json';
 import { poseRows } from '../src/fish/drawing/pose-rows';
 import { foldHeights, PART, PART_IDS, restDirection } from '../src/fish/drawing/shape';
 import { passedOn } from '../src/fish/drawing/swim';
-import { CH, type Pose } from '../src/fish/pose';
+import { POSE_CHANNELS, type Pose } from '../src/fish/pose';
 
 interface Corner {
   at: [x: number, y: number, z: number];
@@ -93,7 +93,7 @@ test('the key of a species makes names that a shader accepts', () => {
 
 describe('the rows of a pose', () => {
   const poseAt = (x: number, more: Partial<Pose> = {}): Pose => ({
-    ...(Object.fromEntries(CH.map((channel) => [channel, 0])) as Pose),
+    ...(Object.fromEntries(POSE_CHANNELS.map((channel) => [channel, 0])) as Pose),
     x,
     ...more,
   });
@@ -115,7 +115,7 @@ describe('the rows of a pose', () => {
 
   test('hold the turn as a unit quaternion and phases as a share of a turn', () => {
     const rows = poseRows(1);
-    rows.write(0, poseAt(0, { yaw: Math.PI / 2, tailPhase: 12.25, pecL: 3.5 }), individual);
+    rows.write(0, poseAt(0, { yaw: Math.PI / 2, tailPhase: 12.25, finPhaseL: 3.5 }), individual);
     const [, turn, timing] = read(rows, 0, 0);
     expect(turn.length()).toBeCloseTo(1, 6);
     expect(turn.y).toBeCloseTo(Math.SQRT1_2, 6);

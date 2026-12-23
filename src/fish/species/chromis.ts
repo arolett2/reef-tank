@@ -15,7 +15,7 @@ export const chromis: FishSpecies = {
     burst: 10,
     dash: 3,
     chewing: 0.6,
-    pec: [2.0, 1.5, 5.5],
+    sideFinBeat: { atRest: 2.0, perSpeed: 1.5, max: 5.5 },
     sweep: 40 * RAD,
     alternate: false,
     tail: [1.5, 2.5],

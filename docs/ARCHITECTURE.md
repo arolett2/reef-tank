@@ -128,8 +128,9 @@ export interface TankSize {
   water: number;
   glass: number;
 }
-export type Triple = [number, number, number];
-export interface View { eye: Triple; target: Triple; fov: number }
+/** x, y, z: a place in metres, a direction, or a colour. */
+export type Vec3 = [number, number, number];
+export interface View { eye: Vec3; target: Vec3; fov: number }
 
 /** Mean depth of the sand model. Not a choice: the model is built with it. */
 export const SAND_DEPTH = 0.045;
@@ -284,7 +285,8 @@ export interface Body {
   cruise: number; hurry: number; burst: number;
   /** Speed of the dash for a flake, and while chewing. */
   dash: number; chewing: number;
-  pec: Triple; sweep: number; alternate: boolean;
+  sideFinBeat: { atRest: number; perSpeed: number; max: number };
+  sweep: number; alternate: boolean;
   tail: [number, number]; coast: number; glide: number;
   bend: number; bank: number; pitch: number;
   /** How much further it tilts for a goal right above or below, and on its way to bed. */
@@ -322,9 +324,9 @@ export interface Look {
   /** How much lamp light reaches a flank that is turned away. */
   flankLight: number;
   /** Tint of the light inside the flesh. */
-  fleshTint?: Triple;
+  fleshTint?: Vec3;
   /** Colour of its goal lines in the tour. */
-  mark: Triple;
+  mark: Vec3;
   /** Changes the colour from the picture. Without it the fish only gets a little darker at night. */
   skin?(parts: SkinParts): ShaderNode;
 }

@@ -1,7 +1,7 @@
 // What makes a fish species: how its body moves, how it lives and how it looks. Every species is
 // one object of type FishSpecies in a file of its own; index.ts lists them.
 import type { ShaderNode } from '../../render/tsl';
-import type { Triple } from '../../tank';
+import type { Vec3 } from '../../tank';
 import type { Fish } from '../fish';
 import type { Mind } from '../mind';
 
@@ -20,7 +20,7 @@ export interface FishSpecies {
 }
 
 /**
- * How the body moves. Speeds are in body lengths (TL) per second, angles in radians, distances in
+ * How the body moves. Speeds are in body lengths per second, angles in radians, distances in
  * metres unless said otherwise.
  */
 export interface Body {
@@ -31,8 +31,8 @@ export interface Body {
   /** Speed of the dash for a flake, and while chewing. */
   dash: number;
   chewing: number;
-  /** Side fins, [a, b, max]: beats per second = a + b * speed, up to max. */
-  pec: Triple;
+  /** Side fins, in beats per second: at rest, how many more for every unit of speed, and the most. */
+  sideFinBeat: { atRest: number; perSpeed: number; max: number };
   /** Half the angle a side fin swings through. */
   sweep: number;
   /** True if the two side fins beat in turn at low speed, not together. */
@@ -63,7 +63,7 @@ export interface Body {
   /** Distance it likes to keep from rock and from the glass. */
   clear: number;
   wall: number;
-  /** Radius of the body as a share of TL. */
+  /** Radius of the body as a share of its length. */
   girth: number;
   /** How wide it pushes tentacles aside, as a multiple of its girth. */
   parts: number;
@@ -122,9 +122,9 @@ export interface Look {
   /** How much lamp light reaches a flank that is turned away. */
   flankLight: number;
   /** Tint of the light inside the flesh. */
-  fleshTint?: Triple;
+  fleshTint?: Vec3;
   /** Colour of its goal lines in the tour. */
-  mark: Triple;
+  mark: Vec3;
   /** Changes the colour from the picture. Without it the fish only gets a little darker at night. */
   skin?(parts: SkinParts): ShaderNode;
 }

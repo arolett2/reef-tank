@@ -1,9 +1,10 @@
 // Fish behaviour, checked by simulating minutes of tank life without drawing anything.
 import { describe, expect, test, vi } from 'vitest';
-import { CH, LIMITS, Mind, STEP } from '../src/fish/mind';
-import type { Fish, MindWorld, Pose, V3 } from '../src/fish/mind';
+import { POSE_CHANNELS, LIMITS, Mind, STEP } from '../src/fish/mind';
+import type { Fish, MindWorld, Pose } from '../src/fish/mind';
+import { dist } from '../src/fish/vec';
 import type { Ball } from '../src/scene/part';
-import { insideTank } from '../src/tank';
+import { insideTank, type Vec3 } from '../src/tank';
 import { frozenWorld } from './frozen-world';
 
 // Minutes of tank life take some seconds, and on a busy computer much longer.
@@ -32,8 +33,7 @@ const world = (): MindWorld => {
   return { size, stock, solids, host: { at: [0.06, 0.17, -0.22], radius: 0.07, top: 0.2 } };
 };
 
-const distance = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const blankPose = () => Object.fromEntries(CH.map((channel) => [channel, 0])) as Pose;
+const blankPose = () => Object.fromEntries(POSE_CHANNELS.map((channel) => [channel, 0])) as Pose;
 /** Simulate this many seconds in steps. */
 const pass = (mind: Mind, seconds: number) => {
   for (let i = 0; i < seconds * 60; i++) mind.step();
@@ -44,9 +44,9 @@ const isChromis = (fish: Fish) => fish.kind === 'chromis';
 function schoolSpread(mind: Mind): number {
   const school = mind.fish.filter(isChromis);
   const middle = [0, 1, 2].map(
-    (axis) => school.reduce((sum, fish) => sum + fish.p[axis], 0) / school.length,
-  ) as V3;
-  return Math.sqrt(school.reduce((sum, fish) => sum + distance(fish.p, middle) ** 2, 0) / school.length);
+    (axis) => school.reduce((sum, fish) => sum + fish.position[axis], 0) / school.length,
+  ) as Vec3;
+  return Math.sqrt(school.reduce((sum, fish) => sum + dist(fish.position, middle) ** 2, 0) / school.length);
 }
 
 /** Ten minutes of life at a given frame rate, and the extremes seen on the way. */
@@ -66,27 +66,27 @@ function watch(fps: number) {
     spread: [] as number[],
   };
   const pose = blankPose();
-  const last = mind.fish.map((fish) => ({ u: fish.u, p: [...fish.p] as V3 }));
+  const last = mind.fish.map((fish) => ({ u: fish.speed, p: [...fish.position] as Vec3 }));
   for (let frame = 0; frame < 600 * fps; frame++) {
     const before = mind.time;
     mind.advance(1 / fps);
     const elapsed = Math.round((mind.time - before) / STEP) * STEP;
     for (const fish of mind.fish) {
       mind.pose(fish.id, pose);
-      if (!CH.every((channel) => Number.isFinite(pose[channel]))) seen.notFinite++;
+      if (!POSE_CHANNELS.every((channel) => Number.isFinite(pose[channel]))) seen.notFinite++;
       if (!insideTank(size, pose.x, pose.y, pose.z, 0.005)) seen.outOfWater++;
       for (const [x, y, z, radius] of solids)
-        if (distance([pose.x, pose.y, pose.z], [x, y, z]) < radius) seen.inRock++;
+        if (dist([pose.x, pose.y, pose.z], [x, y, z]) < radius) seen.inRock++;
       seen.fastestTurn = Math.max(seen.fastestTurn, Math.abs(fish.yawRate));
       if (elapsed) {
         const { u, p } = last[fish.id];
-        seen.fastestAccel = Math.max(seen.fastestAccel, Math.abs(fish.u - u) / elapsed);
-        seen.fastestTravel = Math.max(seen.fastestTravel, distance(fish.p, p) / elapsed / fish.TL);
-        last[fish.id] = { u: fish.u, p: [...fish.p] };
+        seen.fastestAccel = Math.max(seen.fastestAccel, Math.abs(fish.speed - u) / elapsed);
+        seen.fastestTravel = Math.max(seen.fastestTravel, dist(fish.position, p) / elapsed / fish.length);
+        last[fish.id] = { u: fish.speed, p: [...fish.position] };
       }
       if (fish.kind === 'clownfish') {
         seen.clownfishFrames++;
-        if (distance(fish.p, host.at) < host.radius + 0.15) seen.clownfishNearHost++;
+        if (dist(fish.position, host.at) < host.radius + 0.15) seen.clownfishNearHost++;
       }
     }
     if (frame % fps === 0) seen.spread.push(schoolSpread(mind));
@@ -118,19 +118,19 @@ describe.each([30, 60, 120])('ten minutes at %i fps', (fps) => {
 
 test('nobody travels sideways: calm motion follows the nose', () => {
   const mind = new Mind(world(), 8);
-  const before = mind.fish.map((fish) => [...fish.p] as V3);
+  const before = mind.fish.map((fish) => [...fish.position] as Vec3);
   let sideways = 0;
   let total = 0;
   for (let i = 0; i < 180 * 60; i++) {
     mind.step();
     for (const fish of mind.fish) {
-      const velocity = fish.p.map((x, axis) => (x - before[fish.id][axis]) / STEP) as V3;
-      const nose = fish.dir;
+      const velocity = fish.position.map((x, axis) => (x - before[fish.id][axis]) / STEP) as Vec3;
+      const nose = fish.direction;
       const ahead = velocity[0] * nose[0] + velocity[1] * nose[1] + velocity[2] * nose[2];
       const aside = Math.sqrt(Math.max(velocity[0] ** 2 + velocity[2] ** 2 - ahead * ahead, 0));
       total++;
       if (aside > Math.max(0.045, Math.abs(ahead))) sideways++;
-      before[fish.id] = [...fish.p];
+      before[fish.id] = [...fish.position];
     }
   }
   expect(sideways / total).toBeLessThan(0.01);
@@ -141,7 +141,7 @@ test('speed is never constant: every fish varies and rests', () => {
   const speeds = mind.fish.map(() => [] as number[]);
   for (let i = 0; i < 120 * 60; i++) {
     mind.step();
-    if (i % 6 === 0) mind.fish.forEach((fish, id) => speeds[id].push(fish.u));
+    if (i % 6 === 0) mind.fish.forEach((fish, id) => speeds[id].push(fish.speed));
   }
   for (const samples of speeds) {
     const mean = samples.reduce((sum, u) => sum + u, 0) / samples.length;
@@ -159,7 +159,7 @@ test('one seed gives one life at any draw rate', () => {
     }
     return mind.fish.map((_, id) => {
       const { x, y, z } = mind.pose(id, blankPose());
-      return [x, y, z] as V3;
+      return [x, y, z] as Vec3;
     });
   };
   const at60 = run(60, 11);
@@ -167,10 +167,10 @@ test('one seed gives one life at any draw rate', () => {
   const at144 = run(144, 11);
   const otherSeed = run(60, 12);
   at60.forEach((p, id) => {
-    expect(distance(p, at30[id])).toBeLessThan(0.004);
-    expect(distance(p, at144[id])).toBeLessThan(0.004);
+    expect(dist(p, at30[id])).toBeLessThan(0.004);
+    expect(dist(p, at144[id])).toBeLessThan(0.004);
   });
-  expect(at60.some((p, id) => distance(p, otherSeed[id]) > 0.02)).toBe(true);
+  expect(at60.some((p, id) => dist(p, otherSeed[id]) > 0.02)).toBe(true);
 });
 
 test.each([
@@ -193,7 +193,8 @@ test.each([
       const feeding = fish.state === 'feed';
       if (feeding) began[fish.id] = Math.min(began[fish.id], now);
       const atFood =
-        feeding && mind.flakes.some((flake) => flake.alive && distance(flake.p, fish.p) < fish.TL + 0.03);
+        feeding &&
+        mind.flakes.some((flake) => flake.alive && dist(flake.position, fish.position) < fish.length + 0.03);
       if (atFood || fish.bites > 0) came[fish.id] = Math.min(came[fish.id], now);
     }
     if (!mind.feeding && !over && i > 300) over = now;
@@ -209,9 +210,9 @@ test.each([
 test('a fright sends fish off quickly, within the escape limits, and they calm down', () => {
   const mind = new Mind(world(), 4);
   pass(mind, 15);
-  mind.startle([...mind.school!.c]);
+  mind.startle([...mind.school!.centre]);
   const start = mind.time;
-  const lastSpeed = mind.fish.map((fish) => fish.u);
+  const lastSpeed = mind.fish.map((fish) => fish.speed);
   const fled = new Map<number, number>(); // fish id, seconds after the fright
   let topSpeed = 0;
   let fastestTurn = 0;
@@ -220,10 +221,10 @@ test('a fright sends fish off quickly, within the escape limits, and they calm d
     mind.step();
     for (const fish of mind.fish) {
       if (fish.state === 'escape' && !fled.has(fish.id)) fled.set(fish.id, mind.time - start);
-      topSpeed = Math.max(topSpeed, fish.u);
+      topSpeed = Math.max(topSpeed, fish.speed);
       fastestTurn = Math.max(fastestTurn, Math.abs(fish.yawRate));
-      fastestAccel = Math.max(fastestAccel, Math.abs(fish.u - lastSpeed[fish.id]) / STEP);
-      lastSpeed[fish.id] = fish.u;
+      fastestAccel = Math.max(fastestAccel, Math.abs(fish.speed - lastSpeed[fish.id]) / STEP);
+      lastSpeed[fish.id] = fish.speed;
     }
   }
   expect(fled.size).toBeGreaterThan(4);
@@ -233,7 +234,8 @@ test('a fright sends fish off quickly, within the escape limits, and they calm d
   expect(fastestTurn).toBeLessThanOrEqual(LIMITS.turn[2]);
   expect(fastestAccel).toBeLessThanOrEqual(LIMITS.accel[2]);
   pass(mind, 20);
-  for (const fish of mind.fish.filter(isChromis)) expect(distance(fish.p, mind.school!.c)).toBeLessThan(0.35);
+  for (const fish of mind.fish.filter(isChromis))
+    expect(dist(fish.position, mind.school!.centre)).toBeLessThan(0.35);
 });
 
 test('at night they settle, and wake again', () => {
@@ -241,7 +243,7 @@ test('at night they settle, and wake again', () => {
   mind.setNight(1);
   pass(mind, 120);
   expect(mind.fish.every((fish) => fish.asleep)).toBe(true);
-  expect(Math.max(...mind.fish.map((fish) => Math.abs(fish.u)))).toBeLessThan(0.8);
+  expect(Math.max(...mind.fish.map((fish) => Math.abs(fish.speed)))).toBeLessThan(0.8);
   mind.feed(0, -0.2);
   pass(mind, 10);
   expect(mind.fish.every((fish) => fish.state !== 'feed')).toBe(true);
@@ -273,7 +275,7 @@ test('tentacles hear about the clownfish: spheres near the torch, along the body
   for (const [x, y, z, radius] of spheres) {
     expect(radius).toBeGreaterThan(0.003);
     expect(radius).toBeLessThan(0.03);
-    expect(Math.min(...mind.fish.map((fish) => distance(fish.p, [x, y, z])))).toBeLessThan(0.05);
+    expect(Math.min(...mind.fish.map((fish) => dist(fish.position, [x, y, z])))).toBeLessThan(0.05);
   }
 });
 
@@ -283,20 +285,20 @@ test.each([1, 2, 3, 7, 9])(
     const mind = new Mind(frozenWorld, seed);
     const tang = mind.fish.find((fish) => fish.kind === 'tang')!;
     // the last place it left behind, and when it was there
-    let from = [...tang.p] as V3;
+    let from = [...tang.position] as Vec3;
     let since = 0;
     let longestStay = 0;
     let leftmost = 1;
     let rightmost = -1;
     for (let i = 0; i < 900 * 60; i++) {
       mind.step();
-      if (distance(tang.p, from) > 0.5 * tang.TL) {
-        from = [...tang.p];
+      if (dist(tang.position, from) > 0.5 * tang.length) {
+        from = [...tang.position];
         since = mind.time;
       }
       longestStay = Math.max(longestStay, mind.time - since);
-      leftmost = Math.min(leftmost, tang.p[0]);
-      rightmost = Math.max(rightmost, tang.p[0]);
+      leftmost = Math.min(leftmost, tang.position[0]);
+      rightmost = Math.max(rightmost, tang.position[0]);
     }
     expect(longestStay).toBeLessThan(60);
     expect(leftmost).toBeLessThan(-0.3);

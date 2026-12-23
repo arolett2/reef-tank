@@ -7,7 +7,7 @@ import { TAU, clamp, follow, mix, smooth, wrap } from './vec';
 
 export class Fins {
   /** Side fin beats per second. */
-  private pecHz = 2;
+  private sideFinHz = 2;
   /** Tail wave: size and beats per second. */
   private wave = { gain: 0, hz: 1 };
 
@@ -23,33 +23,35 @@ export class Fins {
   /** Side fins: they row at low speed, fold in a glide, and spread to brake and to turn. */
   private beatSideFins(t: number, motion: Motion) {
     const { fish } = this;
-    const { S, c } = fish;
+    const { body, pose } = fish;
     const { speed, gliding, braking, calm } = motion;
     const turnLeft = Math.max(motion.turn, 0);
     const turnRight = Math.max(-motion.turn, 0);
 
     const { asleepBeat, asleepFanning = 1 } = fish.species.habits;
+    const { atRest, perSpeed, max } = body.sideFinBeat;
     const fanning = fish.asleep ? asleepFanning : 1;
     const hz =
       fish.asleep && asleepBeat !== undefined
         ? asleepBeat
-        : Math.min(S.pec[0] + S.pec[1] * speed, S.pec[2]) * fish.pace * fanning;
-    this.pecHz = follow(this.pecHz, hz, STEP, 0.15);
-    const halfBeat = S.alternate ? 0.5 * smooth(1.1, 0.7, speed) : 0;
-    c.pecL += this.pecHz * STEP * (1 - 0.25 * turnLeft);
-    const gap = wrap((c.pecL + halfBeat + 0.06 * Math.sin(fish.ph[9]) - c.pecR) * TAU) / TAU;
-    c.pecR += this.pecHz * STEP + (gap * STEP) / 0.5;
+        : Math.min(atRest + perSpeed * speed, max) * fish.pace * fanning;
+    this.sideFinHz = follow(this.sideFinHz, hz, STEP, 0.15);
+    const halfBeat = body.alternate ? 0.5 * smooth(1.1, 0.7, speed) : 0;
+    pose.finPhaseL += this.sideFinHz * STEP * (1 - 0.25 * turnLeft);
+    const gap =
+      wrap((pose.finPhaseL + halfBeat + 0.06 * Math.sin(fish.wanderPhases[9]) - pose.finPhaseR) * TAU) / TAU;
+    pose.finPhaseR += this.sideFinHz * STEP + (gap * STEP) / 0.5;
 
     const rowing = this.rowing(t, motion);
     const rate = STEP / 0.12;
-    c.sweepL += (S.sweep * rowing * (1 - 0.7 * turnLeft) - c.sweepL) * rate;
-    c.sweepR += (S.sweep * rowing * (1 - 0.7 * turnRight) - c.sweepR) * rate;
+    pose.sweepL += (body.sweep * rowing * (1 - 0.7 * turnLeft) - pose.sweepL) * rate;
+    pose.sweepR += (body.sweep * rowing * (1 - 0.7 * turnRight) - pose.sweepR) * rate;
 
-    const folded = gliding || (speed > S.tail[1] && braking < 0.2);
+    const folded = gliding || (speed > body.tail[1] && braking < 0.2);
     const rest = folded ? -0.5 : calm ? 0.12 : 0.05;
     const turnFlare = calm ? 0.3 : 0.9;
-    c.flareL += (mix(rest, 0.62, clamp(braking + turnLeft * turnFlare, 0, 1)) - c.flareL) * rate;
-    c.flareR += (mix(rest, 0.62, clamp(braking + turnRight * turnFlare, 0, 1)) - c.flareR) * rate;
+    pose.flareL += (mix(rest, 0.62, clamp(braking + turnLeft * turnFlare, 0, 1)) - pose.flareL) * rate;
+    pose.flareR += (mix(rest, 0.62, clamp(braking + turnRight * turnFlare, 0, 1)) - pose.flareR) * rate;
   }
 
   /** Share of the full side fin stroke in use. */
@@ -57,21 +59,21 @@ export class Fins {
     const { fish } = this;
     if (gliding) return 0.04;
     if (braking > 0.2) return 0.25;
-    if (calm) return 0.5 + 0.12 * fish.wob(7, t, 2.7);
-    return speed > fish.S.tail[1] ? 0.12 : 1;
+    if (calm) return 0.5 + 0.12 * fish.wander(7, t, 2.7);
+    return speed > fish.body.tail[1] ? 0.12 : 1;
   }
 
   /** Tail: idle at low speed, in full use at high speed or when accelerating hard. */
   private beatTail(t: number, { speed, accel, gliding, braking, turn }: Motion) {
     const { fish } = this;
-    const { S, c } = fish;
+    const { body, pose } = fish;
     let gain =
       gliding || braking > 0.3
         ? 0
-        : Math.max(smooth(S.tail[0], S.tail[1], speed), smooth(1.5, 6, accel) * 0.9);
+        : Math.max(smooth(body.tail[0], body.tail[1], speed), smooth(1.5, 6, accel) * 0.9);
     let beat = Math.max(1, 1.6 * speed + Math.max(accel, 0) * 0.12);
-    if (S.waddles) {
-      const waddle = fish.asleep ? 0.06 : 0.27 + 0.1 * fish.wob(8, t, 5.3);
+    if (body.waddles) {
+      const waddle = fish.asleep ? 0.06 : 0.27 + 0.1 * fish.wander(8, t, 5.3);
       gain = gliding ? 0.12 : Math.max(gain * 1.15, waddle * (1 + 0.6 * smooth(0.1, 0.6, speed)));
       beat = Math.max(1.5 + 0.9 * speed, beat);
       if (fish.wiggle > 0) {
@@ -82,23 +84,23 @@ export class Fins {
     const { wave } = this;
     wave.gain = follow(wave.gain, gain, STEP, gain > wave.gain ? 0.09 : 0.2);
     wave.hz = follow(wave.hz, Math.min(beat, 14) * mix(1, fish.pace, 0.5), STEP, 0.12);
-    c.tailGain = wave.gain;
-    c.tailPhase += wave.hz * STEP;
+    pose.tailGain = wave.gain;
+    pose.tailPhase += wave.hz * STEP;
   }
 
   /** Upright fins, ripple, shiver and mouth, and the change of colour at night or in alarm. */
   private moveSmallParts(t: number, motion: Motion) {
     const { fish } = this;
-    const { c } = fish;
-    c.spread = follow(c.spread, clamp(this.finSpread(t, motion), 0, 1), STEP, 0.25);
-    c.ripple += STEP * (1 + 0.5 * fish.pace);
-    c.shiver = follow(c.shiver, fish.shiverWant, STEP, 0.12);
-    c.shiverPhase += 7 * STEP * fish.pace;
-    c.mouth = this.mouthOpening(t);
-    fish.chew -= STEP;
-    c.night = follow(c.night, fish.asleep ? 1 : 0, STEP, 20);
+    const { pose } = fish;
+    pose.spread = follow(pose.spread, clamp(this.finSpread(t, motion), 0, 1), STEP, 0.25);
+    pose.ripple += STEP * (1 + 0.5 * fish.pace);
+    pose.shiver = follow(pose.shiver, fish.shiverWant, STEP, 0.12);
+    pose.shiverPhase += 7 * STEP * fish.pace;
+    pose.mouth = this.mouthOpening(t);
+    fish.snapSeconds -= STEP;
+    pose.night = follow(pose.night, fish.asleep ? 1 : 0, STEP, 20);
     const alarmed = t < fish.calmAt;
-    c.alarm = follow(c.alarm, alarmed ? 1 : 0, STEP, alarmed ? 0.15 : 3);
+    pose.alarm = follow(pose.alarm, alarmed ? 1 : 0, STEP, alarmed ? 0.15 : 3);
   }
 
   /** How far the back and belly fins stand up: 0 folded, 1 raised. */
@@ -107,15 +109,15 @@ export class Fins {
     if (braking > 0.2 || fish.wiggle > 0) return 1;
     if (gliding) return 0.2;
     if (fish.asleep) return 0.25;
-    if (calm) return 0.88 + 0.12 * fish.wob(9, t, 6);
+    if (calm) return 0.88 + 0.12 * fish.wander(9, t, 6);
     return mix(0.75, 0.35, smooth(0.3, 1.5, speed)) + 0.4 * Math.abs(turn);
   }
 
   /** Quiet breathing, or a quick snap while `chew` runs down from 0.15 s. */
   private mouthOpening(t: number) {
     const { fish } = this;
-    if (fish.chew > 0.09) return smooth(0.15, 0.09, fish.chew);
-    if (fish.chew > 0) return smooth(0, 0.09, fish.chew);
-    return 0.1 + 0.1 * Math.sin(t * TAU * 0.9 * fish.pace + fish.ph[4]);
+    if (fish.snapSeconds > 0.09) return smooth(0.15, 0.09, fish.snapSeconds);
+    if (fish.snapSeconds > 0) return smooth(0, 0.09, fish.snapSeconds);
+    return 0.1 + 0.1 * Math.sin(t * TAU * 0.9 * fish.pace + fish.wanderPhases[4]);
   }
 }

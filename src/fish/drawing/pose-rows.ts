@@ -57,8 +57,8 @@ export function poseRows(count: number): PoseRows {
     timing.set(
       fractionOf(pose.tailPhase),
       pose.tailGain * tune.swim,
-      fractionOf(pose.pecL),
-      fractionOf(pose.pecR),
+      fractionOf(pose.finPhaseL),
+      fractionOf(pose.finPhaseR),
     );
     bend.set(pose.bendFront * tune.swim, pose.bendRear * tune.swim, pose.bendPitch, pose.spread);
     stroke.set(pose.sweepL, pose.sweepR, pose.flareL, pose.flareR);

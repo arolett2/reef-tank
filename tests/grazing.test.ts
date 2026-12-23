@@ -22,7 +22,7 @@ function live(mind: Mind, seconds: number) {
   for (let i = 0; i < seconds * 60; i++) {
     mind.step();
     states.add(tang.state);
-    expect(insideTank(size, ...tang.p, 0.005)).toBe(true);
+    expect(insideTank(size, ...tang.position, 0.005)).toBe(true);
   }
   return states;
 }
@@ -36,7 +36,7 @@ test.each([1, 2, 3, 4])('without rock a tang eats, flees, sleeps and swims on (s
   mind.feed(0, -0.2);
   expect(live(mind, 90)).toContain('feed');
 
-  mind.startle([...tang.p]);
+  mind.startle([...tang.position]);
   expect(live(mind, 20)).toContain('escape');
 
   mind.setNight(1);
