@@ -2,7 +2,7 @@
 //   node tools/follow.mjs [--spot 11] [--for 12] [--shots 6] [--size 1280x720]
 //                         [--out artifacts/follow]
 import { mkdirSync } from 'node:fs';
-import { ignoreLiveReload, launchBrowser, option, sizeOption, waitForControls } from './browser.mjs';
+import { ignoreLiveReload, launchBrowser, option, sizeOption, waitForTank } from './browser.mjs';
 
 const spot = +option('spot', 11);
 const seconds = +option('for', 12);
@@ -33,7 +33,7 @@ try {
     console.log(error.message);
   });
   await page.goto(`http://127.0.0.1:${option('port', '5340')}/`);
-  await waitForControls(page, 90000);
+  await waitForTank(page, 5, 90000);
   await page.evaluate((index) => window.__reef.lean.focus(window.__reef.lean.spots[index]), spot);
   await page.waitForTimeout(2500);
   for (let i = 0; i < shots; i++) {

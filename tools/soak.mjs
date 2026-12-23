@@ -9,6 +9,7 @@ import {
   option,
   sizeOption,
   waitForControls,
+  waitForTank,
 } from './browser.mjs';
 
 const minutes = Number(option('minutes', '20'));
@@ -117,6 +118,7 @@ try {
   await page.goto(`http://127.0.0.1:${option('port', '5340')}/?${option('q', '')}`);
   await waitForControls(page, 120000);
   const load = (Date.now() - startTime) / 1000;
+  await waitForTank(page, 5, 60000);
   await page.evaluate(watchDevice);
   await soak(page, startTime);
   checkGrowth();

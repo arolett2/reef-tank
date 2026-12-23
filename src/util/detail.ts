@@ -27,24 +27,24 @@ const nextFrame = () =>
     });
   });
 
-/** Squared distance from `eye` to the nearest place of a job; endless if it stands nowhere. */
-const distanceTo = (eye: THREE.Vector3, { places }: Job) =>
-  Math.min(...places.map((place) => place.distanceToSquared(eye)));
+/** Squared distance from `point` to the nearest place of a job; endless if it stands nowhere. */
+const distanceTo = (point: THREE.Vector3, { places }: Job) =>
+  Math.min(...places.map((place) => place.distanceToSquared(point)));
 
-/** Takes the waiting job nearest to `eye` off the list. */
-const takeNearest = (eye: THREE.Vector3) => {
+/** Takes the waiting job nearest to `point` off the list. */
+const takeNearest = (point: THREE.Vector3) => {
   let nearest = 0;
   waiting.forEach((job, i) => {
-    if (distanceTo(eye, job) < distanceTo(eye, waiting[nearest])) nearest = i;
+    if (distanceTo(point, job) < distanceTo(point, waiting[nearest])) nearest = i;
   });
   return waiting.splice(nearest, 1)[0];
 };
 
 /**
- * Fetches everything that waits, what is nearest to `eye` first, and puts in at most one model per
- * frame so nothing stutters. Returns the addresses that did not arrive.
+ * Fetches everything that waits, what is nearest to the point `near` first, and puts in at most one
+ * model per frame so nothing stutters. Returns the addresses that did not arrive.
  */
-export async function bringDetail(eye: THREE.Vector3) {
+export async function bringDetail(near: THREE.Vector3) {
   const missed: string[] = [];
   let lastTurn = Promise.resolve();
   /** Waits until everything before it is in place, then does the same with this model. */
@@ -58,7 +58,7 @@ export async function bringDetail(eye: THREE.Vector3) {
   };
   const worker = async () => {
     while (waiting.length) {
-      const job = takeNearest(eye);
+      const job = takeNearest(near);
       try {
         // One more try: a phone or laptop changes network.
         const place = await job.load().catch(() => job.load());

@@ -15,11 +15,22 @@ export const UNCAPPED_FLAGS = ['--disable-frame-rate-limit', '--disable-gpu-vsyn
 export const launchBrowser = (flags = [], options = {}) =>
   chromium.launch({ ...options, args: [...WEBGPU_FLAGS, ...flags] });
 
-/** Waits until every model is in place and more than `minFrames` frames have been drawn. */
-export const waitForTank = (page, minFrames, timeout) =>
-  page.waitForFunction((count) => window.__reef?.full && window.__reef.frames > count, minFrames, {
-    timeout,
-  });
+/**
+ * Waits until every model is in place and more than `minFrames` frames have been drawn. Fails if a file
+ * did not arrive: the tank then runs with a simple model, and what a tool sees or times would be wrong.
+ */
+export async function waitForTank(page, minFrames, timeout) {
+  await page.waitForFunction(
+    (count) => {
+      const reef = window.__reef;
+      return (reef?.full || reef?.missing) && reef.frames > count;
+    },
+    minFrames,
+    { timeout },
+  );
+  const missing = await page.evaluate(() => window.__reef.missing ?? []);
+  if (missing.length) throw new Error(`Close-up detail did not arrive: ${missing.join(', ')}`);
+}
 
 /** Waits for the buttons, which appear when the loading screen is gone. */
 export const waitForControls = (page, timeout) => page.waitForSelector('#ui', { timeout });

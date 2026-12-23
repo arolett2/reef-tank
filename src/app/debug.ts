@@ -32,8 +32,10 @@ interface ReefDebug
   backstage: Tour;
   /** How many frames have been drawn. */
   readonly frames: number;
+  /** Files with close-up detail that did not arrive; null while some are still on their way. */
+  missing: readonly string[] | null;
   /** True once all close-up detail has arrived. */
-  full: boolean;
+  readonly full: boolean;
 }
 
 declare global {
@@ -70,7 +72,10 @@ export function exposeDebug(tank: Tank, post: Post, views: Views, loop: Loop, to
     get frames() {
       return loop.frames();
     },
-    full: false,
+    missing: null,
+    get full() {
+      return this.missing?.length === 0;
+    },
   };
   return window.__reef;
 }

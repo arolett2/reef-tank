@@ -38,8 +38,7 @@ async function start() {
 
   // Close-up detail follows once the tank is on screen; a picture for a tool waits for it.
   const bringAll = async () => {
-    await bringDetail(lean.target);
-    debug.full = true;
+    debug.missing = await bringDetail(lean.target);
   };
   if (options.posed) await bringAll();
   loop.pause(false);
