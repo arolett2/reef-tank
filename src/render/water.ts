@@ -49,6 +49,9 @@ const SHADOW_NEAR = tidy(LAMP_HEIGHT + 0.04);
 const SHADOW_SPARE = 0.16;
 /** Depths in metres at which the ripple pattern is computed; blended between. */
 const RIPPLE_DEPTHS = [0.08, 0.24, 0.46];
+/** Share of the ripple pattern that is left on the back pane, and on what stands against the front pane. */
+const RIPPLES_ON_BACK = 0.04;
+const RIPPLES_ON_FRONT = 0.25;
 /** Emitters in one fixture, metres from its centre. */
 const LEDS = [
   [-0.022, -0.01],
@@ -300,12 +303,11 @@ export class ReefLights {
     const middle = mix(tile(0), tile(1), between(a, b));
     const deep = mix(tile(1), tile(2), between(b, c));
     const pattern = select(depth.lessThan(a), shallow, select(depth.lessThan(b), middle, deep));
-    // On the upright back pane the pattern would smear into long streaks; photos show almost none.
-    return mix(
-      vec3(1),
-      pattern,
-      layer('float', smoothstep(0.004, 0.03, P.z.add(size.depth)).mul(0.88).add(0.12), 'ripples'),
-    );
+    // On upright faces the pattern smears into long streaks, and photos show almost none: neither on the
+    // back pane, nor where the cut edge of the sand stands against the front pane.
+    const awayFromBack = mix(RIPPLES_ON_BACK, 1, smoothstep(0.004, 0.03, P.z.add(size.depth)));
+    const awayFromFront = mix(RIPPLES_ON_FRONT, 1, smoothstep(0, 0.003, P.z.negate()));
+    return mix(vec3(1), pattern, layer('float', awayFromBack.mul(awayFromFront), 'ripples'));
   }
 
   private buildCaustics() {
