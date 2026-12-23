@@ -1,4 +1,5 @@
-/** All the passes that turn the scene into the finished picture. */
+// All the passes that turn the scene into the finished picture. The first ones feed each other and are
+// plain code; the steps after them are a list, `finishing`, which is the place to add one.
 import * as THREE from 'three/webgpu';
 import {
   builtinAOContext,
@@ -9,7 +10,6 @@ import {
   mix,
   renderOutput,
   sRGBTransferOETF,
-  select,
   smoothstep,
   texture,
   vec2,
@@ -29,11 +29,28 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { TankVelocityNode } from './glass';
 import { lensBlur } from './lens-blur';
-import { on, onScreen, split, swap } from './stage';
+import { on, onScreen, split, swap, type Layer } from './stage';
+import { select, type ShaderNode } from './tsl';
+
+/** One step that finishes the picture, once its edges are steady. */
+interface PictureStep {
+  /** The tour's switch for it; without one it is always on. */
+  layer?: Layer;
+  apply(image: ShaderNode): ShaderNode;
+  /** What stands in while it is switched off; the image itself if left out. */
+  without?(image: ShaderNode): ShaderNode;
+}
+
+/** What the tour can show on the screen: the final picture, or one the computer makes on the way. */
+const WORKING_PICTURES = ['final', 'distance', 'direction', 'crevices', 'movement', 'ripples'] as const;
+export type WorkingPicture = (typeof WORKING_PICTURES)[number];
+
+/** Depth of the water, in metres, over which the `distance` picture fades from white to black. */
+const DISTANCE_SHOWN = 0.46;
 
 /** Normals, screen motion and depth, drawn before the lit picture because later steps need them. */
-function createPrePass(scene: THREE.Scene, camera: THREE.Camera, velocity: any): any {
-  const prePass: any = pass(scene, camera);
+function createPrePass(scene: THREE.Scene, camera: THREE.Camera, velocity: ShaderNode): ShaderNode {
+  const prePass: ShaderNode = pass(scene, camera);
   prePass.transparent = false;
   prePass.setMRT(mrt({ output: packNormalToRGB(normalView), velocity }));
   prePass.getTexture('output').type = THREE.UnsignedByteType;
@@ -50,7 +67,7 @@ function createPrePass(scene: THREE.Scene, camera: THREE.Camera, velocity: any):
  * AgX flattens colour on purpose; this puts back the saturation and contrast a camera's standard profile
  * would add.
  */
-function develop(image: any, eye: any) {
+function develop(image: ShaderNode, eye: ShaderNode) {
   const rgb = image.rgb.mul(eye).toVar();
   const grey = luminance(rgb);
   const rich = max(mix(vec3(grey), rgb, 1.28), 0);
@@ -61,27 +78,74 @@ function develop(image: any, eye: any) {
   return vec4(shown.rg, max(shown.b.sub(yellow.mul(0.52)), 0), 1);
 }
 
-/** The pictures the computer makes on the way, for the tour: depth, normals, crevices, motion, ripples. */
-function intermediateViews(prePass: any, crevice: any, ripples: THREE.Texture, eyeZ: any): any[] {
-  const far = (prePass.getViewZNode() as any).negate().sub(eyeZ).div(0.46);
-  const motion = (prePass.getTextureNode('velocity') as any).xy.mul(260);
+/** The bare conversion to screen colours, in place of `develop`: bright light is simply cut off. */
+const undeveloped = (image: ShaderNode, eye: ShaderNode): ShaderNode =>
+  vec4(sRGBTransferOETF(image.rgb.mul(eye).clamp(0, 1)) as ShaderNode, 1);
+
+/** The pictures the computer makes on the way, as colours to look at. `eyeZ` is the eye's distance. */
+function workingPictures(
+  prePass: ShaderNode,
+  crevice: ShaderNode,
+  ripples: THREE.Texture,
+  eyeZ: ShaderNode,
+): Record<Exclude<WorkingPicture, 'final'>, ShaderNode> {
+  const grey = vec3 as ShaderNode; // three's types want three numbers, the shader accepts one
+  const far = prePass.getViewZNode().negate().sub(eyeZ).div(DISTANCE_SHOWN);
+  const motion = prePass.getTextureNode('velocity').xy.mul(260).abs();
   // the ripple picture, with a margin around it
-  const sheet = (screenUV as any).mul(vec2(1.06, 1.24)).sub(vec2(0.03, 0.12)).toVar();
+  const sheet = (screenUV as ShaderNode).mul(vec2(1.06, 1.24)).sub(vec2(0.03, 0.12)).toVar();
   const onSheet = sheet.x.min(sheet.y).greaterThan(0).and(sheet.x.max(sheet.y).lessThan(1));
-  return [
-    (vec3 as any)(smoothstep(1, 0, far)),
-    prePass.getTextureNode().rgb,
-    (vec3 as any)(crevice),
-    (vec3(1, 0.55, 0.25) as any)
-      .mul(motion.abs().x.max(motion.abs().y).clamp(0, 1))
+  const light: ShaderNode = texture(ripples, sheet.clamp(0, 1));
+  return {
+    distance: grey(smoothstep(1, 0, far)),
+    direction: prePass.getTextureNode().rgb,
+    crevices: grey(crevice),
+    movement: (vec3(1, 0.55, 0.25) as ShaderNode)
+      .mul(motion.x.max(motion.y).clamp(0, 1))
       .add(vec3(0.02, 0.05, 0.09)),
-    (texture(ripples, sheet.clamp(0, 1)) as any).rgb.mul(0.28).mul(select(onSheet, 1, 0)),
-  ];
+    ripples: light.rgb.mul(0.28).mul(select(onSheet, 1, 0)),
+  };
+}
+
+/** A step as the tour runs it: its switch fades between the image without it and with it. */
+function withSwitch({ layer, apply, without }: PictureStep, image: ShaderNode): ShaderNode {
+  if (!layer) return apply(image);
+  return mix(without ? without(image) : image, apply(image), onScreen(layer));
 }
 
 /**
- * Shadows -> pre-pass -> AO -> main -> temporal AA -> depth of field -> bloom -> tone map
- * (docs/m0/RENDERING.md section 7).
+ * The passes that need each other: normals, motion and depth first, then the crevices found from them,
+ * then the lit picture, then that picture blended with earlier frames to steady its edges.
+ */
+function createPasses(
+  scene: THREE.Scene,
+  camera: THREE.PerspectiveCamera,
+  off: Set<string>,
+  velocity: ShaderNode,
+) {
+  const prePass = createPrePass(scene, camera, velocity);
+  const depth = prePass.getTextureNode('depth');
+  const normals = sample((at: ShaderNode) => unpackRGBToNormal(prePass.getTextureNode().sample(at)));
+
+  const mainPass: ShaderNode = pass(scene, camera);
+  let crevice: ShaderNode = float(1); // 1 in the open, darker in corners
+  if (!off.has('ao')) {
+    const occlusion: ShaderNode = ao(depth, normals as ShaderNode, camera);
+    occlusion.resolutionScale = 0.5;
+    occlusion.radius.value = 0.035; // metres
+    occlusion.useTemporalFiltering = true;
+    crevice = occlusion.getTextureNode().sample(screenUV).r;
+    mainPass.contextNode = builtinAOContext(swap('float', crevice, mix(float(1), crevice, on('shade'))));
+  }
+  const steady: ShaderNode = off.has('aa')
+    ? mainPass
+    : traa(mainPass, depth, prePass.getTextureNode('velocity'), camera);
+  return { prePass, crevice, mainPass, steady };
+}
+
+/**
+ * Shadows -> pre-pass -> AO -> main -> temporal AA -> the lens (depth of field, bloom) ->
+ * tone map (docs/m0/RENDERING.md section 7).
  *
  * `off` names steps to leave out: ao, aa, dof, bloom. `eye` is the colour adaptation of the lamp setting.
  * `ripples` is the caustics picture, shown only by the tour.
@@ -91,31 +155,15 @@ export function buildPipeline(
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
   off: Set<string>,
-  eye: any,
+  eye: ShaderNode,
   ripples = new THREE.Texture(),
 ) {
   const focus = { distance: uniform(1), range: uniform(0.2), blur: uniform(0) };
-  const velocity: any = new (TankVelocityNode as any)();
-  const prePass = createPrePass(scene, camera, velocity);
-  const depth = prePass.getTextureNode('depth');
-  const normals = sample((at: any) => unpackRGBToNormal(prePass.getTextureNode().sample(at)));
-
-  const mainPass: any = pass(scene, camera);
-  let crevice: any = float(1); // 1 in the open, darker in corners
-  if (!off.has('ao')) {
-    const occlusion: any = ao(depth, normals as any, camera);
-    occlusion.resolutionScale = 0.5;
-    occlusion.radius.value = 0.035; // metres
-    occlusion.useTemporalFiltering = true;
-    crevice = occlusion.getTextureNode().sample(screenUV).r;
-    mainPass.contextNode = builtinAOContext(swap('float', crevice, mix(float(1), crevice, on('shade'))));
-  }
-  const steady: any = off.has('aa')
-    ? mainPass
-    : traa(mainPass, depth, prePass.getTextureNode('velocity'), camera);
+  const velocity: ShaderNode = new (TankVelocityNode as ShaderNode)();
+  const { prePass, crevice, mainPass, steady } = createPasses(scene, camera, off, velocity);
 
   /** What a camera lens does: blur away from the focus, and light spilling from bright spots. */
-  const throughLens = (sharp: any): any => {
+  const throughLens = (sharp: ShaderNode): ShaderNode => {
     let image = sharp;
     if (!off.has('dof'))
       image = lensBlur(image, prePass.getViewZNode(), focus.distance, focus.range, focus.blur);
@@ -123,35 +171,52 @@ export function buildPipeline(
     return image;
   };
 
-  const image = throughLens(steady);
+  /** What happens to the picture from here on, in this order. */
+  const finishing: PictureStep[] = [
+    { layer: 'lens', apply: throughLens },
+    {
+      layer: 'grade',
+      apply: (image) => develop(image, eye),
+      without: (image) => undeveloped(image, eye),
+    },
+  ];
+
   const pipeline = new THREE.RenderPipeline(renderer);
   (pipeline as any).outputColorTransform = false; // `develop` has already done it
-  const finished = develop(image, eye).context({ velocity });
+  const finished = finishing.reduce((image, step) => step.apply(image), steady).context({ velocity });
   pipeline.outputNode = finished;
 
-  // Behind the scenes: the same steps, but each can be left out, and the pictures the computer makes on
-  // the way can be shown.
-  const view = uniform(0); // 0 the picture, 1 and up an intermediate view
+  // Behind the scenes: the same steps, each with its switch. Right of the before/after line, a picture
+  // the computer makes on the way can take the place of the final one.
+  const onShow = uniform(0); // which of WORKING_PICTURES
   const eyeZ = uniform(1);
   const takeApart = () => {
-    const base = mix(mainPass, steady, onScreen('smooth')) as any;
-    const soft = throughLens(base);
-    const lit = mix(base, soft, onScreen('lens')) as any;
-    const plain = sRGBTransferOETF(lit.rgb.mul(eye).clamp(0, 1)) as any;
-    const picture = mix(plain, develop(lit, eye).rgb, onScreen('grade')) as any;
-    const chosen = intermediateViews(prePass, crevice, ripples, eyeZ).reduce(
-      (others: any, candidate: any, i) => select(view.equal(i + 1), candidate, others),
-      picture,
-    );
-    return ((vec4 as any)(select((screenUV as any).x.lessThan(split), picture, chosen), 1) as any).context({
-      velocity,
+    const raw: ShaderNode = mix(mainPass, steady, onScreen('smooth'));
+    const picture = finishing.reduce((image, step) => withSwitch(step, image), raw).rgb;
+    const others = workingPictures(prePass, crevice, ripples, eyeZ);
+    let chosen = picture;
+    WORKING_PICTURES.forEach((name, number) => {
+      if (name !== 'final') chosen = select(onShow.equal(number), others[name], chosen);
     });
+    const isFinishedSide = (screenUV as ShaderNode).x.lessThan(split);
+    const output: ShaderNode = vec4(select(isFinishedSide, picture, chosen), 1);
+    return output.context({ velocity });
   };
 
-  let takenApart: any = null; // built the first time the tour opens
-  const backstage = (open: boolean) => {
-    pipeline.outputNode = open ? (takenApart ??= takeApart()) : finished;
-    pipeline.needsUpdate = true;
+  let takenApart: ShaderNode = null; // built the first time the tour opens
+  return {
+    render: () => pipeline.render(),
+    focus,
+    /** Distance of the eye from the glass, for the tour's `distance` picture. */
+    eyeZ,
+    /** Shows one of the working pictures; only while the tour is open. */
+    show(picture: WorkingPicture) {
+      onShow.value = WORKING_PICTURES.indexOf(picture);
+    },
+    /** Changes between the normal picture and the one with the tour's switches. */
+    backstage(open: boolean) {
+      pipeline.outputNode = open ? (takenApart ??= takeApart()) : finished;
+      pipeline.needsUpdate = true;
+    },
   };
-  return { render: () => pipeline.render(), focus, view, eyeZ, backstage };
 }

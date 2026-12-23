@@ -6,32 +6,41 @@
 import { Node, NodeMaterial } from 'three/webgpu';
 import { cameraPosition, float, nodeObject, renderGroup, screenUV, select, uniform } from 'three/tsl';
 import type { TankSize } from '../tank';
+import type { ShaderNode } from './tsl';
 
 /** A uniform with one copy for the whole frame, not one for each thing drawn. */
 const frameUniform = (value: number) => (uniform(value) as any).setGroup(renderGroup);
 
-/** How much of each layer is in the picture: 1 all, 0 none. */
-export const stage = {
-  paint: frameUniform(1),
-  bump: frameUniform(1),
-  shadow: frameUniform(1),
-  ripples: frameUniform(1),
-  glow: frameUniform(1),
-  flesh: frameUniform(1),
-  shade: frameUniform(1),
-  haze: frameUniform(1),
-  bend: frameUniform(1),
-  cups: frameUniform(1),
-  polyps: frameUniform(1),
-  tentacles: frameUniform(1),
-  smooth: frameUniform(1),
-  lens: frameUniform(1),
-  grade: frameUniform(1),
-  // extras that are normally absent
-  facets: frameUniform(0),
-  hint: frameUniform(0),
+/**
+ * Every layer the tour can take away or add, with its strength in the finished picture: 1 all of it,
+ * 0 none. The last ones are extras that only the tour shows.
+ */
+export const LAYERS = {
+  paint: 1,
+  bump: 1,
+  shadow: 1,
+  ripples: 1,
+  glow: 1,
+  flesh: 1,
+  shade: 1,
+  haze: 1,
+  bend: 1,
+  cups: 1,
+  polyps: 1,
+  tentacles: 1,
+  smooth: 1,
+  lens: 1,
+  grade: 1,
+  facets: 0,
+  hint: 0,
 };
-export type Layer = keyof typeof stage;
+export type Layer = keyof typeof LAYERS;
+export const LAYER_NAMES = Object.keys(LAYERS) as Layer[];
+
+/** How much of each layer is in the picture right now, as uniforms the shaders read. */
+export const stage = Object.fromEntries(
+  LAYER_NAMES.map((name) => [name, frameUniform(LAYERS[name])]),
+) as Record<Layer, ShaderNode>;
 
 /**
  * Left of this share of the width everything shows finished, so one picture can hold "before" and "after".
