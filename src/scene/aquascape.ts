@@ -149,7 +149,8 @@ function placeRock(
 export async function buildReef({ size, lights, renderer }: TankContext, places: readonly RockPlace[]) {
   const object = new THREE.Group();
   const sand = await buildSand(size);
-  object.add(...sand.beds, ...sand.grains);
+  const bed: THREE.Mesh[] = [...sand.beds, ...sand.grains];
+  object.add(...bed);
   const ground: THREE.Mesh[] = [...sand.beds];
   const surface = surfaceProbe(ground, size);
   const solids: Ball[] = [];
@@ -172,6 +173,7 @@ export async function buildReef({ size, lights, renderer }: TankContext, places:
   /** Gathers sand, up to `high` metres, and chips of rock round things that stand in it. */
   const bank = (bodies: readonly THREE.Object3D[], high: number) => {
     const chips = heapSand(sand, size, bodies, high);
+    bed.push(...chips);
     if (chips.length) object.add(...chips);
   };
   const rockObjects = rocks.map((rock) => rock.object);
@@ -184,10 +186,8 @@ export async function buildReef({ size, lights, renderer }: TankContext, places:
     under: surface.under,
     bank,
     rocks: rockObjects,
-    /** Everything made of sand: the bed and the loose grains. */
-    get bed() {
-      return object.children.filter((child) => child instanceof THREE.Mesh);
-    },
+    /** Everything that lies on the floor: the sand, then loose grains, then the chips that `bank` adds. */
+    bed: bed as readonly THREE.Mesh[],
     seenFrom(camera: THREE.PerspectiveCamera) {
       for (const rock of rocks) rock.seenFrom(camera);
     },
