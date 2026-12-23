@@ -4,9 +4,9 @@
  */
 import * as THREE from 'three/webgpu';
 
-// Radius in mm along a 45 mm torch tentacle, revolved. Shape follows reference photos V1
-// (docs/m0/REFERENCES.md): a tapering finger whose rounded tip is barely wider than its neck. The
-// 5-6 mm ball estimated in CORAL.md 7.1 looked like a matchstick.
+// The outline: radius in mm at stations along the tentacle, 0 at the root to 1 at the end, for one that is
+// 45 mm long. It is a finger that narrows towards a neck and ends in a rounded tip hardly wider than the
+// neck, as in the reference photos (docs/m0/REFERENCES.md, V1).
 const STATIONS = [0, 0.05, 0.2, 0.4, 0.65, 0.84, 0.9, 0.945, 0.98, 1];
 const RADII_MM = [1.9, 1.75, 1.85, 1.9, 1.64, 1.36, 1.48, 1.78, 1.34, 0];
 
