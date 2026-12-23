@@ -16,8 +16,14 @@ import { insideTank, SAND_DEPTH, type TankSize } from '../src/tank';
 import { TANKS } from '../src/tanks';
 import type { TankDefinition } from '../src/tanks/definition';
 
-/** The balls of everything solid in a tank, as tools/fish-track.mjs saves them from the page. */
-const savedReefs = import.meta.glob<{ solids: Ball[] }>('./solids/*.json', {
+/** What tools/fish-track.mjs saves from the page. */
+interface SavedReef {
+  /** The balls of every rock, coral and pump. */
+  solids: Ball[];
+  /** What the tank's definition said at that time. */
+  madeFrom: Pick<TankDefinition, 'size' | 'rocks' | 'host' | 'corals' | 'equipment'>;
+}
+const savedReefs = import.meta.glob<SavedReef>('./solids/*.json', {
   import: 'default',
   eager: true,
 });
@@ -105,20 +111,25 @@ const VIEW_MISS = 0.06;
 
 describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) => {
   const { width, depth, height } = tank.size;
-  const saved = savedReefs[`./solids/${tankId}.json`]?.solids ?? [];
+  const savedReef: SavedReef | undefined = savedReefs[`./solids/${tankId}.json`];
+  const saved = savedReef?.solids ?? [];
+  const saveAgain = `Save the reef again: node tools/fish-track.mjs 10 --save --tank ${tankId}`;
   let built: Awaited<ReturnType<typeof buildTank>>;
   beforeAll(async () => {
     built = await buildTank(tank);
   }, 60_000);
 
-  test('the saved reef is the one in the definition', () => {
+  test('the saved reef was made from this definition', () => {
+    const { size, rocks, host, corals, equipment } = tank;
+    expect(savedReef?.madeFrom, saveAgain).toEqual({ size, rocks, host, corals, equipment });
+  });
+
+  // Finds changed models and changed code. Only sideways, because heights are not right here.
+  test('the saved reef stands where the code puts it', () => {
     const { reef, planted, hardware } = built;
     const balls = [...reef.solids, ...planted.solids, ...hardware.solids];
     const isNear = ([x, , z]: Ball, i: number) => Math.hypot(x - saved[i][0], z - saved[i][2]) < 0.008;
-    expect(
-      saved.length === balls.length && balls.every(isNear),
-      `Save the reef again: node tools/fish-track.mjs 10 --save --tank ${tankId}`,
-    ).toBe(true);
+    expect(saved.length === balls.length && balls.every(isNear), saveAgain).toBe(true);
   });
 
   test('rocks and corals end below the surface and inside the glass', () => {

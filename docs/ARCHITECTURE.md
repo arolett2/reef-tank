@@ -457,7 +457,7 @@ Your own model needs the vertex data described in [ASSETS.md](ASSETS.md). Until 
 2. Add one file in `src/coral/species/`, as below.
 3. Add it to the list in `src/coral/species/index.ts`, and a place for it in a tank.
 4. Look at it from close up, in all three lights. If it floats, raise `sink`. If it stands at an odd angle, lower `lean`.
-5. Save the reef for the fish tests, as in step 3 of [How to add a tank](#how-to-add-a-tank): fish steer round the new coral.
+5. Save the reef for the fish tests, as in step 3 of [How to add a tank](#how-to-add-a-tank): fish steer round the new coral. `npm test` fails until you do.
 
 ### A stony coral
 
@@ -561,7 +561,7 @@ All equipment has the same slightly shiny surface. A part that turns must be a m
 
 1. Copy `src/tanks/nano.ts`, change it, and add it to the list in `src/tanks/index.ts`.
 2. Open `http://localhost:5340/?tank=<name>`.
-3. Save the shape of its reef for the fish tests, with `npm run dev` running: `node tools/fish-track.mjs 10 --save --tank <name>`. Repeat this when you move a rock, a coral or a pump.
+3. Save the shape of its reef for the fish tests, with `npm run dev` running: `node tools/fish-track.mjs 10 --save --tank <name>`. Repeat this whenever you move a rock, a coral or a pump; a test reminds you.
 4. Run `npm test`. It checks that every rock and coral is under water and inside the glass, that the host can hold fish, and that ten minutes of fish life stay in the water.
 
 The current is `1` or `-1`: the way the water drifts along x. Tentacles and soft corals lean with it, and a school faces it. A single pump on a side pane pushes the water away from it, and a test checks that.

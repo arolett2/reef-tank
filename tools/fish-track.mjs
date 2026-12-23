@@ -16,9 +16,13 @@ const given = Number(process.argv[2]);
 const steps = Number.isFinite(given) ? given : 30000; // of 1/60 s
 const tank = option('tank', 'home');
 
-/** In the page: the balls the fish avoid and the corals with tentacles, rounded to 0.1 mm, as JSON. */
+/**
+ * In the page: the balls the fish avoid and the corals with tentacles, rounded to 0.1 mm, and the part of
+ * the tank's definition they come from, as JSON.
+ */
 function reefShape() {
   const { host, otherHosts } = window.__reef.fish.mind.world;
+  const { size, rocks, host: hostPlace, corals, equipment } = window.__reef.tank;
   const round = (v) => +v.toFixed(4);
   const crown = ({ at, radius, top }) => ({ at: [...at].map(round), radius: round(radius), top: round(top) });
   return JSON.stringify({
@@ -26,6 +30,7 @@ function reefShape() {
     host: crown(host),
     // left out if there are none
     otherHosts: otherHosts.length ? otherHosts.map(crown) : undefined,
+    madeFrom: { size, rocks, host: hostPlace, corals, equipment },
   });
 }
 
