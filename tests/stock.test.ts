@@ -2,7 +2,7 @@
 // feeding, a fright and a night for every tank in the list, and for the home reef with fish added,
 // missing, in another order, or of species made up here.
 import { describe, expect, test, vi } from 'vitest';
-import type { MindWorld } from '../src/fish/field';
+import { crownBall, type MindWorld } from '../src/fish/field';
 import type { Fish } from '../src/fish/fish';
 import { hang } from '../src/fish/lives/school';
 import { roam } from '../src/fish/lives/grazing';
@@ -24,7 +24,7 @@ const MINUTE = 60 * 60; // steps
 const LIFE = 10 * MINUTE;
 
 /** The shape of a tank's reef, as tools/fish-track.mjs saves it. */
-type Reef = Pick<MindWorld, 'solids' | 'host'>;
+type Reef = Pick<MindWorld, 'solids' | 'host' | 'otherHosts'>;
 const reefs = import.meta.glob<Reef>('./solids/*.json', { import: 'default', eager: true });
 
 /** A tank with its own reef; with other fish than its own if `stock` is given. */
@@ -172,6 +172,24 @@ test('a second species that schools lives as a school of its own', () => {
   expectOwnKind(mind);
   expect(withSchool / looks).toBeGreaterThan(0.9);
   expect(atHost / looks).toBeLessThan(0.02);
+});
+
+test('fish swim round a second torch coral', () => {
+  const alone = worldOf('home');
+  // the same coral once more, in open water that the fish like
+  const second = { ...alone.host, at: [0.2, 0.38, -0.15] as Vec3, top: 0.41 };
+  const [x, y, z, radius] = crownBall(second);
+  const shareInside = (world: MindWorld) => {
+    const mind = new Mind(world, 7);
+    let inside = 0;
+    for (let i = 0; i < 3 * MINUTE; i++) {
+      mind.step();
+      for (const { position } of mind.fish) if (dist(position, [x, y, z]) < 0.8 * radius) inside++;
+    }
+    return inside / (3 * MINUTE * mind.fish.length);
+  };
+  expect(shareInside(alone)).toBeGreaterThan(0.01);
+  expect(shareInside({ ...alone, otherHosts: [second] })).toBeLessThan(0.001);
 });
 
 test.each<[1 | -1, string]>([

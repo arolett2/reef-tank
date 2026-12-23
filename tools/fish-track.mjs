@@ -16,13 +16,16 @@ const given = Number(process.argv[2]);
 const steps = Number.isFinite(given) ? given : 30000; // of 1/60 s
 const tank = option('tank', 'home');
 
-/** In the page: the balls the fish avoid and the host coral, rounded to 0.1 mm, as JSON. */
+/** In the page: the balls the fish avoid and the corals with tentacles, rounded to 0.1 mm, as JSON. */
 function reefShape() {
-  const { host } = window.__reef.fish.mind.world;
+  const { host, otherHosts } = window.__reef.fish.mind.world;
   const round = (v) => +v.toFixed(4);
+  const crown = ({ at, radius, top }) => ({ at: [...at].map(round), radius: round(radius), top: round(top) });
   return JSON.stringify({
     solids: window.__reef.solids.map((ball) => [...ball].map(round)),
-    host: { at: [...host.at].map(round), radius: round(host.radius), top: round(host.top) },
+    host: crown(host),
+    // left out if there are none
+    otherHosts: otherHosts.length ? otherHosts.map(crown) : undefined,
   });
 }
 

@@ -72,12 +72,12 @@ export async function buildTank(renderer: THREE.WebGPURenderer, options: Options
         current: definition.current,
         stock: stockFor(definition.fish),
         solids,
-        host: host.host,
+        hosts: [host.host, ...corals.flatMap((coral) => coral.host ?? [])],
       });
   fish?.setNight(nightAt(light));
   const hardware = await buildHardware(context, definition.equipment);
 
-  // Fish come before corals: they push the host's tentacles aside in the same frame.
+  // Fish come before corals: they push tentacles aside in the same frame.
   const parts: ScenePart[] = [shell, reef, ...(fish ? [fish] : []), planted, hardware];
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x01030a);

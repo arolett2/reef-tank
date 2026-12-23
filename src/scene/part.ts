@@ -54,7 +54,7 @@ export interface ScenePart {
   seenFrom?(camera: THREE.PerspectiveCamera): void;
 }
 
-/** A coral as a home for fish. */
+/** A coral with tentacles, which fish push aside. One in each tank is the home of the clownfish. */
 export interface Host {
   at: THREE.Vector3;
   radius: number;

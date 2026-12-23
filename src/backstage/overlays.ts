@@ -174,9 +174,9 @@ export function buildFishMinds(scene: THREE.Scene, mind: Mind) {
   };
 }
 
-/** Every solid as a wire ball, plus one for the coral the clownfish live in. */
+/** Everything the fish swim round, as wire balls: the solids, and the corals with tentacles. */
 function buildBalls(mind: Mind) {
-  const solids = [...mind.world.solids, mind.hostBall];
+  const solids = mind.rockAndHosts.balls;
   const material: any = new FlatMaterial({ wireframe: true, transparent: true, depthWrite: false });
   material.fog = false;
   material.colorNode = vec4(0.35, 0.75, 1, 0.16);

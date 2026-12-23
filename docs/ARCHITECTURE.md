@@ -203,7 +203,7 @@ export interface ScenePart {
   seenFrom?(camera: THREE.PerspectiveCamera): void;
 }
 
-/** A coral as a home for fish. */
+/** A coral with tentacles, which fish push aside. One in each tank is the home of the clownfish. */
 export interface Host {
   at: THREE.Vector3;
   radius: number;
@@ -357,7 +357,7 @@ export interface Colony extends ScenePart {
   centre: THREE.Vector3;
   radius: number;
   solids: Ball[];
-  /** For corals that fish can live in. */
+  /** For corals with tentacles, which fish push aside and can live in. */
   host?: Host;
   /** Bead chains that the tour can draw. */
   tentacles?: { chain: ShaderNode; points: number; count: number };
@@ -470,6 +470,8 @@ The torch coral always stands upright at its natural size, because the simulatio
 4. Run `npm test`. It checks that every rock and coral is under water and inside the glass, that the host can hold fish, and that ten minutes of fish life stay in the water.
 
 The current is `1` or `-1`: the way the water drifts along x. Tentacles and soft corals lean with it, and a school faces it. A single pump on a side pane pushes the water away from it, and a test checks that.
+
+Only the torch coral can be the `host`, because only it has tentacles that make room for fish; with any other coral the tank stops with an error when it opens. More torch corals may stand under `corals`. Fish swim round those, and push their tentacles aside if they brush past.
 
 Lights, glass, mirrors, sand, camera limits and fish all follow from `size`. These are the limits:
 

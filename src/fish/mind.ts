@@ -8,7 +8,7 @@
 import type { Ball } from '../scene/part';
 import { roomIn, SAND_DEPTH, tidy, type Room, type Vec3 } from '../tank';
 import { STEP, THINK_EVERY, THINK_STEP } from './clock';
-import { Field, wallsOf, type MindWorld, type Wall } from './field';
+import { Field, crownBall, wallsOf, type MindWorld, type Wall } from './field';
 import { Fish } from './fish';
 import { eat, moveFood, type Flake, type Pinch } from './food';
 import { flee } from './fright';
@@ -51,9 +51,11 @@ export class Mind {
   readonly walls: Wall[];
   /** The host coral as one ball. */
   readonly hostBall: Ball;
-  /** What fish at home in the coral keep clear of; and the same with the host coral, for all others. */
+  /** Rock and hard coral, which nobody can enter. */
   readonly rock: Field;
-  readonly rockAndHost: Field;
+  /** What fish at home in the host coral swim round; and the same with that coral, for all others. */
+  readonly rockAndOtherHosts: Field;
+  readonly rockAndHosts: Field;
   readonly random: () => number;
   /** Food still being sprinkled, and the time of the last feeding. */
   dropping: Pinch[] = [];
@@ -63,13 +65,15 @@ export class Mind {
     readonly world: MindWorld,
     readonly seed = 1,
   ) {
-    const { size, host, solids, stock } = world;
+    const { size, host, otherHosts = [], solids, stock } = world;
     this.random = randomNumbers(seed * 6151 + 3);
     this.room = roomIn(size);
     this.walls = wallsOf(size);
-    this.hostBall = [host.at[0], host.top - host.radius * 0.5, host.at[2], host.radius + 0.025];
+    this.hostBall = crownBall(host);
     this.rock = new Field(solids, size);
-    this.rockAndHost = new Field([...solids, this.hostBall], size);
+    const otherBalls = otherHosts.map(crownBall);
+    this.rockAndOtherHosts = otherBalls.length ? new Field([...solids, ...otherBalls], size) : this.rock;
+    this.rockAndHosts = new Field([...solids, this.hostBall, ...otherBalls], size);
     // all lengths are drawn before the first fish is made: the order of draws decides every life
     const lengths = stock.map((group) => this.drawLengths(group.lengths));
     stock.forEach(({ kind, species }, i) => {
@@ -139,7 +143,7 @@ export class Mind {
 
   /** What this fish must swim around. Only those at home in the host coral go into it. */
   fieldFor(fish: Fish) {
-    return fish.livesInCoral ? this.rock : this.rockAndHost;
+    return fish.livesInCoral ? this.rockAndOtherHosts : this.rockAndHosts;
   }
 
   /** Velocity of the water at a place just now, in m/s. */

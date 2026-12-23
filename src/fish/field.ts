@@ -13,9 +13,26 @@ export interface MindWorld {
   /** Order matters: it decides the random numbers each fish gets. */
   stock: readonly StockGroup[];
   solids: readonly Ball[];
-  /** The coral that some fish live in; `top` is the height of the tentacle tips in the tank. */
-  host: { at: Vec3; radius: number; top: number };
+  /** The coral that some fish live in. */
+  host: SoftCrown;
+  /** Further corals with tentacles. Nobody lives in these; all fish swim round them. */
+  otherHosts?: readonly SoftCrown[];
 }
+
+/** The tentacles of a coral; `top` is the height of their tips in the tank. */
+export interface SoftCrown {
+  at: Vec3;
+  radius: number;
+  top: number;
+}
+
+/** A crown as one ball for fish to swim round. */
+export const crownBall = ({ at, radius, top }: SoftCrown): Ball => [
+  at[0],
+  top - radius * 0.5,
+  at[2],
+  radius + 0.025,
+];
 
 /** Edge length of a grid cell, in metres. */
 const CELL = 0.05;

@@ -115,7 +115,7 @@ function scoreNook(mind: Mind, fish: Fish, place: Vec3): number {
     [0, 0, -0.05],
   ];
   for (const side of sides)
-    if (mind.rockAndHost.at(add(place, side)).distance < 0.03) score += SHELTERED_SIDE;
+    if (mind.rockAndHosts.at(add(place, side)).distance < 0.03) score += SHELTERED_SIDE;
   for (const other of mind.fish) {
     const hasNook = other.id < fish.id && !other.livesInCoral;
     if (hasNook && dist(other.bed.nook, place) < 0.09) score += TAKEN_BY_ANOTHER;
@@ -128,7 +128,7 @@ function findDoor(mind: Mind, fish: Fish, nook: Vec3): Vec3 | null {
   for (let i = 0; i < 10; i++) {
     const entry = mind.somewhere(fish, 0.06);
     const isHigh = entry[1] > mind.room.below(0.28);
-    if (isHigh && mind.rockAndHost.open(entry, nook, fish.radius * 0.9)) return entry;
+    if (isHigh && mind.rockAndHosts.open(entry, nook, fish.radius * 0.9)) return entry;
   }
   return null;
 }

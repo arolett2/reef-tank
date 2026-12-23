@@ -53,7 +53,7 @@ const GOAL_LIKES = { roomFromRock: 8, farFromHere: 1, awayFromHost: 0.4 };
 
 /** Open midwater, away from the host coral. */
 function findHome(mind: Mind): Vec3 {
-  const { random, room, rockAndHost, world } = mind;
+  const { random, room, rockAndHosts, world } = mind;
   const place = bestOf<Vec3>(
     400,
     () => [
@@ -62,7 +62,7 @@ function findHome(mind: Mind): Vec3 {
       mix(room.back(0.17), -0.17, random()),
     ],
     (place) =>
-      rockAndHost.at(place).distance * HOME_LIKES.roomFromRock +
+      rockAndHosts.at(place).distance * HOME_LIKES.roomFromRock +
       Math.min(Math.abs(place[0] - world.host.at[0]), 0.4) * HOME_LIKES.awayFromHost +
       Math.abs(place[0]) * HOME_LIKES.awayFromMiddle,
   );
@@ -86,7 +86,7 @@ export function moveSchool(mind: Mind, school: School) {
 
 /** Somewhere else in its open water. */
 function findGoal(mind: Mind, { leader, home, centre }: School): Vec3 {
-  const { room, rockAndHost, world } = mind;
+  const { room, rockAndHosts, world } = mind;
   const goal = bestOf<Vec3>(
     16,
     () => [
@@ -95,7 +95,7 @@ function findGoal(mind: Mind, { leader, home, centre }: School): Vec3 {
       leader.range(room.back(0.16), -0.16),
     ],
     (place) =>
-      Math.min(rockAndHost.at(place).distance, 0.12) * GOAL_LIKES.roomFromRock +
+      Math.min(rockAndHosts.at(place).distance, 0.12) * GOAL_LIKES.roomFromRock +
       dist(place, centre) * GOAL_LIKES.farFromHere +
       dist(place, world.host.at) * GOAL_LIKES.awayFromHost,
   );
@@ -119,7 +119,7 @@ export function findSlot(mind: Mind, fish: Fish, school: School): Vec3 {
       ];
     },
     (slot) => {
-      const fromRock = mind.rockAndHost.at(add(school.centre, slot)).distance * 1.5;
+      const fromRock = mind.rockAndHosts.at(add(school.centre, slot)).distance * 1.5;
       const fromOthers = fish.mates.filter((other) => other !== fish).map((other) => dist(other.slot, slot));
       return Math.min(0.2, fromRock, ...fromOthers);
     },

@@ -9,6 +9,7 @@
 //   flakes.ts     the food
 import * as THREE from 'three/webgpu';
 import type { Ball, Frame, Host, ScenePart, Spot, TankContext } from '../../scene/part';
+import type { SoftCrown } from '../field';
 import { Mind } from '../mind';
 import type { Pose } from '../pose';
 import type { StockGroup } from '../species/species';
@@ -22,8 +23,8 @@ interface FishWorld {
   current: 1 | -1;
   stock: readonly StockGroup[];
   solids: readonly Ball[];
-  /** The coral that some of them live in. */
-  host: Host;
+  /** Every coral with tentacles; the first is the one that some of them live in. */
+  hosts: readonly [Host, ...Host[]];
 }
 
 /** The fish as the rest of the app sees them. */
@@ -43,7 +44,7 @@ export interface FishPart extends ScenePart {
 
 /** Which life the fish live: the same number gives the same one. */
 const SEED = 7;
-/** Fish push the host's tentacles aside from this far outside it, in metres. */
+/** Fish push a coral's tentacles aside from this far outside it, in metres. */
 const REACH_ROUND_HOST = 0.12;
 /** The fish's clock may differ this much from the tank's before the water is set right, in seconds. */
 const CLOCK_SLACK = 0.1;
@@ -55,11 +56,10 @@ const BEDTIME_STEPS = 5400; // 90 s, enough to find their places when the tank o
 /** Loads the models, lets the fish settle, and returns what the tank needs to show and disturb them. */
 export async function loadFish(
   { size, lights }: TankContext,
-  { current, stock, solids, host }: FishWorld,
+  { current, stock, solids, hosts }: FishWorld,
 ): Promise<FishPart> {
-  const at = host.at.toArray();
-  const home = { at, radius: host.radius, top: host.top };
-  const mind = new Mind({ size, current, stock, solids, host: home }, SEED);
+  const [host, ...otherHosts] = hosts.map(crownOf);
+  const mind = new Mind({ size, current, stock, solids, host, otherHosts }, SEED);
   const swimUnseen = (steps: number) => {
     for (let i = 0; i < steps; i++) mind.step();
   };
@@ -87,7 +87,7 @@ export async function loadFish(
       moveGrain();
       for (const shoal of shoals) shoal.write();
       flakes.write();
-      host.part(mind.bodies(at, host.radius + REACH_ROUND_HOST));
+      for (const { at, radius, part } of hosts) part(mind.bodies(at.toArray(), radius + REACH_ROUND_HOST));
     },
     feed: (x, z) => mind.feed(x, z),
     startle: (point) => mind.startle(point.toArray()),
@@ -97,6 +97,9 @@ export async function loadFish(
     },
   };
 }
+
+/** The coral as the fish know it. */
+const crownOf = ({ at, radius, top }: Host): SoftCrown => ({ at: at.toArray(), radius, top });
 
 /** Two groups of one species are drawn together. */
 const oneGroupPerSpecies = (stock: readonly StockGroup[]) => [

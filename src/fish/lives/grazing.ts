@@ -95,7 +95,7 @@ function findWaypoint(mind: Mind, fish: Fish): Vec3 | null {
     (place) => {
       const path = sub(place, fish.position);
       return (
-        (mind.rockAndHost.open(fish.position, place, room * 0.9) ? CLEAR_WAY : 0) +
+        (mind.rockAndHosts.open(fish.position, place, room * 0.9) ? CLEAR_WAY : 0) +
         dot(unit(path), nose) * STRAIGHT_AHEAD +
         fish.grazing.way * path[0] * ONWARD +
         Math.abs(path[1]) * CHANGE_OF_HEIGHT +
@@ -189,7 +189,7 @@ const AHEAD = 0.3;
 
 /** A patch of rock with room in front of it. */
 function findPatch(mind: Mind, fish: Fish): Patch | null {
-  const { room, rockAndHost } = mind;
+  const { room, rockAndHosts } = mind;
   const standAt = ({ at, normal }: Patch) => add(at, normal, 0.55 * fish.length);
   const isInReach = ([x, y, z]: Vec3) =>
     y <= room.below(0.1) &&
@@ -204,8 +204,8 @@ function findPatch(mind: Mind, fish: Fish): Patch | null {
       const stand = standAt(patch);
       const facesBack = patch.normal[2] < -0.6;
       if (facesBack || !isInReach(stand)) return null;
-      const isBuried = rockAndHost.at(patch.at).distance < -0.001;
-      const isTight = rockAndHost.at(stand).distance < 0.42 * fish.length;
+      const isBuried = rockAndHosts.at(patch.at).distance < -0.001;
+      const isTight = rockAndHosts.at(stand).distance < 0.42 * fish.length;
       return isBuried || isTight ? null : patch;
     },
     (patch) =>

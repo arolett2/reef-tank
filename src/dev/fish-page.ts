@@ -93,7 +93,7 @@ async function buildAquarium(renderer: THREE.WebGPURenderer, params: URLSearchPa
     current: homeReef.current,
     stock: stockFor(homeReef.fish),
     solids: ROCKS,
-    host: torch.host,
+    hosts: [torch.host],
   });
   if (params.has('night')) fish.setNight(1);
   scene.add(lights.group, shell.object, plainGround(), torch.object, fish.object);

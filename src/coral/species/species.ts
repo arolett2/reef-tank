@@ -28,7 +28,7 @@ export interface Colony extends ScenePart {
   centre: THREE.Vector3;
   radius: number;
   solids: Ball[];
-  /** For corals that fish can live in. */
+  /** For corals with tentacles, which fish push aside and can live in. */
   host?: Host;
   /** Bead chains that the tour can draw. */
   tentacles?: {
