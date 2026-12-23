@@ -4,6 +4,7 @@ import { VIEWER } from '../render/layers';
 import type { TankSize } from '../tank';
 import { fetchFile } from '../util/fetch-file';
 import { loadPieces, type Piece } from '../util/glb';
+import { readGrid } from '../util/grid';
 import { fitSand, stretchTo, type Stretch } from './fit-sand';
 import { sandMaterial } from './ground-materials';
 
@@ -27,21 +28,6 @@ interface SandInfo {
   height: HeightGrid;
   lipGrains: { rows: GrainRow[] };
 }
-
-/** Height of the sand surface as modelled, blended between the four nearest grid values. */
-const sandHeight = ({ nx, nz, values }: HeightGrid, size: TankSize, x: number, z: number) => {
-  // The grid is read by the share of the width and depth, so it stretches with the bed.
-  const u = Math.min(Math.max(x / size.width + 0.5, 0), 0.9999) * (nx - 1);
-  const v = Math.min(Math.max(-z / size.depth, 0), 0.9999) * (nz - 1);
-  const i = Math.floor(u);
-  const j = Math.floor(v);
-  const a = u - i;
-  const b = v - j;
-  const at = (column: number, row: number) => values[row * nx + column];
-  const front = at(i, j) * (1 - a) + at(i + 1, j) * a;
-  const back = at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a;
-  return front * (1 - b) + back * b;
-};
 
 /** Gives every vertex its depth below the sand surface in mm; -1 for those that belong to the top. */
 const measureDepth = (geometry: THREE.BufferGeometry, heightAt: SandHeight) => {
@@ -93,9 +79,6 @@ const bedMesh = (piece: Piece) => {
   return bed;
 };
 
-/** The models of single grains, and of the chips that lie among them. */
-export const loadGrains = () => loadPieces('assets/sand/sand-grains.glb');
-
 /** Many copies of one small grain, seen by the viewer only. */
 export const grainMesh = (
   geometry: THREE.BufferGeometry,
@@ -114,10 +97,9 @@ export const grainMesh = (
  * Loose grains along the front lip, where the eye is nearest the sand. Their places move with the bed;
  * the grains themselves keep their size.
  */
-async function lipGrains(rows: readonly GrainRow[], stretch: Stretch) {
-  const grains = await loadGrains();
+function lipGrains(models: readonly Piece[], rows: readonly GrainRow[], stretch: Stretch) {
   const pose = new THREE.Object3D();
-  return grains.flatMap((grain, kind) => {
+  return models.flatMap((grain, kind) => {
     const own = rows.filter((row) => row[7] === kind);
     if (!own.length) return [];
     const places = own.map(([x, y, z, yaw, tilt, roll, scale]) => {
@@ -135,15 +117,21 @@ async function lipGrains(rows: readonly GrainRow[], stretch: Stretch) {
 export async function buildSand(size: TankSize) {
   // Two pieces: the top, and the cut faces against the glass with their own layered texture.
   const pieces = await loadPieces('assets/sand/sand.glb');
+  const grainModels = await loadPieces('assets/sand/sand-grains.glb');
   const info: SandInfo = await (await fetchFile('assets/sand/sand.json')).json();
-  const heightAt: SandHeight = (x, z) => sandHeight(info.height, size, x, z);
+  const { nx, nz, values } = info.height;
+  const heights = { columns: nx, rows: nz, values };
+  // Read by the share of the width and depth, so the grid stretches with the bed.
+  const heightAt: SandHeight = (x, z) => readGrid(heights, x / size.width + 0.5, -z / size.depth);
   const shapes = pieces.map((piece) => piece.geometry);
   const stretch = stretchTo(size, info.size);
   fitSand(shapes, stretch);
   for (const shape of shapes) measureDepth(shape, heightAt);
   return {
     beds: pieces.map(bedMesh),
-    grains: await lipGrains(info.lipGrains.rows, stretch),
+    grains: lipGrains(grainModels, info.lipGrains.rows, stretch),
+    /** The models of single grains; chips of rock use the same shapes. */
+    grainModels,
     /** Height of the bed before anything was heaped on it. */
     heightAt,
     /** Heaps `heap(x, z)` metres of sand on the bed. */

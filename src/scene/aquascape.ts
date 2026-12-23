@@ -167,11 +167,11 @@ export async function buildReef({ size, lights, renderer }: TankContext, places:
   });
 
   /** Gathers sand, and chips if asked for, round something that stands in it. */
-  const bank = async (balls: readonly Ball[], drift: Drift) => {
-    const chips = await heapSand(sand, size, balls, drift);
+  const bank = (balls: readonly Ball[], drift: Drift) => {
+    const chips = heapSand(sand, size, balls, drift);
     if (chips.length) object.add(...chips);
   };
-  await bank(solids, { high: 0.0062, chips: true });
+  bank(solids, { high: 0.0062, chips: true });
 
   return {
     object,

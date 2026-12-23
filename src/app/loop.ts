@@ -1,7 +1,6 @@
 // The heartbeat: what happens in every frame, and in which order.
 import * as THREE from 'three/webgpu';
-import { night } from '../coral/polyps';
-import { flow } from '../life-flow';
+import { moveFlowTo, night } from '../life-flow';
 import type { Hour } from '../render/reef-light';
 import { tune } from '../render/stage';
 import { newFrame } from '../render/three-private';
@@ -87,7 +86,7 @@ export function buildLoop(tank: Tank, post: Post, views: Views, { stillAt }: Opt
     if (!views.isHeld() && !guest?.camera(seconds)) views.follow(seconds, frame.time);
 
     daylight.step(passed);
-    flow.time.value = frame.time;
+    moveFlowTo(frame.time);
     for (const part of parts) part.update?.(frame);
     for (const part of parts) part.seenFrom?.(camera);
 

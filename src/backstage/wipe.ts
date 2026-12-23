@@ -1,6 +1,6 @@
 // The before/after line: left of it the tank is finished, right of it only the layers of this step.
 import { split } from '../render/stage';
-import { el } from './dom';
+import { el } from '../util/dom';
 
 /** How far one press of an arrow key moves the line, as a share of the width. */
 const KEY_STEP = 0.03;

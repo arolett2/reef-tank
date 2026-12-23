@@ -50,7 +50,6 @@ export const chromis: FishSpecies = {
     curl: 1,
     translucency: 1,
     clearness: 0.5,
-    roughness: 0.38,
     sheen: { facing: '#22C98A', tilted: '#1E93C4', strength: 0.34, roughness: 0.24 },
     plateletTilt: 0.16,
     scalePitch: 1 / 27,

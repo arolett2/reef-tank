@@ -34,7 +34,7 @@ const HIDDEN_Y = -9;
 /** A flake's size is stored in whole steps of this fraction; see `writeFlake`. */
 const SIZE_STEPS = 100;
 
-export interface FlakeCloud {
+interface FlakeCloud {
   mesh: THREE.Mesh;
   /** Sends every flake's place of this moment to the graphics card. */
   write(): void;

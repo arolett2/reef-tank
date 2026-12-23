@@ -6,7 +6,6 @@ import * as THREE from 'three/webgpu';
 import {
   attribute,
   float,
-  mix,
   modelWorldMatrix,
   normalMap,
   positionGeometry,
@@ -14,22 +13,20 @@ import {
   sin,
   smoothstep,
   texture,
-  uniform,
   varying,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl';
-import { flow, waterVelocity } from '../life-flow';
-import { living, pigment } from '../render/living-material';
+import { flow, night, waterVelocity } from '../life-flow';
+import { living } from '../render/living-material';
 import { Fn, type ShaderNode } from '../render/tsl';
 import type { ReefLights } from '../render/water';
 import type { HeightAt, Seat } from '../scene/aquascape';
-import type { Frame, TankContext } from '../scene/part';
+import type { TankContext } from '../scene/part';
 import type { Piece } from '../util/glb';
 import { loadColonyFiles, standColony } from './colony';
 import { drape } from './drape';
-import { night } from './polyps';
 import type { Colony, CoralModel } from './species/species';
 
 /**
@@ -67,7 +64,7 @@ function findHomes(geometry: THREE.BufferGeometry) {
 }
 
 /** How one species is coloured and how it moves. */
-export interface SoftLook {
+interface SoftLook {
   colours(
     lights: ReefLights,
     inputs: SkinInputs,
@@ -96,7 +93,7 @@ export interface SkinInputs {
  * Vertex shader. Slow, heavy flesh: rims lift and settle, lashes tremble. At night discs draw
  * in.
  */
-function softPosition({ sway, shutsAtNight }: SoftLook, previousTime: ShaderNode) {
+function softPosition({ sway, shutsAtNight }: SoftLook) {
   const { least, varies } = shutsAtNight;
   return Fn(() => {
     const soft = attribute('color_1', 'vec4') as ShaderNode;
@@ -122,13 +119,13 @@ function softPosition({ sway, shutsAtNight }: SoftLook, previousTime: ShaderNode
         .add(vec3(water.x, water.x.abs().mul(-0.3).add(water.y), water.z).mul(looseness).mul(sway))
         .add(vec3(tremble, breathe, tremble.negate()).mul(looseness));
     };
-    positionPrevious.assign(at(previousTime));
+    positionPrevious.assign(at(flow.previousTime));
     return at(flow.time);
   })();
 }
 
 /** Material of one version of the model. */
-function softMaterial(look: SoftLook, piece: Piece, lights: ReefLights, previousTime: ShaderNode) {
+function softMaterial(look: SoftLook, piece: Piece, lights: ReefLights) {
   // r = thickness in cm, a = open to the light
   const mask = varying(attribute('mask', 'vec4')) as ShaderNode;
   const own = varying(attribute('color_1', 'vec4')) as ShaderNode;
@@ -150,7 +147,7 @@ function softMaterial(look: SoftLook, piece: Piece, lights: ReefLights, previous
     wrap: 0.5,
     normal: piece.normalMap ? normalMap(texture(piece.normalMap), vec2(1, 1)) : undefined,
   });
-  material.positionNode = softPosition(look, previousTime);
+  material.positionNode = softPosition(look);
   return material;
 }
 
@@ -166,23 +163,14 @@ export const soft =
     const { close, mid, whenFull } = files.model;
     findHomes(mid.geometry);
     whenFull(findHomes); // asked for before any colony is planted, so it is also done before
-    /** Water time of the frame before, for motion vectors. */
-    const previousTime = uniform(0);
     const materials = {
-      near: softMaterial(look, close, lights, previousTime),
-      far: softMaterial(look, mid, lights, previousTime),
+      near: softMaterial(look, close, lights),
+      far: softMaterial(look, mid, lights),
     };
 
-    // The colonies share the materials and so this clock: the first one called moves it on for all.
-    let last = 0;
-    const update = ({ time }: Frame) => {
-      if (time === last) return;
-      previousTime.value = last;
-      last = time;
-    };
     const plant = async (seat: Seat, scale: number, rockHeight: HeightAt): Promise<Colony> => {
       const lay = look.drape ? drape(mid.geometry, seat, scale, rockHeight) : undefined;
-      return { ...standColony(files, materials, seat, scale, lay), update };
+      return standColony(files, materials, seat, scale, lay);
     };
     return { plant };
   };

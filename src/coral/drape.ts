@@ -1,6 +1,7 @@
 /** Lays a flat, soft colony over uneven rock, like a cloth. Plain geometry: no shaders here. */
 import * as THREE from 'three/webgpu';
 import type { HeightAt, Seat } from '../scene/aquascape';
+import { readGrid } from '../util/grid';
 
 /** The rock is measured on a square grid of this many points a side. */
 const GRID = 29;
@@ -33,24 +34,12 @@ function smoothGrid(heights: Float32Array) {
   }
 }
 
-/** Turns a grid that covers `box` into a height at any point: bilinear between the grid points. */
+/** Turns a grid that covers `box` into a height at any point. */
 function between(heights: Float32Array, box: THREE.Box3): HeightAt {
-  const { clamp } = THREE.MathUtils;
   const width = box.max.x - box.min.x;
   const depth = box.max.z - box.min.z;
-  return (x, z) => {
-    const u = clamp((x - box.min.x) / width, 0, 0.9999) * (GRID - 1);
-    const v = clamp((z - box.min.z) / depth, 0, 0.9999) * (GRID - 1);
-    const column = Math.floor(u);
-    const row = Math.floor(v);
-    const a = u - column;
-    const b = v - row;
-    const corner = row * GRID + column;
-    return (
-      (heights[corner] * (1 - a) + heights[corner + 1] * a) * (1 - b) +
-      (heights[corner + GRID] * (1 - a) + heights[corner + GRID + 1] * a) * b
-    );
-  };
+  const grid = { columns: GRID, rows: GRID, values: heights };
+  return (x, z) => readGrid(grid, (x - box.min.x) / width, (z - box.min.z) / depth);
 }
 
 /**

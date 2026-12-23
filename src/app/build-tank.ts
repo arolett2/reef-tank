@@ -1,10 +1,10 @@
 // Builds everything in the scene from a tank's definition.
 import * as THREE from 'three/webgpu';
 import { plantCorals } from '../coral/plant';
-import { night } from '../coral/polyps';
 import type { Colony } from '../coral/species/species';
 import { loadFish, type FishPart } from '../fish/drawing/load-fish';
 import { stockFor } from '../fish/species';
+import { flow, night } from '../life-flow';
 import { VIEWER } from '../render/layers';
 import { MIXES } from '../render/reef-light';
 import { setGlassOutline } from '../render/stage';
@@ -53,7 +53,8 @@ export async function buildTank(renderer: THREE.WebGPURenderer, options: Options
   lights.setMix(MIXES[light]);
   night.value = atNight ? 1 : 0;
   setGlassOutline(definition.size);
-  const context: TankContext = { size: definition.size, renderer, lights, startTime: stillAt ?? 0 };
+  flow.time.value = stillAt ?? 0;
+  const context: TankContext = { size: definition.size, renderer, lights, startTime: flow.time.value };
 
   const shell = buildShell(context, definition.lamp, { mirrors: !off.has('mirrors') });
   const reef = await buildReef(context, definition.rocks);

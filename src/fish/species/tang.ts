@@ -52,7 +52,6 @@ export const tang: FishSpecies = {
     curl: 1,
     translucency: 1,
     clearness: 0,
-    roughness: 0.5,
     sheen: { facing: '#ffe98a', tilted: '#fff3c8', strength: 0.07, roughness: 0.32 },
     plateletTilt: 0.03,
     scalePitch: 1 / 130,

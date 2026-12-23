@@ -24,7 +24,7 @@ type Pigment = keyof typeof PIGMENT;
 /** Radiant re-emission per unit absorbed, docs/m0/CORAL.md 4.3. */
 const EFFICIENCY = 0.05;
 /** Artistic: 1 is the physical estimate, 3 is the limit set in CORAL.md (efficiency 0.15). */
-export const GLOW_GAIN = 3;
+const GLOW_GAIN = 3;
 /** Share of the arriving light a matt surface sends in any one direction, per unit of its colour. */
 const LAMBERT = 1 / Math.PI;
 
@@ -165,7 +165,7 @@ export class LivingMaterial extends (InTank(THREE.MeshPhysicalNodeMaterial) as a
     const bumpy = this.bumpy;
     if (!kit.in) return full;
     return Fn(() => {
-      const normal = (full as ShaderNode).toVar();
+      const normal = full.toVar();
       if (bumpy)
         If(stage.bump.lessThan(1), () => {
           normal.assign((mix(normalViewGeometry, normal, on('bump')) as ShaderNode).normalize());
@@ -224,8 +224,7 @@ export function pigment(lights: ReefLights, name: Pigment, strength = 1) {
  * Lets light into thin tissue instead of having the near skin shadow the far skin: shadows are looked up
  * one tissue thickness higher.
  */
-export const shadowInside = (thicknessMM: ShaderNode) =>
-  positionWorld.add(vec3(0, 1, 0).mul(thicknessMM.mul(1e-3)));
+const shadowInside = (thicknessMM: ShaderNode) => positionWorld.add(vec3(0, 1, 0).mul(thicknessMM.mul(1e-3)));
 
 /** Makes a coral skin. See `LivingMaterial` for the parts that share a name. */
 export function living(options: {

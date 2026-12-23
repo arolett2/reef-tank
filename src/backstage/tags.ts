@@ -4,7 +4,7 @@ import { apparentDepth } from '../render/glass';
 import { stage } from '../render/stage';
 import { positionOf } from '../scene/hardware';
 import { SAND_DEPTH } from '../tank';
-import { el } from './dom';
+import { el } from '../util/dom';
 import { DOING } from './words';
 import type { World } from './world';
 

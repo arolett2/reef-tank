@@ -14,13 +14,13 @@ import { loadPair, type Pair } from '../util/glb';
 const CLOSE_UP = 0.75;
 
 /** The part of a coral's .json file used here. */
-export interface ColonyMeta {
+interface ColonyMeta {
   /** Balls that stand in for the coral, in its own space. */
   spheres: Ball[];
 }
 
 /** The files of one species, loaded once for all its colonies. */
-export interface ColonyFiles {
+interface ColonyFiles {
   model: Pair;
   spheres: Ball[];
   /** Gives one of the tables of numbers that belong to the model. */
@@ -30,7 +30,7 @@ export interface ColonyFiles {
 }
 
 /** The materials of the full and of the light model. */
-export interface ColonyMaterials {
+interface ColonyMaterials {
   near: ShaderNode;
   far: ShaderNode;
 }

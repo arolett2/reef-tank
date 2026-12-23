@@ -7,7 +7,7 @@ import { tang } from './tang';
 export const FISH = { clownfish, tang, chromis } satisfies Record<string, FishSpecies>;
 
 /** Key of a species in the list. */
-export type FishId = keyof typeof FISH;
+type FishId = keyof typeof FISH;
 
 /** Fish of one species, as a tank definition asks for them. */
 export interface FishGroup {

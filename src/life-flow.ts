@@ -1,9 +1,25 @@
-// The moving water that corals and fish feel, as shader code.
+// What the living things in the tank feel, for the shaders: the moving water and the night.
 import type { Node } from 'three/webgpu';
 import { Fn, float, sin, uniform, vec3 } from 'three/tsl';
 
-/** One clock (seconds) and one overall strength for everything that moves with the water. */
-export const flow = { time: uniform(0), strength: uniform(1) };
+/**
+ * One clock (seconds) and one overall strength for everything that moves with the water.
+ * `previousTime` is the clock of the frame before: shaders work out from it where a point was then,
+ * which tells the edge smoothing how it moved.
+ */
+export const flow = { time: uniform(0), previousTime: uniform(0), strength: uniform(1) };
+
+/**
+ * Sets the water's clock for the next picture. Call it once for every frame, also while time stands
+ * still: then both times are the same, and nothing seems to move.
+ */
+export function moveFlowTo(time: number) {
+  flow.previousTime.value = flow.time.value;
+  flow.time.value = time;
+}
+
+/** 0 by day, 1 at night: stony polyps open wide, soft corals draw in. */
+export const night = uniform(0);
 
 /**
  * Water velocity in m/s at a point in metres: a steady drift, a slow swell, and moving patches

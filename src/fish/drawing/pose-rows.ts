@@ -30,7 +30,7 @@ interface Individual {
 }
 
 /** The rows of all fish of one draw. */
-export interface PoseRows {
+interface PoseRows {
   /** All of them, as an array in the shader. */
   node: ShaderNode;
   /** Sends the pose of fish number `index` of this draw, and keeps its last one. */

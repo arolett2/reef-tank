@@ -11,7 +11,7 @@ import type { Loop } from './loop';
 import type { Tour } from './panels';
 import type { Post, Views } from './views';
 
-export interface ReefDebug
+interface ReefDebug
   extends
     Pick<Tank, 'reef' | 'fish' | 'solids' | 'lights' | 'renderer' | 'scene' | 'camera'>,
     Pick<Views, 'setView' | 'setSpot'>,

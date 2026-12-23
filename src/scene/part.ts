@@ -34,8 +34,12 @@ export interface TankContext {
 /** One moment, the same for every part. */
 export interface Frame {
   renderer: THREE.WebGPURenderer;
-  /** Tank time in seconds, and how much of it has passed since the last frame; 0 in a still. */
+  /** Tank time in seconds. */
   time: number;
+  /**
+   * By how much life moves on in this frame, in seconds; 0 in a still. After a long pause it is less than
+   * the time that has passed, so nothing leaps.
+   */
   dt: number;
 }
 

@@ -1,5 +1,5 @@
 // The panel beside the tank: steps along the top, the text of one step, and buttons to move on.
-import { button, el } from './dom';
+import { button, el } from '../util/dom';
 import type { ChoiceId, ChoiceValues, SliderId, Step } from './step';
 import { STEPS } from './words';
 

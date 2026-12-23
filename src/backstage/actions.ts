@@ -15,7 +15,7 @@ const APART_EXTRA = 0.5;
 /** Speed of the tank in slow motion. */
 const SLOW = 0.2;
 
-export function buildActions(world: World, workshop: Workshop): Actions {
+function buildActions(world: World, workshop: Workshop): Actions {
   const { tank, fish, post } = world;
   const { orbit, places, glide, overlays, wipe, tags, player } = workshop;
   const { wanted } = glide;

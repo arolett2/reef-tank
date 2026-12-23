@@ -21,7 +21,7 @@ const TONE_MAPPINGS = {
 
 /** Parts of the scene, then steps that finish the picture. */
 const LEAVE_OUT = ['mirrors', 'veil', 'fish', 'ao', 'aa', 'dof', 'bloom'] as const;
-export type LeaveOut = (typeof LEAVE_OUT)[number];
+type LeaveOut = (typeof LEAVE_OUT)[number];
 
 const USUAL_EXPOSURE = 1.35;
 

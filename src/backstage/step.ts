@@ -48,8 +48,8 @@ export interface ChoiceValues {
 }
 export type ChoiceId = keyof ChoiceValues;
 export type SliderId = 'apart' | 'cups' | 'polyps' | 'tentacles' | 'swim' | 'waves' | 'build';
-export type SwitchId = 'seat' | 'labels' | 'map' | 'balls' | 'goals' | 'moods' | 'slow';
-export type ButtonId = 'feed' | 'startle' | 'play';
+type SwitchId = 'seat' | 'labels' | 'map' | 'balls' | 'goals' | 'moods' | 'slow';
+type ButtonId = 'feed' | 'startle' | 'play';
 
 /** Every control that needs an action of its own. */
 export type ControlId = ChoiceId | SliderId | SwitchId | ButtonId;
@@ -70,7 +70,7 @@ export interface LayerControl {
   note: string;
 }
 
-export interface ChoiceControl<Id extends ChoiceId> {
+interface ChoiceControl<Id extends ChoiceId> {
   kind: 'choice';
   id: Id;
   label: string;
@@ -101,7 +101,7 @@ export interface SwitchControl {
   start: boolean;
 }
 
-export interface ButtonControl {
+interface ButtonControl {
   kind: 'button';
   id: ButtonId;
   label: string;

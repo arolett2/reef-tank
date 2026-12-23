@@ -9,7 +9,7 @@ import { LeanIn } from '../controls';
 import { CORALS } from '../coral/species';
 import { loadFish, type FishPart } from '../fish/drawing/load-fish';
 import { stockFor } from '../fish/species';
-import { flow } from '../life-flow';
+import { moveFlowTo } from '../life-flow';
 import { InTank, WATER_N } from '../render/glass';
 import { VIEWER } from '../render/layers';
 import { buildPipeline } from '../render/pipeline';
@@ -171,7 +171,7 @@ async function start() {
     if (!draw) return;
     if (followed === null) lean.update(dt, clock, 0);
     else followClosely(camera, fish, followed, reach);
-    flow.time.value = clock;
+    moveFlowTo(clock);
     torch.update?.(moment);
     lights.update(renderer, clock);
     newFrame(renderer);

@@ -48,6 +48,7 @@ export const STEPS: Step[] = [
     code: [
       ['src/scene/shell.ts', 'glass, lamps, room'],
       ['src/tanks/home-reef.ts', 'where every rock and coral stands'],
+      ['src/scene/drifts.ts', 'how sand gathers against the rock'],
     ],
   },
   {
@@ -232,7 +233,8 @@ export const STEPS: Step[] = [
     code: [
       ['src/coral/cups.ts', 'plants the cups'],
       ['src/coral/polyps.ts', 'draws and moves the polyps'],
-      ['src/coral/torch.ts', 'the bead chains'],
+      ['src/coral/tentacle-motion.ts', 'moves the bead chains'],
+      ['src/coral/torch.ts', 'the flesh around them'],
     ],
   },
   {
@@ -268,8 +270,9 @@ export const STEPS: Step[] = [
     ],
     look: 'Slide Body wave to Stiff. The fish still go where they want, but they glide like toys on a string. Mind and body are separate programs.',
     code: [
-      ['src/fish/fish.ts', 'choosing and steering'],
-      ['src/fish/drawing/load-fish.ts', 'the wave that bends the mesh'],
+      ['src/fish/mind.ts', 'what each fish does next'],
+      ['src/fish/steering.ts', 'finding the way round the balls'],
+      ['src/fish/drawing/swim.ts', 'the wave that bends the mesh'],
     ],
   },
   {
@@ -383,7 +386,8 @@ export const STEPS: Step[] = [
     ],
     look: 'Find the step where it stops looking like a model and starts looking like a place. People do not all pick the same one.',
     code: [
-      ['src/main.ts', 'where all of this is put together'],
+      ['src/main.ts', 'where the tank starts'],
+      ['src/app/build-tank.ts', 'puts everything in its place'],
       ['src/render/stage.ts', 'the switches this tour uses'],
     ],
   },

@@ -1,6 +1,7 @@
 // The row of buttons at the bottom of the screen and the line of text above it.
 import type { LeanIn } from '../controls';
 import type { Hour } from '../render/reef-light';
+import { button, el } from '../util/dom';
 
 const HOURS: [Hour, string][] = [
   ['day', 'Day'],
@@ -45,15 +46,13 @@ const CSS = `
 
 /** Adds the style sheet and the empty panel to the page. */
 const buildPanel = () => {
-  const style = document.createElement('style');
+  const style = el('style');
   style.textContent = CSS;
   document.head.append(style);
-  const ui = document.createElement('div');
+  const ui = el('div');
   ui.id = 'ui';
-  const say = document.createElement('div');
-  say.className = 'say';
-  const bar = document.createElement('div');
-  bar.className = 'bar';
+  const say = el('div', 'say');
+  const bar = el('div', 'bar');
   ui.append(say, bar);
   document.body.append(ui);
   return { ui, say, bar };
@@ -89,17 +88,14 @@ export function buildUI(options: {
 }) {
   const { lean } = options;
   const { ui, say, bar } = buildPanel();
-  const button = (label: string, act: () => void, title = '') => {
-    const element = document.createElement('button');
-    element.textContent = label;
+  const addButton = (label: string, act: () => void, title = '') => {
+    const element = button('', label, act);
     element.title = title;
-    element.type = 'button';
-    element.onclick = act;
     bar.append(element);
     return element;
   };
 
-  const hourButtons = HOURS.map(([hour, label]) => button(label, () => setHour(hour)));
+  const hourButtons = HOURS.map(([hour, label]) => addButton(label, () => setHour(hour)));
   const markHour = (hour: Hour) =>
     hourButtons.forEach((element, i) => element.setAttribute('aria-pressed', String(HOURS[i][0] === hour)));
   const setHour = (hour: Hour) => {
@@ -107,17 +103,17 @@ export function buildUI(options: {
     markHour(hour);
   };
   markHour(options.start);
-  bar.append(document.createElement('i')); // a thin divider
+  bar.append(el('i')); // a thin divider
 
-  button('Feed', () => options.feed(), 'Drop a pinch of food');
+  addButton('Feed', () => options.feed(), 'Drop a pinch of food');
   let current = -1; // which spot `Next` last went to
   const next = () => {
     current = (current + 1) % lean.spots.length;
     lean.focus(lean.spots[current]);
   };
-  button('Next', next, 'Lean in on the next coral or fish');
-  button('Behind the scenes', () => options.backstage(), 'See how the tank is built');
-  const back = button('Step back', () => {
+  addButton('Next', next, 'Lean in on the next coral or fish');
+  addButton('Behind the scenes', () => options.backstage(), 'See how the tank is built');
+  const back = addButton('Step back', () => {
     current = -1;
     lean.home();
   });

@@ -1,7 +1,7 @@
 // Turns the controls of a step into buttons, switches and sliders.
 import type { CoralId } from '../coral/species';
 import type { Hour } from '../render/reef-light';
-import { button, el } from './dom';
+import { button, el } from '../util/dom';
 import type { Control, ControlId, LayerControl, LayerSwitch, SliderControl, SwitchControl } from './step';
 
 type AnyChoice = Extract<Control, { kind: 'choice' }>;

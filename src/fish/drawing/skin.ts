@@ -2,7 +2,6 @@
 // the clear dome over the eye.
 import * as THREE from 'three/webgpu';
 import {
-  attribute,
   cameraPosition,
   float,
   floor,
@@ -20,7 +19,6 @@ import {
   texture,
   uniform,
   uv,
-  varying,
   vec2,
   vec3,
 } from 'three/tsl';
@@ -137,8 +135,6 @@ function shineFromAround(model: any, platelets: Platelets) {
 
 /** What a species' skin is made from. */
 interface SkinSource {
-  /** Keeps the names of two species apart. */
-  kind: string;
   look: Look;
   maps: Maps;
   lights: ReefLights;
@@ -166,8 +162,8 @@ interface SkinPoint {
 }
 
 /** The skin of one species, from picture to light. */
-export function skinMaterial({ kind, look, maps, lights, rows, passed }: SkinSource) {
-  const point = skinPoint(kind, look, rows, passed);
+export function skinMaterial({ look, maps, lights, rows, passed }: SkinSource) {
+  const point = skinPoint(look, rows, passed);
   const { fin, eye, clear, far } = point;
   const paint = skinColour(look, maps, point);
   const flesh = look.fleshTint ? paint.mul(vec3(...look.fleshTint)) : paint;
@@ -196,17 +192,16 @@ export function skinMaterial({ kind, look, maps, lights, rows, passed }: SkinSou
   return material;
 }
 
-function skinPoint(kind: string, look: Look, rows: ShaderNode, { who, at }: Passed): SkinPoint {
-  const data: ShaderNode = varying(attribute('color', 'vec4'), `vPart${kind}`);
-  const isFin = smoothstep(0.35, 0.65, data.x);
+function skinPoint(look: Look, rows: ShaderNode, { who, at, part }: Passed): SkinPoint {
+  const isFin = smoothstep(0.35, 0.65, part.x);
   // flesh runs out along the rays: the light changes gradually, not at the seam
-  const fin: ShaderNode = isFin.mul(smoothstep(0.0, 0.35, data.y));
+  const fin: ShaderNode = isFin.mul(smoothstep(0.0, 0.35, part.y));
   const own = readLook(rows, who);
   return {
     at,
     fin,
-    eye: smoothstep(0.97, 0.99, data.z).mul(float(1).sub(isFin)),
-    clear: data.w.mul(look.translucency).mul(fin),
+    eye: smoothstep(0.97, 0.99, part.z).mul(float(1).sub(isFin)),
+    clear: part.w.mul(look.translucency).mul(fin),
     far: smoothstep(0.3, 0.5, positionWorld.sub(cameraPosition).length()),
     own,
     random: patches(at, own.x, look.scalePitch),

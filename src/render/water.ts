@@ -27,6 +27,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { tidy, type TankSize } from '../tank';
+import { randomShares } from '../util/random';
 import { WATER_N } from './glass';
 import { EVERYONE, VIEWER } from './layers';
 import { MIXES, resolveMix, type Hour, type Setting } from './reef-light';
@@ -70,15 +71,12 @@ export interface LampSetup {
 }
 
 /** Clock of the waves, in seconds. */
-export const waterTime = uniform(0);
+const waterTime = uniform(0);
 /** Height of the waves: 1 normal, 0 flat water. */
 export const ripple = uniform(1);
 
-/** Repeatable random numbers from 0 to 1, so the waves are the same on every visit. */
-const random = (() => {
-  let state = 12345;
-  return () => (state = (state * 16807) % 2147483647) / 2147483647;
-})();
+/** Sets the waves; the same seed makes the same water on every visit. */
+const random = randomShares(12345);
 
 const GRAVITY = 9.81; // m/s^2
 const SURFACE_TENSION = 7.2e-5; // of water, divided by its density: m^3/s^2

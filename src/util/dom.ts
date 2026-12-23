@@ -1,3 +1,5 @@
+// Small helpers to make parts of the page.
+
 /** Make an HTML element with an optional class and text. */
 export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => {
   const element = document.createElement(tag);

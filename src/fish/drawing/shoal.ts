@@ -9,7 +9,7 @@ import { poseRows } from './pose-rows';
 import { corneaMaterial, skinMaterial } from './skin';
 import { passedOn, swimmingPosition } from './swim';
 
-export interface Shoal {
+interface Shoal {
   object: THREE.Group;
   /** How many triangles its bodies have together. */
   triangles: number;
@@ -29,7 +29,7 @@ export function buildShoal(
   const passed = passedOn(kind);
   const swimmer = { look, model, rows: rows.node };
 
-  const skin = skinMaterial({ kind, look, maps: model.maps, lights, rows: rows.node, passed });
+  const skin = skinMaterial({ look, maps: model.maps, lights, rows: rows.node, passed });
   skin.positionNode = swimmingPosition(swimmer, model.body, passed);
   const cornea = corneaMaterial();
   cornea.positionNode = swimmingPosition(swimmer, model.cornea, passed);

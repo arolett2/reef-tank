@@ -2,9 +2,10 @@
 // and chips off the rock collect there. A clean cut line would look like a model set down on a table.
 import * as THREE from 'three/webgpu';
 import { SAND_DEPTH, type TankSize } from '../tank';
+import { randomShares } from '../util/random';
 import { chipMaterial } from './ground-materials';
 import type { Ball } from './part';
-import { grainMesh, loadGrains, type SandHeight, type Sand } from './sand';
+import { grainMesh, type SandHeight, type Sand } from './sand';
 
 /** How sand gathers round something that stands in it. */
 export interface Drift {
@@ -64,11 +65,7 @@ const atGlass = ({ width, depth }: TankSize, x: number, z: number) =>
 const scatterChips = (feet: readonly Foot[], kinds: number, size: TankSize, surface: SandHeight) => {
   const pose = new THREE.Object3D();
   const places: THREE.Matrix4[][] = Array.from({ length: kinds }, () => []);
-  let seed = 9;
-  const random = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
+  const random = randomShares(9);
   for (let i = 0; i < 6000 && feet.length; i++) {
     const foot = feet[Math.floor(random() * feet.length)];
     const angle = random() * Math.PI * 2;
@@ -90,14 +87,14 @@ const scatterChips = (feet: readonly Foot[], kinds: number, size: TankSize, surf
 };
 
 /** Heaps the sand against these balls. Returns the chips that lie on it, if any were asked for. */
-export async function heapSand(sand: Sand, size: TankSize, balls: readonly Ball[], { high, chips }: Drift) {
+export function heapSand(sand: Sand, size: TankSize, balls: readonly Ball[], { high, chips }: Drift) {
   const feet = findFeet(balls);
   const heap = heapAround(feet, high);
   sand.raise(heap);
   if (!chips) return [];
-  const models = await loadGrains();
-  const places = scatterChips(feet, models.length, size, (x, z) => sand.heightAt(x, z) + heap(x, z));
-  return models.flatMap((chip, kind) =>
+  const { grainModels } = sand;
+  const places = scatterChips(feet, grainModels.length, size, (x, z) => sand.heightAt(x, z) + heap(x, z));
+  return grainModels.flatMap((chip, kind) =>
     places[kind].length ? [grainMesh(chip.geometry, chipMaterial(chip, kind), places[kind])] : [],
   );
 }

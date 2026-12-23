@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 
 /** Strength of each lamp channel. */
-export interface Mix {
+interface Mix {
   violet: number;
   royal: number;
   blue: number;

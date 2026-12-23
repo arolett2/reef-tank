@@ -1,5 +1,6 @@
 // Everything the tour adds to the scene and to the page, and how to put it all back.
-import { split, tune } from '../render/stage';
+import { tune } from '../render/stage';
+import { el } from '../util/dom';
 import { buildGlide } from './glide';
 import { Orbit } from './orbit';
 import { buildChains, buildEdges, buildFishMinds, buildLampLid, buildSeat } from './overlays';
@@ -36,7 +37,7 @@ export function buildWorkshop(world: World, panelActions: PanelActions) {
   const wipe = buildWipe(canvas);
   const tags = buildTags(world);
   const cover = buildCover();
-  const style = document.createElement('style');
+  const style = el('style');
   style.textContent = css;
   document.head.append(style);
   document.body.append(panel.root, wipe.line, tags.root, cover.root);

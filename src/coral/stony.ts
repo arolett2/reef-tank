@@ -11,7 +11,6 @@ import {
   positionGeometry,
   smoothstep,
   texture,
-  uv,
   varying,
   vec2,
   vec3,
@@ -33,7 +32,7 @@ type RGB = [number, number, number];
 type Glow = [Parameters<typeof pigment>[1], number];
 
 /** How one species is coloured. Colours are linear red, green, blue. */
-export interface Skin {
+interface Skin {
   body: RGB;
   /** Growing tips and thin edges. */
   edge: RGB;

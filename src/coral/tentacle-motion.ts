@@ -19,7 +19,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { waterVelocity } from '../life-flow';
+import { flow, waterVelocity } from '../life-flow';
 import { Fn, Loop, type ShaderNode } from '../render/tsl';
 import type { Ball } from '../scene/part';
 
@@ -105,7 +105,7 @@ function chainStep({ points: K, rest, now, before, stepTime, origin, bodies }: C
 }
 
 /** The settled shape of all tentacles. */
-export interface RestingChains {
+interface RestingChains {
   /** Four numbers for each point, one tentacle after another: xyz position, distance along it 0-1. */
   chains: Float32Array;
   /** Number of tentacles, and points in each one's chain. */
@@ -151,7 +151,6 @@ export function moveTentacles({ chains, tentacles, points }: RestingChains, stan
   };
 
   let clock = 0;
-  let last = 0;
   return {
     drawn,
     bodies,
@@ -159,8 +158,7 @@ export function moveTentacles({ chains, tentacles, points }: RestingChains, stan
     update(renderer: THREE.WebGPURenderer, time: number) {
       // after a pause, do not replay the gap
       if (time - clock > 0.25) clock = time - 4 * STEP;
-      frameSteps.value = Math.min(Math.max(time - last, 0) / STEP, 2);
-      last = time;
+      frameSteps.value = Math.min((flow.time.value - flow.previousTime.value) / STEP, 2);
       // whole steps first; then draw between steps, so motion is smooth above 60 Hz
       while (clock + STEP <= time) {
         clock += STEP;
@@ -178,7 +176,7 @@ export function moveTentacles({ chains, tentacles, points }: RestingChains, stan
         stepTime.value = time - left * STEP;
         renderer.compute(step);
       }
-      clock = last = time;
+      clock = time;
     },
     /** Makes room for the first balls, given in tank position; there are places for MAX_BODIES. */
     part(balls: readonly Ball[]) {

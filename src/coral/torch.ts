@@ -143,7 +143,7 @@ function tentaclePosition(
     // A frame around the curve, held steady by the plane the tentacle bends in.
     const tangent: ShaderNode = normalize(c1.add(c2.mul(t.mul(2))).add(c3.mul(t2.mul(3)))).toVar();
     const sideways: ShaderNode = normalize(plane.xyz.sub(tangent.mul(plane.xyz.dot(tangent)))).toVar();
-    const across: ShaderNode = cross(tangent as ShaderNode, sideways as ShaderNode);
+    const across: ShaderNode = cross(tangent, sideways);
     const radial = sideways.mul(positionLocal.x).add(across.mul(positionLocal.y)).toVar();
     vNormal.assign(normalize(radial.mul(cos(profile.w)).add(tangent.mul(sin(profile.w)))));
     vSkin.assign(vec3(positionLocal.x.mul(1.6), positionLocal.y.mul(1.6), z.mul(1000)).add(shape.z.mul(311)));
@@ -208,7 +208,7 @@ interface TorchInfo {
 }
 
 /** Heights above the origin and sizes of the crown, in metres. */
-export interface Crown {
+interface Crown {
   /** The ball that a visitor leans in on. */
   middle: number;
   radius: number;

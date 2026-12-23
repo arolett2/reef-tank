@@ -47,13 +47,22 @@ export interface Passed {
   who: ShaderNode;
   /** x along the body from the snout, y height, z fin flex, w sideways; lengths in body lengths. */
   at: ShaderNode;
+  /** The vertex colour: which part of the fish this is. See shape.ts. */
+  part: ShaderNode;
 }
 
-/** `kind` keeps the names of two species apart. */
-export const passedOn = (kind: string): Passed => ({
-  who: varying(float(0), `vWho${kind}`),
-  at: varying(vec4(0), `vAt${kind}`),
-});
+/**
+ * The names under which the values travel, made from the key of the species to keep two species apart. A
+ * key may be any text, but a name in a shader may not: whatever it does not allow becomes `_`.
+ */
+export function passedOn(kind: string): Passed {
+  const own = kind.replace(/\W/g, '_');
+  return {
+    who: varying(float(0), `vWho${own}`),
+    at: varying(vec4(0), `vAt${own}`),
+    part: varying(attribute('color', 'vec4'), `vPart${own}`),
+  };
+}
 
 /**
  * The whole vertex stage. It also places the vertex as it was one frame ago, for motion vectors.

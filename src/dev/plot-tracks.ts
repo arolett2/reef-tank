@@ -12,7 +12,7 @@ export interface Sample {
   state: string;
 }
 
-export interface PlotOptions {
+interface PlotOptions {
   /** How much of the tracks to show, counted back from their end. */
   seconds: number;
   /** Numbers of the fish to show; all if left out. */

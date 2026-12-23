@@ -23,11 +23,12 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { flow } from '../life-flow';
+import { flow, night } from '../life-flow';
 import { living } from '../render/living-material';
 import { VIEWER } from '../render/layers';
 import { stage, swap } from '../render/stage';
 import { Fn, type ShaderNode } from '../render/tsl';
+import { randomIntegers } from '../util/random';
 import { distanceAtPixels, NearView } from './near-view';
 
 /** Numbers per polyp in the baked data: position, radius, normal, seed. Lengths in metres. */
@@ -98,9 +99,6 @@ export interface PolypLook {
   lift?: number;
 }
 
-/** 0 by day, 1 at night: stony polyps open wide, soft corals draw in. */
-export const night = uniform(0);
-
 /**
  * Fixed random order, so that hitting the instance cap thins polyps evenly instead of dropping
  * one side of the coral.
@@ -109,11 +107,10 @@ function shuffled(rows: Float32Array) {
   const count = rows.length / ROW;
   const out = new Float32Array(rows.length);
   const order = Uint32Array.from({ length: count }, (_, i) => i);
-  // Fisher-Yates, driven by the Park-Miller generator
-  let seed = 99;
+  // Fisher-Yates
+  const random = randomIntegers(99);
   for (let i = count - 1; i > 0; i--) {
-    seed = (seed * 16807) % 2147483647;
-    const j = seed % (i + 1);
+    const j = random() % (i + 1);
     const held = order[i];
     order[i] = order[j];
     order[j] = held;
@@ -128,8 +125,6 @@ interface PolypInputs {
   root: ShaderNode;
   /** xyz direction the polyp faces, w seed. */
   axis: ShaderNode;
-  /** Water time of the frame before, for motion vectors. */
-  previousTime: ShaderNode;
   /** Distance at which polyps have shrunk to nothing. */
   limit: ShaderNode;
 }
@@ -164,7 +159,7 @@ const tentacleWidth = (look: PolypLook, radius: ShaderNode, star: ShaderNode) =>
  * explained at starGeometry.
  */
 function polypPosition(look: PolypLook, inputs: PolypInputs, varyings: PolypVaryings) {
-  const { root, axis, previousTime, limit } = inputs;
+  const { root, axis, limit } = inputs;
   return Fn(() => {
     const star = attribute('star', 'vec4') as ShaderNode;
     const s = star.y; // 0 at the foot of the tentacle, 1 at its tip
@@ -217,7 +212,7 @@ function polypPosition(look: PolypLook, inputs: PolypInputs, varyings: PolypVary
     const width = tentacleWidth(look, radius, star).mul(fade);
     varyings.normal.assign(normalize(radial.add(tangent.mul(smoothstep(0.85, 1.05, s).mul(1.5)))));
     varyings.along.assign(s.clamp(0, 1));
-    positionPrevious.assign(spine(previousTime).add(radial.mul(width)));
+    positionPrevious.assign(spine(flow.previousTime).add(radial.mul(width)));
     return spine(flow.time).add(radial.mul(width));
   })();
 }
@@ -256,11 +251,10 @@ export function polypField(source: Float32Array, colony: THREE.Object3D, look: P
   const rows = shuffled(source);
   const roots = changingRows();
   const axes = changingRows();
-  const previousTime = uniform(0);
   const limit = uniform(DRAWN_WITHIN);
   const root = instancedBufferAttribute(roots) as ShaderNode;
   const axis = instancedBufferAttribute(axes) as ShaderNode;
-  const material = polypMaterial(look, { root, axis, previousTime, limit });
+  const material = polypMaterial(look, { root, axis, limit });
   const mesh: ShaderNode = new THREE.Mesh(STAR.clone(), material);
   mesh.frustumCulled = false;
   mesh.count = 0;
@@ -283,11 +277,8 @@ export function polypField(source: Float32Array, colony: THREE.Object3D, look: P
     roots.needsUpdate = axes.needsUpdate = true;
   };
 
-  let time = 0;
   return {
     update(camera: THREE.PerspectiveCamera) {
-      previousTime.value = time;
-      time = flow.time.value;
       if (!nearView.follow(camera)) return;
       const visible = distanceAtPixels(camera, POLYP_WIDTH, FEWEST_PIXELS);
       limit.value = Math.min(DRAWN_WITHIN, visible);

@@ -48,7 +48,6 @@ export const clownfish: FishSpecies = {
     curl: 1.3,
     translucency: 1,
     clearness: 0,
-    roughness: 0.5,
     sheen: { facing: '#ffd9a0', tilted: '#ffd9a0', strength: 0.05, roughness: 0.45 },
     plateletTilt: 0.02,
     scalePitch: 0.0185,

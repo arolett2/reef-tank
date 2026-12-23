@@ -91,7 +91,7 @@ export interface Habits {
 }
 
 /** Colour of the shine by viewing angle, from facing the eye to tilted away. */
-export interface Sheen {
+interface Sheen {
   facing: string;
   tilted: string;
   strength: number;
@@ -109,7 +109,6 @@ export interface Look {
   translucency: number;
   /** How clear the fin membranes are: 0 leaves them solid. */
   clearness: number;
-  roughness: number;
   sheen: Sheen;
   /** How much the platelets under the skin lean at random, from one patch to the next. */
   plateletTilt: number;

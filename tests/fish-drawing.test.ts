@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { poseRows } from '../src/fish/drawing/pose-rows';
 import { foldHeights, PART, PART_IDS, restDirection } from '../src/fish/drawing/shape';
+import { passedOn } from '../src/fish/drawing/swim';
 import { CH, type Pose } from '../src/fish/pose';
 
 interface Corner {
@@ -67,6 +68,12 @@ test('a side fin points from its joint to its middle', () => {
   expect(x).toBeCloseTo(-1, 6);
   expect(y).toBeCloseTo(0, 6);
   expect(z).toBeCloseTo(0, 6);
+});
+
+test('the key of a species makes names that a shader accepts', () => {
+  const names = (kind: string) => Object.values(passedOn(kind)).map(({ name }) => name);
+  expect(names('tang')).toEqual(['vWhotang', 'vAttang', 'vParttang']);
+  expect(names('royal-gramma')).toEqual(['vWhoroyal_gramma', 'vAtroyal_gramma', 'vPartroyal_gramma']);
 });
 
 describe('the rows of a pose', () => {
