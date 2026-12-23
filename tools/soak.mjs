@@ -1,6 +1,6 @@
 // Leaves the tank running with a visitor who feeds, changes the light and leans in and out, and
 // watches for leaks, errors, stalls and lost fish.
-//   node tools/soak.mjs [--minutes 20] [--size 1280x720]
+//   node tools/soak.mjs [--minutes 20] [--size 1280x720] [--q "tank=nano"] [--port 5340]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import {
   collectErrors,
@@ -42,8 +42,11 @@ function watchDevice() {
 function measure() {
   globalThis.gc?.();
   const reef = window.__reef;
-  // metres
-  const inTank = ([x, y, z]) => Math.abs(x) < 0.6 && y > 0.03 && y < 0.56 && z < 0 && z > -0.5;
+  const { width, depth, water } = reef.tank.size;
+  const LOWEST_SAND = 0.03; // metres above the floor
+  const isBetweenPanes = ([x, , z]) => Math.abs(x) < width / 2 && z < 0 && z > -depth;
+  const isInWater = ([, y]) => y > LOWEST_SAND && y < water;
+  const inTank = (place) => isBetweenPanes(place) && isInWater(place);
   return {
     frames: reef.frames,
     heapMB: +(performance.memory.usedJSHeapSize / 1e6).toFixed(1),
@@ -111,7 +114,7 @@ try {
   await ignoreLiveReload(page);
   collectErrors(page, logs);
   const startTime = Date.now();
-  await page.goto(`http://127.0.0.1:${option('port', '5340')}/`);
+  await page.goto(`http://127.0.0.1:${option('port', '5340')}/?${option('q', '')}`);
   await waitForControls(page, 120000);
   const load = (Date.now() - startTime) / 1000;
   await page.evaluate(watchDevice);
