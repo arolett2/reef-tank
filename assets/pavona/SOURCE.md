@@ -9,44 +9,35 @@
 
 | | |
 |---|---|
-| Close level | 148,000 triangles, 93,651 vertices |
+| Close level | 148,000 triangles, 96,526 vertices |
 | Mid level | 32,000 triangles, own 1024 maps on its own reduced UVs |
-| Size | 141.4 x 113.8 x 117.4 mm (x, y, z) |
-| Polyp points | 9,433, median spacing 2.25 mm |
-| Triangle edge | 0.72 mm where the viewer looks, 1.84 mm in hidden places |
-| Lowest point | -15.2 mm |
-
-**Sink into rock:** 3 mm at least; the modelled foot reaches 15 mm below the origin and goes into the rockwork.
+| Size | 147.4 x 132.2 x 124.5 mm (x, y, z) |
+| Polyp points | 7,870, median spacing 2.24 mm |
+| Triangle edge | 0.86 mm where the viewer looks, 1.78 mm in hidden places |
+| Lowest point | -34.8 mm |
 
 ## What was done
 
-No plinth. The lowest part of the scan is cut and a rock foot about 66 mm wide is modelled under the hollow colony so it can stand. The colony is turned 35 degrees so leaf edges face the front. Corallites run in rows parallel to the leaf margin, with fine ridges (septo-costae) between them.
+No plinth. The lowest part of the scan is cut and a rock foot is modelled under the hollow colony. The colony is turned 35 degrees so leaf edges face the front. Corallites run in rows parallel to the leaf margin, with fine ridges (septo-costae) between them.
 
 The scan is then rebuilt as one closed surface through a distance field, which removes folds, foil-thin flaps and facets, and covered with a layer of tissue. Triangles are spent on tips, edges and the front. The mesh has a new texture atlas; fine detail comes from the scan by position. `detail` is scan brightness divided by its local average, with byte value 0.5 neutral: read it as raw data, not sRGB. Unused texels are neutral.
 
-**Dead rock and bare skeleton:** `COLOR_0.r` = 0 means dead; draw rock there. Living tissue never goes below 0.06, and the change is feathered over 2 to 3 mm. No polyps are placed on dead areas. 15% of the surface is dead.
+**Dead rock and bare skeleton:** `COLOR_0.r` = 0 means dead; draw rock there. Living tissue never goes below 0.06, and the change is feathered over 2 to 3 mm. No polyps are placed on dead areas. 33% of the surface is dead.
 
 **Corallite size:** Kept at about life size (102%).
 
 Polyp rows are otherwise in random order, so any shorter prefix still covers the colony evenly.
 
+## Foot
+
+The dead base flares into the rock, with relief and tone taken from the rock's own tiles (`assets/rock/cache/tiles.npz`, made by `assets/rock/build.sh`) on three axes. On it the detail map holds a colour code instead of brightness, read by `src/coral/stony.ts`: -0.44 to -0.09 is stone from dark to light, 0.11 to 0.44 coralline purple from light to dark (`Root.crust` in `assets/common/root.py`). A leaf that would show through a hole in the rock is carved away. Pinholes in the plates are closed (`sdf.close`, `sdf.mend`).
+
+The foot is modelled on the very rock or sand the coral stands on, so its place in `src/tanks/home-reef.ts` belongs to the model. If the coral or a rock moves: take `assets/common/pose.json` again (`assets/common/ground.py` says how), run `Blender -b --factory-startup --python-exit-code 1 -P assets/common/ground.py -- pavona`, which writes `ground.npz`, and rebuild.
+
 ## Known faults
 
 - Corallites and the ridges between them are drawn to a rule, not measured from the scan.
 - Leaves are thicker than life at the margin, and in a 32 mm wide view the corallites are faint.
-- Leaves at the lower left end in a flat cut at about y = -3 mm; it shows if the rock does not reach it.
 - The foot is invented.
 - Colours in `turntable.png` are a preview made from the masks, not part of the asset.
-
-## Rooted foot (2026-12-22)
-
-The foot is now modelled on the rock or sand the coral really stands on, so position, turn, lean, scale and sink in `src/scene/aquascape.ts` must stay as they were in `assets/mussa/rooted/pose.json`.
-If the coral or a rock moves: refresh pose.json from `window.__reef` (world matrices), then `Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/ground.py -- pavona` (writes ground.npz) and rebuild.
-Rebuild with `Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/prep.py -- pavona` (this replaces assets/common/coral_prep.py for this coral). The turntable picture was not taken again.
-The dead base flares into the rock, with relief and tone projected from assets/rock on three axes; loose crumbs removed. Faults: flat dark grey until the crust colours in src/coral/stony.ts are changed; a small green remnant in the hole on the left.
-
-## Second pass on the foot (2026-12-22)
-
-Where this differs from the section above, this one holds.
-
-The foot's detail map is encoded for the shader change in `assets/mussa/rooted/foot-shader.mjs`: -0.44 to -0.09 is stone from dark to light, 0.11 to 0.44 coralline purple from light to dark (`crust` in root.py). Without that change the foot looks flat dark grey. A leaf that showed through a hole in the rock is carved away. Pinholes in the plates are closed (`sdf.close`, `sdf.mend`); one of about 0.5 mm is left in an upper plate.
+- A small green remnant shows in the hole on the left; a pinhole of about 0.5 mm is left in an upper plate.

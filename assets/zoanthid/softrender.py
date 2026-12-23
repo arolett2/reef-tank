@@ -1,5 +1,8 @@
 """Evidence for the built soft corals, rendered from the exported GLB.
-Blender -b --factory-startup --python-exit-code 1 -P assets/zoanthid/softrender.py -- <zoanthid|mushroom> <turntable|closeup> [--level mid] [--at x,y,z(mm)] [--dir x,y,z] [--w mm] [--px n] [--samples n] [--out f]"""
+
+Blender -b --factory-startup --python-exit-code 1 -P assets/zoanthid/softrender.py --
+    <zoanthid|mushroom> <turntable|closeup> [--level mid] [--at x,y,z (mm)] [--dir x,y,z]
+    [--w mm] [--px n] [--samples n] [--out file.png]"""
 
 import sys, pathlib
 
@@ -280,7 +283,7 @@ else:
     ]
     sheet = np.zeros((2 * px, 6 * px, 4), 'f4')
     for i, (t, d) in enumerate(views):
-        v = aim(at if t == 'close' else mid, d, cw * 1.0 if t == 'close' else Rr * 1.75, 80)
+        v = aim(at if t == 'close' else mid, d, cw if t == 'close' else Rr * 1.75, 80)
         s = v.cross(Vector((0, 0, 1))) if t != 'top' else Vector((-1, 0, 0))
         key.rotation_euler = (
             (v * 0.5 + s.normalized() * 0.6 + Vector((0, 0, 0.8))).to_track_quat('Z', 'Y').to_euler()

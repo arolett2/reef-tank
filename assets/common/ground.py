@@ -1,17 +1,21 @@
-"""The rock and sand each coral really stands on, in that coral's own frame (mm), so that its foot can be modelled to fit.
-  Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/ground.py -- <name> ...      -> assets/<name>/ground.npz
-pose.json holds the matrices of rocks and corals as the running app placed them (window.__reef). If a coral or a rock moves, take it again,
-run this and rebuild that coral."""
+"""The rock and sand each coral really stands on, in that coral's own frame (mm), so that its foot can be
+modelled to fit.
+
+  Blender -b --factory-startup --python-exit-code 1 -P assets/common/ground.py -- <name> ...
+
+Writes assets/<name>/ground.npz.
+
+pose.json holds the matrices of rocks and corals as the running app placed them, column by column as three.js
+stores them. If a coral or a rock moves, take them again in the browser console from `window.__reef`
+(`matrixWorld.elements` of every rock and of every member of `corals`), then run this and rebuild that coral."""
 
 import sys, json, struct, pathlib, tempfile
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / 'common'))
-sys.dont_write_bytecode = True
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 from flesh import *
 
-HERE = pathlib.Path(__file__).resolve().parent
-ROCK = [1, 3, 2, 4, 5]
-NAMES = ['hyacinthus', 'secale', 'seriatopora', 'goniastrea', 'pavona', 'mussa', 'zoanthid', 'mushroom']
+POSE = json.loads((HERE / 'pose.json').read_text())
 
 
 def read_glb(p, mesh=0):
@@ -64,24 +68,26 @@ def base_map(p):
     return pixels(i)[..., :3]
 
 
+def matrix(elements):
+    return np.array(elements).reshape(4, 4).T
+
+
 def pose(name):
-    J = json.loads((HERE / 'pose.json').read_text())
-    return np.array(J['corals'][NAMES.index(name)]['m']).reshape(4, 4).T
+    return matrix(POSE['corals'][name])
 
 
 def main(names):
-    J = json.loads((HERE / 'pose.json').read_text())
     parts = []
-    for r, k in zip(J['rocks'], ROCK):
-        _, _, A, F = read_glb(ROOT / f'public/assets/rock/rock-{k}.glb')
-        M = np.array(r['m']).reshape(4, 4).T
-        assert len(F) == r['n'][0]
+    for rock in POSE['rocks']:
+        _, _, A, F = read_glb(ROOT / f'public/assets/rock/{rock["model"]}.glb')
+        M = matrix(rock['matrix'])
+        assert len(F) == rock['triangles'], 'this rock was rebuilt: take pose.json again'
         parts.append(
             (
                 A['POSITION'].astype('f8') @ M[:3, :3].T + M[:3, 3],
                 F,
                 A['TEXCOORD_0'],
-                k,
+                int(rock['model'][-1]),
                 A['NORMAL'].astype('f8') @ M[:3, :3].T,
             )
         )

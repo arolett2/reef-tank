@@ -1,7 +1,8 @@
-"""Surface tools for the coral pipeline: distance-field remeshing, chart unwrapping, cup finding, hashed look-ups. Lengths in metres."""
+"""Surface tools for the coral pipeline: distance-field remeshing, chart unwrapping, cup finding, hashed
+look-ups. Lengths in metres."""
 
 from meshkit import *
-import openvdb as vdb, heapq
+import openvdb as vdb
 
 MM = 1e-3
 
@@ -108,6 +109,12 @@ def waves(P, wave, seed, n=40):
     return out * np.float32((2 / n) ** 0.5)
 
 
+def ellipsoid(G, c, r):
+    x, y, z = G
+    k0 = np.sqrt(((x - c[0]) / r[0]) ** 2 + ((y - c[1]) / r[1]) ** 2 + ((z - c[2]) / r[2]) ** 2)
+    return ((k0 - 1) * min(r)).astype('f4')
+
+
 def volume(V, F):
     return (V[F[:, 0]] * face_normals(V, F)).sum() / 6
 
@@ -120,7 +127,8 @@ def biggest(V, F, frac=0.01):
 
 # ---------------------------------------------------------------- collapse
 def collapse(V, F, target, want=None, k=2e-4):
-    """quadric collapse without seams. `want` 0-1 per vertex: where detail matters. k sets how hard it is protected"""
+    """quadric collapse without seams. `want` 0-1 per vertex: where detail matters. k sets how hard it is
+    protected"""
     o = new_object('d', V / MM, F)
     m = o.modifiers.new('d', 'DECIMATE')
     m.ratio = target / len(F)
@@ -143,7 +151,8 @@ def collapse(V, F, target, want=None, k=2e-4):
 
 
 def even_out(V, F, tree, it=4, k=0.35):
-    """slide vertices along the surface towards their neighbours' centre, then drop them back on the fine surface"""
+    """slide vertices along the surface towards their neighbours' centre, then drop them back on the fine
+    surface"""
     l = Lap1(len(V), F)
     for _ in range(it):
         N = vertex_normals(V, F)
@@ -171,7 +180,6 @@ def charts(V, F, cone=62, reach=14 * MM, small=40, rounds=2):
     fn = unit(face_normals(lp.smooth(V, 3), F))
     cen = V[F].mean(1)
     _, inv, cnt = edges(F)
-    fe = inv.reshape(3, m).T
     o = np.argsort(inv, kind='stable')
     st = np.concatenate([[0], np.cumsum(cnt)])
     fo = o % m
@@ -266,7 +274,6 @@ def unwrap(V, F, margin=0.0008):
     o = new_object('u', V / MM, F)
     me = o.data
     e, inv, cnt = edges(F)
-    m = len(F)
     l3 = np.tile(lab, 3)
     mn = np.full(len(e), 1 << 40)
     mx = np.full(len(e), -1)
@@ -354,8 +361,10 @@ class Hash:
 
 # ---------------------------------------------------------------- cups
 def find_cups(V, F, reach, persist, area, ao=None, open_=0.0, long_=1.9):
-    """Watershed on height above the local mean surface. V, F: a coarse, closed-up surface where gaps between cups are already filled.
-    A cup is a basin whose lowest way out lies at least `persist` mm above its floor, so a basin without a closed rim never counts.
+    """Watershed on height above the local mean surface. V, F: a coarse, closed-up surface where gaps between
+    cups are already filled.
+    A cup is a basin whose lowest way out lies at least `persist` mm above its floor, so a basin without a
+    closed rim never counts.
     -> list of dicts: verts, centre points, axis, semi-axes, long direction, spill height"""
     lp = Lap(V, F)
     N = vertex_normals(V, F)
@@ -370,7 +379,6 @@ def find_cups(V, F, reach, persist, area, ao=None, open_=0.0, long_=1.9):
         nb[b].append(a)
     par = [-1] * n
     low = {}
-    spill = {}
     done = {}
     hl = h.tolist()
     mem = {}

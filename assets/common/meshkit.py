@@ -1,11 +1,16 @@
-"""Small numpy mesh and texture helpers shared by the coral scripts (Blender 4.5 Python, numpy only).
-A mesh is V (n,3) metres y-up, F (m,3) welded indices, UV (m,3,2) per corner with v up (Blender sense)."""
+"""Small numpy mesh and texture helpers shared by the coral scripts (Blender 4.5 Python, numpy only). A mesh
+is V (n,3) metres y-up, F (m,3) welded indices, UV (m,3,2) per corner with v up (Blender sense)."""
 
-import bpy, numpy as np, pathlib, mathutils
+import bpy, heapq, numpy as np, pathlib, time, mathutils
 
-np.seterr(all='ignore')  # Accelerate raises spurious matmul warnings on this Mac
+np.seterr(all='ignore')  # Accelerate raises spurious matmul warnings
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / 'assets/src-cache'
+STARTED = time.time()
+
+
+def log(*a):
+    print(f'{time.time() - STARTED:6.1f}s', *a, flush=True)
 
 
 def unit(a):
@@ -32,15 +37,14 @@ def pixels(im):
 
 
 def load_scan(fname, scale):
-    """-> V, F, UV, N (corner normals as authored), T (corner tangents xyz+sign), images {base, normal, orm} rows bottom-up"""
+    """-> V, F, UV, N (corner normals as authored), T (corner tangents xyz+sign), images {base, normal, orm}
+    rows bottom-up"""
     clear()
     bpy.ops.import_scene.gltf(filepath=str(SRC / fname), merge_vertices=False)
     bpy.context.view_layer.update()
     o = max((o for o in bpy.context.scene.objects if o.type == 'MESH'), key=lambda o: len(o.data.polygons))
     me = o.data
     me.calc_tangents()
-    n = len(me.vertices)
-    m = len(me.polygons)
     M = np.array(o.matrix_world)
     R = M[:3, :3]
     R = R / np.linalg.norm(R[:, 0])
@@ -113,6 +117,120 @@ def compact(V, F, *attrs):
 def face_normals(V, F):
     c = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
     return c  # length = 2 * area
+
+
+def kdtree(P):
+    """look-up of the points nearest to a point, or within a distance of it"""
+    d = mathutils.kdtree.KDTree(len(P))
+    [d.insert(p, i) for i, p in enumerate(P.tolist())]
+    d.balance()
+    return d
+
+
+def geodesic(n, E, L, src, cap=1e9):
+    adj = [[] for _ in range(n)]
+    for (a, b), l in zip(E.tolist(), L.tolist()):
+        adj[a].append((b, l))
+        adj[b].append((a, l))
+    d = np.full(n, np.inf).tolist()
+    hp = []
+    for s in src:
+        d[s] = 0.0
+        hp.append((0.0, int(s)))
+    heapq.heapify(hp)
+    while hp:
+        x, i = heapq.heappop(hp)
+        if x > d[i] or x > cap:
+            continue
+        for j, l in adj[i]:
+            y = x + l
+            if y < d[j]:
+                d[j] = y
+                heapq.heappush(hp, (y, j))
+    return np.array(d)
+
+
+def lp_near(kd, N, p, r):
+    return N[[x[1] for x in kd.find_range(p.tolist(), r)]].mean(0)
+
+
+def thin_out(P, score, r):
+    """greedy: best first, nothing closer than r"""
+    o = np.argsort(-score)
+    kd = kdtree(P)
+    dead = np.zeros(len(P), bool)
+    keep = []
+    rr = np.broadcast_to(r, len(P))
+    for i in o:
+        if dead[i]:
+            continue
+        keep.append(i)
+        for _, j, _ in kd.find_range(P[i].tolist(), float(rr[i])):
+            dead[j] = True
+    return np.array(keep, int)
+
+
+def split_edges(V, F, UV, flag, longer, N):
+    """split every edge longer than `longer`; new points sit on the curved surface implied by the vertex
+    normals, so facets round off"""
+    E, inv, _ = edges(F)
+    L = np.linalg.norm(V[E[:, 0]] - V[E[:, 1]], axis=1)
+    sp = L > longer
+    m = len(F)
+    fe = inv.reshape(3, m).T
+    mid = np.full(len(E), -1)
+    mid[sp] = len(V) + np.arange(sp.sum())
+    a, b = E[sp].T
+    pa, pb = V[a], V[b]
+    na, nb = N[a], N[b]
+    flat = (pa + pb) / 2
+    bow = (((pa - flat) * na).sum(1)[:, None] * na + ((pb - flat) * nb).sum(1)[:, None] * nb) / 2
+    lim = 0.18 * L[sp][:, None]
+    bl = np.linalg.norm(bow, axis=1)[:, None]
+    flat = flat + bow * 0.75 * np.minimum(1, lim / np.maximum(bl, 1e-12))
+    V = np.concatenate([V, flat])
+    M = mid[fe]
+    s = M >= 0
+    cnt = s.sum(1)
+    oF, oU, of = [F[cnt == 0]], [UV[cnt == 0]], [flag[cnt == 0]]
+    r = np.where(cnt == 1, s.argmax(1), np.where(cnt == 2, (~s).argmax(1), 0))
+    g = cnt > 0
+    k = (r[g][:, None] + np.arange(3)) % 3
+    f = np.take_along_axis(F[g], k, 1)
+    u = np.take_along_axis(UV[g], k[..., None], 1)
+    mm = np.take_along_axis(M[g], k, 1)
+    um = (u + np.roll(u, -1, 1)) / 2
+    c = cnt[g]
+    fl = flag[g]
+
+    def add(sel, tri):  # corners 0-2, edge mids 3-5
+        P = np.concatenate([f, mm], 1)[sel]
+        Q = np.concatenate([u, um], 1)[sel]
+        for t in tri:
+            oF.append(P[:, t])
+            oU.append(Q[:, t])
+            of.append(fl[sel])
+
+    add(c == 1, ([0, 3, 2], [3, 1, 2]))
+    add(c == 2, ([0, 1, 4], [0, 4, 5], [4, 2, 5]))
+    add(c == 3, ([0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]))
+    return V, np.concatenate(oF), np.concatenate(oU), np.concatenate(of)
+
+
+def decimate(V, F, UV, target):
+    """quadric collapse, repeated until the count is met (seams make single passes stop short)"""
+    for _ in range(4):
+        if len(F) <= target * 1.01:
+            break
+        o = new_object('d', V, F, UV)
+        m = o.modifiers.new('d', 'DECIMATE')
+        m.ratio = target / len(F)
+        V, F, UV = from_object(
+            bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        )
+        g = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])
+        F, UV = F[g], UV[g]
+    return V, F, UV
 
 
 def scatter(n, idx, val):
@@ -241,18 +359,6 @@ def raster(UV, size):
         out.append((y[g] * size + x[g], fr[g], np.stack([u[g], v[g], t[g]], 1).astype('f4')))
         s = e
     return tuple(np.concatenate([o[i] for o in out]) for i in range(3))
-
-
-def blur_masked(im, mask, sigma):
-    r = max(1, int(np.ceil(sigma * 2.5)))
-    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2).astype('f4')
-    m = mask.astype('f4')
-    x = im * (m[..., None] if im.ndim == 3 else m)
-    for ax in (0, 1):
-        x = sum(w * np.roll(x, s, ax) for w, s in zip(k, range(-r, r + 1)))
-        m = sum(w * np.roll(m, s, ax) for w, s in zip(k, range(-r, r + 1)))
-    m = np.maximum(m, 1e-6)
-    return x / (m[..., None] if im.ndim == 3 else m)
 
 
 def dilate(im, mask, it):

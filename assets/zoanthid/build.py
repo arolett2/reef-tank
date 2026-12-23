@@ -1,15 +1,16 @@
 """Zoanthid mat, built from nothing. Lengths in mm until export, y up.
   Blender -b --factory-startup --python-exit-code 1 -P assets/zoanthid/build.py
-Each open polyp is one coarse quad cage: mouth, disc, rim, column, and every lash pulled out of a cell of the rim. Catmull-Clark
-subdivision turns it into one smooth skin, so lash roots are round fillets. That skin is then reduced to the budget; normals and
-attributes are read back from the smooth skin, and texture coordinates are a function of the attributes, so no seam at a root."""
+Each open polyp is one coarse quad cage: mouth, disc, rim, column, and every lash pulled out of a cell of the
+rim. Catmull-Clark subdivision turns it into one smooth skin, so lash roots are round fillets. That skin is
+then reduced to the budget; normals and attributes are read back from the smooth skin, and texture
+coordinates are a function of the attributes, so no seam at a root."""
 
 import sys, pathlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from softlib import *
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'mussa/rooted'))
+sys.path.insert(0, str(ROOT / 'assets/common'))
 import root as RT
 import ground as GND
 from root import Ground
@@ -27,15 +28,14 @@ NP = 58
 
 
 def _app_ground():
-    """the lighter rock models and the sand, which are what the app casts its rays at, in this colony's frame"""
+    """the lighter rock models and the sand, which are what the app casts its rays at, in this colony's
+    frame"""
     M = GND.pose('zoanthid')
     I = np.linalg.inv(M)
-    J = json.loads((GND.HERE / 'pose.json').read_text())
+    models = [(GND.matrix(r['matrix']), f'rock/{r["model"]}-mid') for r in GND.POSE['rocks']]
     Vs, Fs, n = [], [], 0
-    for m, k in [
-        (np.array(r['m']).reshape(4, 4).T, f'rock/rock-{k}-mid') for r, k in zip(J['rocks'], GND.ROCK)
-    ] + [(np.eye(4), 'sand/sand')]:
-        _, _, a, f = GND.read_glb(ROOT / f'public/assets/{k}.glb')
+    for m, model in models + [(np.eye(4), 'sand/sand')]:
+        _, _, a, f = GND.read_glb(ROOT / f'public/assets/{model}.glb')
         v = a['POSITION'].astype('f8') @ m[:3, :3].T + m[:3, 3]
         v = (v @ I[:3, :3].T + I[:3, 3]) / MM
         Vs.append(v)
@@ -60,7 +60,8 @@ def ray(x, z, top=TOPY):
     return np.nan
 
 
-# the rock as a distance field on a 1 mm grid: pores and cracks a sheet of flesh would bridge are closed, single grains smoothed away
+# the rock as a distance field on a 1 mm grid: pores and cracks a sheet of flesh would bridge are closed,
+# single grains smoothed away
 GLO = np.array([-68.0, -44.0, -66.0])
 GAX = [np.arange(a, b + 1, 1.0, 'f4') for a, b in zip(GLO, (68, 40, 66))]
 _P = np.stack(np.meshgrid(*GAX, indexing='ij'), -1).reshape(-1, 3).astype('f8')
@@ -220,13 +221,14 @@ for i in range(NP):
 
 
 def press(i, th):
-    """rim distance by angle: own wavy outline, flattened where a neighbour stands in the way; discs at different heights slide over each other"""
+    """rim distance by angle: own wavy outline, flattened where a neighbour stands in the way; discs at
+    different heights slide over each other"""
     R = r[i] * (1 + 0.04 * rnoise(th, 2, 3, 100 + i) + 0.025 * rnoise(th, 4, 8, 300 + i))
     p = R**-11.0
     wv = 1 + 0.045 * rnoise(th, 4, 11, 1100 + i)
     for a, d, w in NB[i]:
         c = np.cos(th - a)
-        lim = wv * (d * 1.0 + min(0.55 * max(abs(w) - 1.0, 0), 1.6)) / np.maximum(c, 0.05)
+        lim = wv * (d + min(0.55 * max(abs(w) - 1.0, 0), 1.6)) / np.maximum(c, 0.05)
         p = p + np.where(c > 0.05, lim, 1e3) ** -11.0
     return p ** (-1 / 11.0)
 
@@ -276,7 +278,7 @@ def inside_neighbour(i, P):
 
 
 PR = [press(i, np.arange(360) * TW / 360) for i in range(NP)]
-# ---------------------------------------------------------------- charts in the 4096 atlas, 4 x 4 cells of 1024
+# ---------------------------------------------------------------- charts in the 4096 atlas, 4 x 4 cells
 S = 4096
 cell = lambda cx, cy, k=1: (cx * 1024 + 4, cy * 1024 + 4, k * 1024 - 8)
 DT = [cell(k % 4, k // 4) for k in range(8)] + [cell(0, 2), cell(1, 2)]
@@ -328,14 +330,15 @@ def near_lashes(i):
     return np.concatenate([q for j in js for q in PLACED[j]]) if js else np.zeros((0, 3))
 
 
-# ---------------------------------------------------------------- one polyp as a cage. Attributes per point: px py (disc chart, or direction on the column), column 0-1, lash 0-1, thickness mm, mouth, radius code, sway
+# ---------------- one polyp as a cage. Attributes per point:
+# px py (disc chart, or direction on the column), column 0-1, lash 0-1, thickness mm, mouth, radius code, sway
 def cage(i):
     g = np.random.default_rng(4000 + i)
     f = phi[i]
     ri = r[i]
     n = int(g.choice([22, 22, 24, 24, 26])) if ri >= 4.6 else 2 * int(round(np.clip(4 + 1.6 * ri, 7, 11)))
     K = 2 * n
-    V, At, F, tag = [], [], [], []
+    V, At, F = [], [], []
     cnt = 0
 
     def add(P, a):
@@ -787,13 +790,14 @@ def polyp(M, i, budgets):
 
 
 def mat(Ms, counts):
-    """one thin living sheet over the closed rock: thickest at the feet, thinning to nothing in small round lobes some millimetres outside the last polyp. Texture from three sides"""
+    """one thin living sheet over the closed rock: thickest at the feet, thinning to nothing in small round
+    lobes some millimetres outside the last polyp. Texture from three sides"""
     feet = B + Bn * 1.4
     X = [a.reshape([-1 if i == k else 1 for i in range(3)]) for k, a in enumerate(GAX)]
-    kf = RT.kd_of(feet)
+    kf = RT.kdtree(feet)
     d = np.array([kf.find(p)[2] for p in SP_.tolist()])
     inner = SP_[d < 9]
-    kd = RT.kd_of(inner)
+    kd = RT.kdtree(inner)
     c = np.full(GF.shape, 60, 'f4')
     I = np.argwhere(np.abs(GF) < 6)
     P = I + GLO
@@ -853,9 +857,10 @@ def mat(Ms, counts):
     print('MAT', len(F), 'fine faces, low', v[:, 1].min().round(1), flush=True)
 
 
-def undrape(Ms, at_y=0.0):
-    """the app lays the colony over the rock by a coarse, smoothed height grid (src/coral/soft.ts, drape). The colony is built on the real rock,
-    so what the app will add is taken off here. Polyps move as one, by the height at their middle; the mat and shut polyps point by point"""
+def undrape(Ms):
+    """the app lays the colony over the rock by a coarse, smoothed height grid (src/coral/drape.ts). The
+    colony is built on the real rock, so what the app will add is taken off here. Polyps move as one, by the
+    height at their middle; the mat and shut polyps point by point"""
     A = np.concatenate([V for M in Ms for V in M.V])
     lo, hi = A.min(0), A.max(0)
     n = 29
@@ -905,7 +910,8 @@ def undrape(Ms, at_y=0.0):
 
 # ---------------------------------------------------------------- textures: height in mm and a grey detail
 def rays(nth, lrho, seed, W=2048, Hh=256):
-    """noise in polar coordinates, drawn out along the radius: nth waves round the disc, lrho long (in rho); -> function of angle, rho"""
+    """noise in polar coordinates, drawn out along the radius: nth waves round the disc, lrho long (in rho);
+    -> function of angle, rho"""
     g = np.random.default_rng(seed)
     fy, fx = np.fft.fftfreq(Hh) * Hh / 2, np.fft.rfftfreq(W) * W
     q = np.sqrt((fy[:, None] * lrho) ** 2 + (fx[None] / nth) ** 2)

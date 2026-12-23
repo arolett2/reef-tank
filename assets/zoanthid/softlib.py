@@ -1,4 +1,5 @@
-"""Shared by assets/zoanthid and assets/mushroom: noise, height maps to normal maps, ambient occlusion, GLB writer with COLOR_1."""
+"""Shared by assets/zoanthid and assets/mushroom: noise, height maps to normal maps, ambient occlusion, GLB
+writer with COLOR_1."""
 
 import sys, pathlib, json, struct
 
@@ -10,7 +11,8 @@ MM = 1e-3
 
 
 def noise(P, wave, seed, k=14):
-    """Smooth random field over points of any dimension: a sum of plane waves near one wavelength. Std about 1."""
+    """Smooth random field over points of any dimension: a sum of plane waves near one wavelength. Std about
+    1."""
     r = np.random.default_rng(seed)
     P = np.asarray(P, 'f8')
     d = unit(r.normal(size=(k, P.shape[-1])))

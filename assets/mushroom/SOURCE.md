@@ -2,7 +2,7 @@
 
 **Source:** built from nothing by `build.py`. No scan, photo or download. Licence: own work.
 
-**Rebuild:** `Blender -b --factory-startup --python-exit-code 1 -P assets/mushroom/build.py` (75 s; `-- --reuse` keeps the simulated sheets), then `assets/zoanthid/softrender.py -- mushroom turntable` and `... -- mushroom closeup --w 72 --f 40 --samples 200 --light 1.5`. Needs `assets/zoanthid/softlib.py`.
+**Rebuild:** `Blender -b --factory-startup --python-exit-code 1 -P assets/mushroom/build.py` (75 s; `-- --reuse` keeps the simulated sheets, which the full run leaves in `build/sheet.npz`), then `assets/zoanthid/softrender.py -- mushroom turntable` and `... -- mushroom closeup --w 72 --f 40 --samples 200 --light 1.5`. Needs `assets/zoanthid/softlib.py`. The pictures in `build/` are the textures before they go into the GLB.
 
 **Method:** 9 discs of 27-60 mm. Each is simulated as an elastic sheet with 5-24% too much skin at the rim, so it lifts into broad waves by itself and lies over or under its neighbours; waves shorter than about an eighth of the rim are taken out, so there are no sharp folds. Two discs are folded more strongly. The rim is finely crimped (about 0.15 mm). Upper side, rounded lip (0.66 mm thick) and underside are one closed skin. Veins, bumps and an individual mouth (own angle, length, opening, cone, pleated lips) are a height map per disc, displaced on a fine mesh, then reduced; what the mesh lost is baked into the normal map. Bumps shrink towards an uneven edge.
 
@@ -28,6 +28,12 @@ Size 122 x 114 mm wide, 41 mm high. y = 0 is about the rock; feet reach to y = -
 
 The detail texture is brighter on veins and bumps, so it can drive the paler vein colour. `mushroom-micro-normal.jpg`: tileable skin grain, one tile = 2 mm; not referenced by the GLB, used in the pictures at UV x 90, strength .28.
 
+## Foot
+
+`build.py` stands every stalk on the real rock (`ground.npz`) and lays the rings of its foot on it, with uneven toes, so the foot creeps over the rock.
+
+The foot is modelled on the very rock or sand the coral stands on, so its place in `src/tanks/home-reef.ts` belongs to the model. If the coral or a rock moves: take `assets/common/pose.json` again (`assets/common/ground.py` says how), run `Blender -b --factory-startup --python-exit-code 1 -P assets/common/ground.py -- mushroom`, which writes `ground.npz`, and rebuild.
+
 ## Known faults
 
 - About 90 of 243,268 triangles disagree with their smooth normal.
@@ -35,18 +41,6 @@ The detail texture is brighter on veins and bumps, so it can drive the paler vei
 - Fold radius is limited by filtering the waves, not measured.
 - Undersides share one texture square.
 - No *Rhodactis* fingered bumps and no `shrink` shape key.
-- The cluster is set for gently sloping rock; on steep rock some feet will show.
 - The dark rock in `closeup.png` is a stand-in, not part of the asset.
 - Seeds are fixed; counts and sizes repeat, but the files are not byte-identical between runs.
-
-## Rooted foot (2026-12-22)
-
-The foot is now modelled on the rock or sand the coral really stands on, so position, turn, lean, scale and sink in `src/scene/aquascape.ts` must stay as they were in `assets/mussa/rooted/pose.json`.
-If the coral or a rock moves: refresh pose.json from `window.__reef` (world matrices), then `Blender -b --factory-startup --python-exit-code 1 -P assets/mussa/rooted/ground.py -- mushroom` (writes ground.npz) and rebuild.
-build.py now stands every stalk on the real rock (ground.npz) and lets the foot creep over it. `-- --reuse` keeps the simulated discs. Mid level 34,543 triangles, 14.6% more than before.
-
-## Second pass on the foot (2026-12-22)
-
-Where this differs from the section above, this one holds.
-
-Foot rings now lie on the rock itself, toes are more uneven, and the feet of discs 3, 4 and 8 are smaller. Fault: the stalk under the front left disc is still a broad smooth blue shape.
+- The stalk under the front left disc is a broad smooth blue shape.

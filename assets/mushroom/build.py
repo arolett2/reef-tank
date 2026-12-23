@@ -1,14 +1,18 @@
 """Mushroom corals (Discosoma / Rhodactis), built from nothing. Lengths in mm until export, y up.
-  Blender -b --factory-startup --python-exit-code 1 -P assets/mushroom/build.py [-- --reuse]
-1 sheet simulation: each disc is an elastic sheet that has grown a little too much skin near the rim, so it lifts into broad waves and lies over its neighbours
-2 bumps and veins as a height map per disc, displaced on a fine mesh   3 reduce, bake the rest into a normal map, export"""
+
+Blender -b --factory-startup --python-exit-code 1 -P assets/mushroom/build.py [-- --reuse]
+
+1 sheet simulation: each disc is an elastic sheet that has grown a little too much skin near the rim, so it
+  lifts into broad waves and lies over its neighbours
+2 bumps and veins as a height map per disc, displaced on a fine mesh
+3 reduce, bake the rest into a normal map, export"""
 
 import sys, pathlib, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'zoanthid'))
 from softlib import *
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'mussa/rooted'))
+sys.path.insert(0, str(ROOT / 'assets/common'))
 from root import Ground
 
 t0 = time.time()
@@ -62,7 +66,8 @@ NF = 9
 
 
 def foot(d, a, r0, wide):
-    """the foot creeps outward over the rock in short steps, each ring found on the rock from the one before -> rings x angle, height above rock included"""
+    """the foot creeps outward over the rock in short steps, each ring found on the rock from the one before
+    -> rings x angle, height above rock included"""
     n = BN[d]
     e1 = unit(E1[d] - (E1[d] @ n) * n)
     e2 = np.cross(n, e1)
@@ -141,12 +146,11 @@ def simulate(steps=900):
         RHO[None, :, None] > 0.3, lerp(1, out, smoothstep(0.3, 1, RHO)[None, :, None]), 1
     )
     lift = np.stack([rnoise(TH, 3, 7, 60 + d) for d in range(ND)])[:, None] * RHO[None, :, None] ** 2 * 2.2
-    cu = 0.06 * RHO[None, :, None] ** 2 * R * 0.0
     X = (
         CEN[:, None, None]
         + (R * rh * np.cos(TH))[..., None] * E1[:, None, None]
         + (R * rh * np.sin(TH))[..., None] * E2[:, None, None]
-        + (lift + cu)[..., None] * AX[:, None, None]
+        + lift[..., None] * AX[:, None, None]
     )
     X0 = X.copy()
     V = np.zeros_like(X)
@@ -160,9 +164,7 @@ def simulate(steps=900):
     roll = lambda A, k: np.roll(A, -k, 2)
     rc = L(X, roll(X, 1)) * fine
     rr = L(X[:, 1:], X[:, :-1]) * 1.03
-    rc2 = L(X, roll(X, 2)) * (1 + 0.92 * (fine - 1))
     rr2 = L(X[:, 2:], X[:, :-2]) * 1.03
-    gm = (fine[:, 1:] + fine[:, :-1]) / 2
     dc = (rc[:, 1:] + rc[:, :-1]) / 2
     dg = np.sqrt(rr**2 + dc**2)
     w = np.ones((1, NR, 1, 1))
@@ -172,7 +174,6 @@ def simulate(steps=900):
         d = X[j] - X[i]
         l = np.linalg.norm(d, axis=-1, keepdims=True)
         c = k * (l - rest[..., None]) / np.maximum(l, 1e-6) / np.maximum(wa + wb, 1e-6) * d
-        np.add.at(X, i, 0) if False else None
         return c * wa, -c * wb
 
     q0l = X0.reshape(-1, 3).tolist()
@@ -273,8 +274,7 @@ def simulate(steps=900):
             rr_.max().round(2),
             'notch',
             (
-                max(rr_.max() * 0, 1)
-                * np.array(
+                np.array(
                     [
                         min(rr_[(i + np.arange(-9, 0)) % NT].max(), rr_[(i + np.arange(1, 10)) % NT].max())
                         - rr_[i]
@@ -296,7 +296,8 @@ else:
     np.savez(HERE / 'build/sheet.npz', X=X)
 
 
-# ---------------------------------------------------------------- finer sheet: periodic by Fourier, along the radius by Catmull-Rom
+# ---------------------------------------------------------------- finer sheet
+# Fourier round the disc, where it is periodic; Catmull-Rom along the radius.
 def finer(x, nt, rho):
     f = np.fft.rfft(x, axis=1)
     y = (
@@ -304,7 +305,6 @@ def finer(x, nt, rho):
         * nt
         / x.shape[1]
     )
-    ang = np.arange(nt) * TW / nt
     e = np.concatenate([2 * y[:1] - y[1:2], y, 2 * y[-1:] - y[-2:-1]])
     u = np.clip((np.asarray(rho) - RHO[0]) / (RHO[1] - RHO[0]), -0.999, NR - 1 + 0.6)
     i = np.clip(np.floor(u).astype(int), 0, NR - 2)
@@ -363,9 +363,6 @@ def relief(d):
     pts = []
     for lv, (m, lo, hi) in enumerate(((N, 0.085, 0.975), (2 * N, 0.50, 0.985))):
         for k in range(m):
-            if lv and k % 2 == 0 and False:
-                continue
-            a = (k + 0.5) * TW / m * 1.0
             a = 2 * (k * np.pi + np.pi / 2 - ph) / m
             q = lo + r.uniform(0, 1.6) / R
             while q < hi:
@@ -387,7 +384,6 @@ def relief(d):
                         )
                 q += (1.55 + 1.7 * s + r.exponential(0.55)) / R
     for q, a, s, hh in pts:
-        a = a - 0.05 * 0
         x, y = q * np.cos(a), q * np.sin(a)
         cx, cy = (x / SPAN + 1) / 2 * n, (y / SPAN + 1) / 2 * n
         w = int(s * 1.9 / mm) + 2
@@ -442,7 +438,6 @@ def pick(im, x, y):
     v = np.clip((y / SPAN + 1) / 2 * n - 0.5, 0, n - 1.001)
     i, j = u.astype(int), v.astype(int)
     a, b = u - i, v - j
-    e = (slice(None),) * 0
     w = [(1 - a) * (1 - b), a * (1 - b), (1 - a) * b, a * b]
     w = [q[..., None] for q in w] if im.ndim == 3 else w
     return w[0] * im[j, i] + w[1] * im[j, i + 1] + w[2] * im[j + 1, i] + w[3] * im[j + 1, i + 1]
@@ -494,7 +489,6 @@ def build_disc(d, top_tris, low_tris):
     nr = int(R / 0.34)
     rho = np.linspace(0.012, 1, nr)
     th = np.arange(nt) * TW / nt
-    f = (th[None], rho[:, None])
     inner = finer(X[d], nt, np.maximum(rho, RHO[0]))
     c0 = X[d][0].mean(0)
     k = np.clip(rho / RHO[0], 0, 1)[:, None, None]
@@ -515,7 +509,6 @@ def build_disc(d, top_tris, low_tris):
     N0 = np.where((N0 * AX[d]).sum(-1, keepdims=True).mean() < 0, -N0, N0)
     x, y = rho[:, None] * np.cos(th), rho[:, None] * np.sin(th)
     T = S0 + N0 * pick(H, x, y)[..., None]
-    t = thickness(rho)[:, None, None]
     # rolled rim, then a short way in underneath, all from the top's square
     out = unit(dr[-1] - (dr[-1] * N0[-1]).sum(1)[:, None] * N0[-1])
     h = 0.66 / 2
@@ -547,7 +540,8 @@ def build_disc(d, top_tris, low_tris):
     pz = np.append(px_, 0), np.append(py_, 0)
     uv3 = np.concatenate([uv3, tile(d, pz[0][FH], pz[1][FH])])
     tops = [reduce(V, F, uv3, c) for c in top_tris]
-    # underside and stalk, smooth, own small square is not needed: it reuses the disc's grain with a plain normal
+    # underside and stalk, smooth, own small square is not needed: it reuses the disc's grain with a plain
+    # normal
     un = []
     for lv, (m, nu, ns) in enumerate(low_tris):
         pc = np.round(np.arange(m) * nt / m).astype(int) % nt
@@ -708,7 +702,6 @@ def export(lv, parts, W, DET, S, path):
         U.append(tile(d, xy[:, 0], xy[:, 1], True)[f])
         UN.append(np.ones(len(f), bool))
         k += len(v)
-        stalk = smoothstep(0.40, 0.10, q) if False else 1 - smoothstep(0.10, 0.40, q)
         sk_ = smoothstep(0.27, 0.39, q)
         c0.append(
             np.stack(

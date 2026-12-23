@@ -126,8 +126,7 @@
   "dark": 0.09,
   "pale": 0.05,
   "septa": 16,
-  "blade": 0.022,
-  "blade_reach": 2.1
+  "blade": 0.022
  },
  "ridges": {
   "h": 0.075,
