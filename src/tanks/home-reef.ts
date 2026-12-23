@@ -25,7 +25,7 @@ export const homeReef: TankDefinition = {
   host: { species: 'torch', x: 0.05, z: -0.25, turn: 0, scale: 1, sink: -0.012, lean: 0 },
   corals: [
     { species: 'hyacinthus', x: -0.215, z: -0.3, turn: 0.4, scale: 1, sink: 0.01, lean: 0.12 },
-    { species: 'secale', x: 0.36, z: -0.33, turn: 1.0, scale: 0.8, sink: 0.006, lean: 0.35 },
+    { species: 'secale', x: 0.36, z: -0.33, turn: 1.0, scale: 0.8, sink: 0.012, lean: 0.35 },
     { species: 'seriatopora', x: -0.45, z: -0.27, turn: 2.0, scale: 0.75, sink: 0.006, lean: 0.4 },
     { species: 'goniastrea', x: 0.243, z: -0.3, turn: 0.2, scale: 0.75, sink: 0.007, lean: 0.8 },
     { species: 'pavona', x: 0.402, z: -0.258, turn: 0.8, scale: 0.45, sink: 0.008, lean: 0.5 },
