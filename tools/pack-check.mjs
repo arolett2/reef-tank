@@ -268,16 +268,20 @@ function compareTables(file) {
   }
 }
 
-const files = listFiles(originals).map((file) => relative(originals, file));
-const models = files.filter((file) => file.endsWith('.glb'));
-const tables = tablesAmong(listFiles(originals)).map((file) => relative(originals, file));
-const lost = [...models, ...tables].filter((file) => !existsSync(join(packedRoot, file)));
-for (const file of lost) problems.push(`${file} is missing`);
+/** Those of `files` for which every file in `needed(file)` is in the packed build; the others are problems. */
+const present = (files, needed) =>
+  files.filter((file) => {
+    const lost = needed(file).filter((name) => !existsSync(join(packedRoot, name)));
+    problems.push(...lost.map((name) => `${name} is missing`));
+    return !lost.length;
+  });
 
-tables.filter((file) => !lost.includes(file)).forEach(compareTables);
-const triangles = models
-  .filter((file) => !lost.includes(file))
-  .reduce((sum, file) => sum + compareModel(file), 0);
+const files = listFiles(originals);
+const inAssets = (file) => relative(originals, file);
+const models = files.filter((file) => file.endsWith('.glb')).map(inAssets);
+const tables = tablesAmong(files).map(inAssets);
+present(tables, (file) => [file, binOf(file)]).forEach(compareTables);
+const triangles = present(models, (file) => [file]).reduce((sum, file) => sum + compareModel(file), 0);
 
 for (const [name, { error, file }] of Object.entries(worst))
   console.log(`${name.padEnd(11)} worst error ${error.toExponential(2)} in ${file}`);
