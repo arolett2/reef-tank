@@ -6,7 +6,7 @@
 //            --cell 480 pixels wide;
 //            --full 1 also saves each one by itself
 // Close-ups: --run close --fish 0 --reach 0.13 (camera distance from the glass, metres)
-// Moments:   --until <state> runs on until --fish is in that state;
+// Moments:   --until <activity> runs on until --fish is doing that, such as graze;
 //            --startle i frightens the fish at fish i;
 //            --above 1 shows --fish from above
 // Plots:     --run plot --seconds 60 [--only 0,2]
@@ -42,12 +42,13 @@ const advance = (page, seconds, draw) =>
   );
 
 /**
- * In the page: run on, without drawing, until the fish is in this state (or 20,000 steps have
+ * In the page: run on, without drawing, until the fish is doing this (or 20,000 steps have
  * passed).
  */
-function runUntil([index, state]) {
+function runUntil([index, activity]) {
   const test = window.__fish;
-  for (let i = 0; i < 20000 && test.fish.mind.fish[index].state !== state; i++) test.frame(1 / 60, false);
+  for (let i = 0; i < 20000 && test.fish.mind.fish[index].activity.name !== activity; i++)
+    test.frame(1 / 60, false);
 }
 
 /**
@@ -98,8 +99,8 @@ async function plot(page) {
 async function setScene(page) {
   if (run === 'close')
     await page.evaluate(([i, reach]) => window.__fish.setClose(i, reach), [fish, +option('reach', '0.13')]);
-  const state = option('until', '');
-  if (state) await page.evaluate(runUntil, [fish, state]);
+  const activity = option('until', '');
+  if (activity) await page.evaluate(runUntil, [fish, activity]);
   await advance(page, skip, false);
   if (run === 'feed') await page.evaluate(() => window.__fish.fish.feed(0.2, -0.2));
   if (option('startle', ''))
@@ -143,7 +144,7 @@ try {
   }
   const summary = await page.evaluate(() => ({
     triangles: window.__fish.fish.triangles,
-    states: window.__fish.fish.mind.fish.map((f) => f.state),
+    activities: window.__fish.fish.mind.fish.map((fish) => fish.activity.name),
   }));
   console.log(JSON.stringify(summary));
 } catch (error) {

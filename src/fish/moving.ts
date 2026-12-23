@@ -70,9 +70,10 @@ export class Moving {
   }
 
   /** Turn towards the wished heading; the body bends first and the turn follows. */
-  private turnBody(t: number, speed: number) {
+  private turnBody(time: number, speed: number) {
     const { fish } = this;
-    const { body, pose } = fish;
+    const { pose } = fish;
+    const { body } = fish.species;
     const { urgency } = fish.intent;
     const { wish, hovering } = this.steering;
     const lag = this.byUrgency(0.09, 0.05, 0.02);
@@ -101,18 +102,18 @@ export class Moving {
     const bank =
       -body.bank * clamp(fish.yawRate / (110 * RAD), -1.6, 1.6) * smooth(0.1, 0.7, speed) +
       fish.intent.roll * (hovering ? 1 : 0) +
-      fish.wander(5, t, 4.1) * 1.2 * RAD;
+      fish.wander(5, time, 4.1) * 1.2 * RAD;
     fish.roll = follow(fish.roll, bank, STEP, 0.22);
 
     // the eyes look where it is about to turn
-    const gaze = clamp(yawError * 0.4, -6 * RAD, 6 * RAD) + fish.wander(6, t, 1.9) * 2 * RAD;
+    const gaze = clamp(yawError * 0.4, -6 * RAD, 6 * RAD) + fish.wander(6, time, 1.9) * 2 * RAD;
     pose.eyeYaw = follow(pose.eyeYaw, gaze, STEP, 0.05);
   }
 
   /** Change the forward speed: by strokes, by gliding between them, or by braking. */
   private swim(speed: number): { gliding: boolean; braking: number } {
     const { fish } = this;
-    const { body } = fish;
+    const { body } = fish.species;
     const { urgency } = fish.intent;
     const { wish, hovering } = this.steering;
     const maxAccel = this.limit(LIMITS.accel) * 0.95;
@@ -148,11 +149,12 @@ export class Moving {
   /** Move through the water and with it, and notice when that leads nowhere. */
   private travel(mind: Mind) {
     const { fish } = this;
-    const { body, length } = fish;
+    const { length } = fish;
+    const { body } = fish.species;
     const { wish, hovering } = this.steering;
-    const t = mind.time;
+    const { time } = mind;
     // water moves the fish first; it answers about a third of a second later
-    const flow = water(fish.position, t + mind.waterLead);
+    const flow = water(fish.position, time + mind.waterLead);
     const yielding = body.surge * (fish.asleep ? 0.4 : 1) * (1 - fish.cover * 0.5);
     for (let i = 0; i < 3; i++) {
       this.drift[i] = follow(this.drift[i], wish.drift[i], STEP, 0.35);
@@ -165,7 +167,7 @@ export class Moving {
       (i) => old[i] + (nose[i] * fish.speed * length + this.drift[i] + this.pushed[i]) * STEP,
     ) as Vec3;
     // a slow rise and fall of about a millimetre per second
-    fish.position[1] += Math.cos((t * TAU) / 3.3 + fish.wanderPhases[8]) * 0.0012 * STEP;
+    fish.position[1] += Math.cos((time * TAU) / 3.3 + fish.wanderPhases[8]) * 0.0012 * STEP;
     mind.keepOut(fish);
 
     const hardlyMoved = dist(old, fish.position) < 0.04 * length * STEP * 10;

@@ -1,6 +1,7 @@
 // How a fish finds its way: towards the goal its behaviour has set, round rock and glass, and clear of
 // other fish. The result is a wish, which moving.ts carries out.
 import type { Vec3 } from '../tank';
+import { bestOf } from './choose';
 import type { Field, Wall } from './field';
 import type { Fish } from './fish';
 import type { Mind } from './mind';
@@ -62,10 +63,10 @@ export class Steering {
   }
 
   /** Hold a place: slide gently towards it and face the way the intent asks. */
-  private steerHover(t: number, toGoal: Vec3, away: Vec3) {
+  private steerHover(time: number, toGoal: Vec3, away: Vec3) {
     const { fish, wish } = this;
     const { length, intent } = fish;
-    this.headwayTime = t;
+    this.headwayTime = time;
     this.detour = null;
     const nose = fish.direction;
     const ahead = dot(toGoal, nose);
@@ -81,11 +82,11 @@ export class Steering {
       away,
       0.03,
     );
-    const face = intent.face ?? fish.yaw + fish.wander(0, t, 9) * 0.25;
+    const face = intent.face ?? fish.yaw + fish.wander(0, time, 9) * 0.25;
     wish.yaw =
       lost > 0.02 ? fish.yaw + mix(wrap(face - fish.yaw), wrap(yawOf(toGoal) - fish.yaw), lost) : face;
     if (lost > 0.3) wish.speed = Math.max(wish.speed, 0.35 * lost);
-    wish.pitch = intent.facePitch + fish.wander(1, t, 3.7) * 2 * RAD;
+    wish.pitch = intent.facePitch + fish.wander(1, time, 3.7) * 2 * RAD;
   }
 
   /**
@@ -95,20 +96,20 @@ export class Steering {
   private backOut(mind: Mind, away: Vec3): boolean {
     const { fish, wish } = this;
     const { length, intent } = fish;
-    const t = mind.time;
+    const { time } = mind;
     // easing into bed is slow on purpose
-    const easingIntoBed = intent.at === fish.nook;
+    const easingIntoBed = intent.at === fish.bed.nook;
     if (dist(fish.position, this.headwayAt) > 0.3 * length || intent.urgency > 1 || easingIntoBed) {
       this.headwayAt = [...fish.position];
-      this.headwayTime = t;
+      this.headwayTime = time;
     }
     // among the tentacles hardly moving is normal
-    if (t - this.headwayTime > NO_HEADWAY_SECONDS && !fish.livesInCoral) {
-      this.backingUntil = t + fish.range(1.2, 2.0);
-      this.headwayTime = t;
+    if (time - this.headwayTime > NO_HEADWAY_SECONDS && !fish.livesInCoral) {
+      this.backingUntil = time + fish.range(1.2, 2.0);
+      this.headwayTime = time;
       this.detour = null;
     }
-    if (t >= this.backingUntil) return false;
+    if (time >= this.backingUntil) return false;
     const rock = mind.fieldFor(fish).at(fish.position);
     const out = unit(add(rock.normal, fish.direction, -0.8));
     wish.speed = -0.35;
@@ -122,15 +123,15 @@ export class Steering {
   private steerTravel(mind: Mind, away: Vec3) {
     const { fish, wish } = this;
     const { length, intent } = fish;
-    const t = mind.time;
+    const { time } = mind;
     const toTarget = sub(this.nextPoint(mind), fish.position);
     const distance = len(toTarget);
     const nose = fish.direction;
     const { heading, room } = this.avoid(mind.fieldFor(fish), mind.walls, unit(toTarget), nose);
 
     const course = unit(add(heading, away, 0.9));
-    course[1] += fish.wander(2, t, 4.3) * 0.05;
-    const weave = fish.wander(3, t, 5.1) * fish.body.weave;
+    course[1] += fish.wander(2, time, 4.3) * 0.05;
+    const weave = fish.wander(3, time, 5.1) * fish.species.body.weave;
     wish.yaw = Math.hypot(course[0], course[2]) > 0.12 ? yawOf(course) + weave : fish.yaw;
     const rise = unit(course)[1];
     const maxPitch = this.steepest(Math.abs(toTarget[1]) / distance);
@@ -139,51 +140,56 @@ export class Steering {
     const turnToGo = Math.abs(wrap(wish.yaw - fish.yaw));
     const arrivalSpeed = intent.through ? 9 : 0.25 + (distance / length) * (intent.urgency ? 2.6 : 1.3);
     wish.speed =
-      Math.min(intent.speed * (1 + 0.18 * fish.wander(4, t, 6)), arrivalSpeed) *
+      Math.min(intent.speed * (1 + 0.18 * fish.wander(4, time, 6)), arrivalSpeed) *
       mix(1, 0.3, smooth(0.5, 2.0, turnToGo)) *
       (intent.urgency > 1 ? Math.max(room, 0.5) : room);
     const heightOff = toTarget[1] - nose[1] * distance;
     wish.drift = add([0, clamp(heightOff * 0.6, -0.25 * length, 0.25 * length), 0], away, 0.015);
   }
 
-  /** The goal itself, or if the way is blocked a point to go round by that sees both ends. */
+  /** The goal itself, or if the way is blocked a point to go round by. */
   private nextPoint(mind: Mind): Vec3 {
     const { fish } = this;
-    const { body, length } = fish;
-    const t = mind.time;
+    const { time } = mind;
     const goal = fish.intent.at;
     const distance = dist(goal, fish.position);
     // among the tentacles there is no way round, only the direct one
     const isInCoral = fish.livesInCoral && distance < 0.1;
-    if (distance <= 1.5 * length || isInCoral) {
+    if (distance <= 1.5 * fish.length || isInCoral) {
       this.detour = null;
       return goal;
     }
-    if (this.detour && (t > this.detourUntil || dist(fish.position, this.detour) < 0.7 * length))
-      this.detour = null;
+    const isRound = this.detour !== null && dist(fish.position, this.detour) < 0.7 * fish.length;
+    if (time > this.detourUntil || isRound) this.detour = null;
+    if (this.detour) return this.detour;
+
+    const isGoingToBed = goal === fish.bed.nook;
+    if (isGoingToBed || mind.fieldFor(fish).open(fish.position, goal, this.passage)) return goal;
+    const way = this.findDetour(mind, goal);
+    this.detour = way ?? mind.somewhere(fish, this.elbowRoom);
+    this.detourUntil = time + (way ? 4 : 1.2);
+    return this.detour;
+  }
+
+  /** The point that sees both ends and makes the shortest way round, or null. */
+  private findDetour(mind: Mind, goal: Vec3): Vec3 | null {
+    const { fish } = this;
     const field = mind.fieldFor(fish);
-    const radius = body.girth * length + body.clear * 0.6;
-    if (!this.detour && goal !== fish.nook && !field.open(fish.position, goal, radius)) {
-      let shortest = Infinity;
-      for (let i = 0; i < 20; i++) {
-        const point = mind.somewhere(fish, body.girth * length + body.clear);
-        const way = dist(fish.position, point) + dist(point, goal);
-        if (
-          way < shortest &&
-          field.open(fish.position, point, radius) &&
-          field.open(point, goal, radius * 0.7)
-        ) {
-          shortest = way;
-          this.detour = point;
-        }
-      }
-      this.detourUntil = t + 4;
-      if (!this.detour) {
-        this.detour = mind.somewhere(fish, body.girth * length + body.clear);
-        this.detourUntil = t + 1.2;
-      }
-    }
-    return this.detour ?? goal;
+    return bestOf(
+      20,
+      () => mind.somewhere(fish, this.elbowRoom),
+      (point) => -(dist(fish.position, point) + dist(point, goal)),
+      (point) =>
+        field.open(fish.position, point, this.passage) && field.open(point, goal, this.passage * 0.7),
+    );
+  }
+
+  /** Half the width of a gap that it swims through, and the clear distance it wants at a turn, in metres. */
+  private get passage() {
+    return this.fish.radius + this.fish.species.body.clear * 0.6;
+  }
+  private get elbowRoom() {
+    return this.fish.radius + this.fish.species.body.clear;
   }
 
   /**
@@ -193,9 +199,10 @@ export class Steering {
    */
   private avoid(field: Field, walls: Wall[], direct: Vec3, nose: Vec3): { heading: Vec3; room: number } {
     const { fish } = this;
-    const { body, length } = fish;
+    const { length, radius } = fish;
+    const { body } = fish.species;
     // a feeding fish dares to go closer
-    const caution = fish.state === 'feed' ? 0.25 : 1;
+    const caution = fish.activity.name === 'feed' ? 0.25 : 1;
     const reach = clamp(fish.speed * 0.5, 0.45, 2) * length;
     let heading = direct;
     let room = 1;
@@ -203,8 +210,8 @@ export class Steering {
       const probe = add(fish.position, nose, ahead * reach + 0.3 * length * (ahead ? 1 : 0));
 
       const rock = field.at(probe);
-      const comfort = body.clear * 2 + body.girth * length;
-      const gap = rock.distance - body.girth * length * 0.6;
+      const comfort = body.clear * 2 + radius;
+      const gap = rock.distance - radius * 0.6;
       if (gap < comfort) {
         // 0 at a comfortable distance, 1 when touching
         const closeness = clamp(1 - gap / comfort, 0, 1);
@@ -230,8 +237,8 @@ export class Steering {
   /** Largest climb or dive angle; `steepness` is 0 for a level goal, 1 for one overhead. */
   private steepest(steepness: number): number {
     const { fish } = this;
-    const { body } = fish;
-    const toBed = fish.intent.at === fish.nook || fish.intent.at === fish.door;
+    const { body } = fish.species;
+    const toBed = fish.intent.at === fish.bed.nook || fish.intent.at === fish.bed.door;
     // steep only when the goal is right above or below
     const extra = (toBed ? body.bedExtra : body.steepExtra) * smooth(0.65, 0.95, steepness);
     return body.pitch * (toBed ? body.bedTilt : 1) * (1 + extra);

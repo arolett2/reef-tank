@@ -50,7 +50,7 @@ function recordFish() {
   const note = (now, i, dt) => {
     const { p, yaw } = now[i];
     const record = log.per[i];
-    const state = allFish[i].state;
+    const state = allFish[i].activity.name;
     record.states[state] = (record.states[state] ?? 0) + 1;
     for (let axis = 0; axis < 3; axis++) {
       record.box[axis] = Math.min(record.box[axis], p[axis]);

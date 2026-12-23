@@ -1,6 +1,7 @@
 // The words of the behind-the-scenes tour: its nine steps with their controls. What a control does is in
 // actions.ts, under the same id.
 import type { CoralId } from '../coral/species';
+import type { ActivityName } from '../fish/activity';
 import { BUILD } from './build-up';
 import type { CloseUp, Step } from './step';
 
@@ -408,8 +409,8 @@ export function stepAtAddress(hash: string) {
   return Math.max(index, 0);
 }
 
-/** Plain words for what a fish's mind is doing, by the name of its state. */
-export const DOING: Record<string, string> = {
+/** Plain words for what a fish is doing. */
+export const DOING: Record<ActivityName, string> = {
   start: 'deciding',
   amble: 'wandering',
   dash: 'darting home',

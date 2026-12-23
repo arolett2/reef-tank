@@ -40,10 +40,10 @@ function trackTang(steps) {
       .map(([x, y, z, radius]) => Math.hypot(x - pose.x, y - pose.y, z - pose.z) - radius)
       .sort((a, b) => a - b)[0];
     return [
-      `${mind.time.toFixed(0)}s ${tang.state} left ${tang.secondsLeft.toFixed(1)}`,
+      `${mind.time.toFixed(0)}s ${tang.activity.name} left ${tang.secondsLeft.toFixed(1)}`,
       `at ${fixed([pose.x, pose.y, pose.z])} yaw ${pose.yaw.toFixed(2)}`,
-      `place ${fixed(tang.place)} nook ${fixed(tang.nook)} gap ${nearest.toFixed(3)}`,
-      `length ${tang.length.toFixed(3)} radius ${(tang.body.girth * tang.length).toFixed(3)}`,
+      `place ${fixed(tang.place)} nook ${fixed(tang.bed.nook)} gap ${nearest.toFixed(3)}`,
+      `length ${tang.length.toFixed(3)} radius ${tang.radius.toFixed(3)}`,
     ].join(' ');
   };
 

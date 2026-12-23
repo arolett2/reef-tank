@@ -12,8 +12,8 @@ import { Field, wallsOf, type MindWorld, type Wall } from './field';
 import { Fish } from './fish';
 import { eat, moveFood, type Flake, type Pinch } from './food';
 import { flee } from './fright';
-import { formSchool, moveSchool, newSlot, type School } from './lives/school';
-import { sleep } from './night';
+import { findSlot, formSchool, moveSchool, type School } from './lives/school';
+import { findBed, sleep } from './night';
 import { POSE_CHANNELS, type Pose } from './pose';
 import type { Lengths } from './species/species';
 import { TAU, add, clamp, dist, dot, forward, randomNumbers } from './vec';
@@ -61,10 +61,8 @@ export class Mind {
   constructor(
     readonly world: MindWorld,
     readonly seed = 1,
-    start = 0,
   ) {
     const { size, host, solids, stock } = world;
-    this.time = start;
     this.random = randomNumbers(seed * 6151 + 3);
     this.room = roomIn(size);
     this.walls = wallsOf(size);
@@ -112,7 +110,7 @@ export class Mind {
     const { host } = this.world;
     fish.yaw = fish.random() * TAU;
     if (fish.school) {
-      newSlot(this, fish, fish.school);
+      fish.slot = findSlot(this, fish, fish.school);
       fish.position = add(fish.school.centre, fish.slot);
       fish.yaw = Math.PI + fish.range(-0.6, 0.6);
     } else if (fish.species.habits.home === 'rock') {
@@ -124,7 +122,7 @@ export class Mind {
         host.at[2] + 0.02 - 0.05 * fish.rank,
       ];
     }
-    fish.nook = this.findNook(fish);
+    fish.bed = findBed(this, fish);
     this.keepOut(fish);
     fish.intent.at = [...fish.position];
     Object.assign(fish.pose, {
@@ -145,7 +143,7 @@ export class Mind {
 
   /** Distance that a likes to keep from b, in metres. */
   spacing(a: Fish, b: Fish) {
-    const hungry = a.state === 'feed';
+    const hungry = a.activity.name === 'feed';
     if (a.species === b.species) {
       if (a.school) return a.length * (hungry ? 0.7 : a.school.alarm > 0.3 ? 0.85 : 1.25);
       if (a.livesInCoral) return a.shiverWant || b.shiverWant ? 0.03 : 0.045;
@@ -175,69 +173,19 @@ export class Mind {
   }
 
   /** The point itself, or if it is too close to something solid, one nearby that is not. */
-  free(fish: Fish, point: Vec3, room = fish.body.girth * fish.length + 0.004): Vec3 {
+  free(fish: Fish, point: Vec3, room = fish.radius + 0.004): Vec3 {
     const field = this.fieldFor(fish);
     for (let i = 0; i < 4; i++) {
       const solid = field.at(point);
       if (solid.distance < room) point = add(point, solid.normal, room - solid.distance);
     }
     const { width, depth, water } = this.world.size;
-    const margin = fish.body.wall * 0.6 + fish.length * 0.3;
+    const margin = fish.species.body.wall * 0.6 + fish.length * 0.3;
     return [
       clamp(point[0], -width / 2 + margin, width / 2 - margin),
       clamp(point[1], SAND_DEPTH + 0.02 + fish.length * 0.2, water - 0.03 - fish.length * 0.2),
       clamp(point[2], -depth + margin, -margin),
     ];
-  }
-
-  /** A sheltered place to sleep: close to rock, low, not shared. Also sets the fish's `door`. */
-  findNook(fish: Fish): Vec3 {
-    const { host } = this.world;
-    if (fish.livesInCoral) return host.at;
-    const wantedGap = fish.species.habits.bedGap;
-    let best = -1e9;
-    let nook: Vec3 = [fish.range(-this.room.side(0.2), this.room.side(0.2)), 0.12, this.room.back(0.08)];
-    for (let i = 0; i < 900; i++) {
-      const point = this.somewhere(fish, wantedGap * 0.8);
-      if (dist(point, host.at) < host.radius + 0.06 + fish.length * 0.5) continue;
-      const score = this.scoreNook(fish, point, wantedGap);
-      if (score <= best) continue;
-      const door = this.findDoor(fish, point);
-      if (door) {
-        best = score;
-        nook = point;
-        fish.door = door;
-      }
-    }
-    return nook;
-  }
-
-  private scoreNook(fish: Fish, point: Vec3, wantedGap: number): number {
-    let score =
-      -Math.abs(this.rock.at(point).distance - wantedGap) * 30 - point[1] * 1.5 + fish.random() * 0.15;
-    // enclosed is better than exposed
-    const around: Vec3[] = [
-      [0.05, 0, 0],
-      [-0.05, 0, 0],
-      [0, 0, 0.05],
-      [0, 0, -0.05],
-    ];
-    for (const offset of around) if (this.rockAndHost.at(add(point, offset)).distance < 0.03) score += 0.25;
-    for (const other of this.fish) {
-      const hasNook = other.id < fish.id && !other.livesInCoral;
-      if (hasNook && dist(other.nook, point) < 0.09) score -= 3;
-    }
-    return score;
-  }
-
-  /** There must be a way in from open water: a point above the rocks that sees the nook. */
-  private findDoor(fish: Fish, nook: Vec3): Vec3 | null {
-    const radius = fish.body.girth * fish.length * 0.9;
-    for (let i = 0; i < 10; i++) {
-      const entry = this.somewhere(fish, 0.06);
-      if (entry[1] > this.room.below(0.28) && this.rockAndHost.open(entry, nook, radius)) return entry;
-    }
-    return null;
   }
 
   /** Hard limits for snout, middle and tail; continuous, so it never shows as a jump. */
@@ -248,7 +196,7 @@ export class Mind {
     const probes: [number, number][] = [
       [0.46, 0.035],
       [-0.42, 0.07],
-      [0, fish.body.girth],
+      [0, fish.species.body.girth],
     ];
     for (let pass = 0; pass < 2; pass++)
       for (const [along, radius] of probes) {
@@ -277,7 +225,7 @@ export class Mind {
     if (this.dropping.length > 3) this.dropping.shift();
     this.fedAt = this.time;
     for (const fish of this.fish) {
-      if (fish.noticesFoodAt < 0 && !fish.asleep)
+      if (fish.noticesFoodAt === null && !fish.asleep)
         fish.noticesFoodAt = this.time + 0.7 + fish.range(...fish.species.habits.notice);
       fish.hunger = Math.round(fish.range(...fish.species.habits.appetite));
     }
@@ -300,7 +248,7 @@ export class Mind {
 
   /** True while anybody is still busy with food. */
   get feeding() {
-    return this.dropping.length > 0 || this.fish.some((fish) => fish.state === 'feed');
+    return this.dropping.length > 0 || this.fish.some((fish) => fish.activity.name === 'feed');
   }
 
   // ------------------------------------------------------------ clock
@@ -347,7 +295,7 @@ export class Mind {
     fish.cover = 0;
     if (flee(this, fish)) return;
     if (sleep(this, fish)) return;
-    if (fish.noticesFoodAt > 0 && this.time > fish.noticesFoodAt && eat(this, fish, THINK_STEP)) return;
+    if (fish.noticesFoodAt !== null && this.time > fish.noticesFoodAt && eat(this, fish)) return;
     fish.species.day(this, fish);
   }
 
@@ -366,7 +314,7 @@ export class Mind {
       const distance = dist(p, at);
       if (distance > reach) continue;
       const nose = forward(pose.yaw, pose.pitch);
-      const girth = fish.body.girth * fish.length * fish.body.parts;
+      const girth = fish.radius * fish.species.body.parts;
       for (const [along, share] of BODY_SPHERES)
         found.push({
           // the small extra keeps the spheres of one fish in order, middle first

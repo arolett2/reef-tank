@@ -147,6 +147,6 @@ export function labelMoods(tags: Tags, fish: World['fish']) {
       fish.spots[i].moving!()
         .clone()
         .add(new THREE.Vector3(0, one.length * 0.42, 0));
-    tags.add('', above, { inWater: true, say: () => DOING[one.state] ?? one.state });
+    tags.add('', above, { inWater: true, say: () => DOING[one.activity.name] });
   });
 }

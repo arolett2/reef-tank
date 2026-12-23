@@ -1,5 +1,6 @@
 // Draws where the fish went and how fast, for judging their movement: a front view, a view from
 // above, and the speed of each fish over time.
+import type { ActivityName } from '../fish/activity';
 import type { Mind } from '../fish/mind';
 
 /** Steps of the simulation in a second. */
@@ -9,7 +10,7 @@ export const STEPS_PER_SECOND = 60;
 export interface Sample {
   place: readonly number[];
   speed: number;
-  state: string;
+  activity: ActivityName;
 }
 
 interface PlotOptions {
@@ -164,8 +165,8 @@ function drawSpeed(
   g.fillText(name, CHARTS.left, base - height * 0.72);
   g.globalAlpha = 0.6;
   g.font = '10px system-ui';
-  track.forEach(({ state }, i) => {
-    if (state !== track[i - 1]?.state) g.fillText(state, timeX(i), base + 11);
+  track.forEach(({ activity }, i) => {
+    if (activity !== track[i - 1]?.activity) g.fillText(activity, timeX(i), base + 11);
   });
   g.restore();
 }

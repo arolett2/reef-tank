@@ -67,10 +67,12 @@ src/
     The simulation, without three.js:
     mind.ts              the whole tank: clock, events, places, and what each fish does next
     fish.ts              one fish: where it is, what it wants, what it remembers
+    activity.ts          everything a fish can be doing, with the numbers each activity needs
+    choose.ts            how a fish picks a place: the best of some random ones
     steering.ts          finds the way to its goal, round rock, glass and other fish
     moving.ts            turns and drives the body; fins.ts beats the fins that go with it
     field.ts             the solids as fish feel them
-    food.ts, fright.ts, night.ts    eating, fleeing, sleeping
+    food.ts, fright.ts, night.ts    eating, fleeing, going to bed
     lives/               three ways to spend a day: coral.ts, grazing.ts, school.ts
     species/             one file per fish, and index.ts, the list
     drawing/             turns the simulation's numbers into bent, coloured meshes

@@ -21,7 +21,7 @@ function live(mind: Mind, seconds: number) {
   const states = new Set<string>();
   for (let i = 0; i < seconds * 60; i++) {
     mind.step();
-    states.add(tang.state);
+    states.add(tang.activity.name);
     expect(insideTank(size, ...tang.position, 0.005)).toBe(true);
   }
   return states;

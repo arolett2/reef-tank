@@ -139,8 +139,8 @@ function followClosely(camera: THREE.PerspectiveCamera, fish: FishPart, index: n
 function recordTracks({ mind }: FishPart) {
   const tracks: Sample[][] = mind.fish.map(() => []);
   const record = () => {
-    mind.fish.forEach(({ position, speed, state }, i) =>
-      tracks[i].push({ place: [...position], speed, state }),
+    mind.fish.forEach(({ position, speed, activity }, i) =>
+      tracks[i].push({ place: [...position], speed, activity: activity.name }),
     );
   };
   return { tracks, record };

@@ -194,7 +194,7 @@ test.each([
     mind.step();
     const now = mind.time - start;
     for (const fish of mind.fish) {
-      const feeding = fish.state === 'feed';
+      const feeding = fish.activity.name === 'feed';
       if (feeding) began[fish.id] = Math.min(began[fish.id], now);
       const atFood =
         feeding &&
@@ -224,7 +224,7 @@ test('a fright sends fish off quickly, within the escape limits, and they calm d
   for (let i = 0; i < 120; i++) {
     mind.step();
     for (const fish of mind.fish) {
-      if (fish.state === 'escape' && !fled.has(fish.id)) fled.set(fish.id, mind.time - start);
+      if (fish.activity.name === 'escape' && !fled.has(fish.id)) fled.set(fish.id, mind.time - start);
       topSpeed = Math.max(topSpeed, fish.speed);
       fastestTurn = Math.max(fastestTurn, Math.abs(fish.yawRate));
       fastestAccel = Math.max(fastestAccel, Math.abs(fish.speed - lastSpeed[fish.id]) / STEP);
@@ -250,7 +250,7 @@ test('at night they settle, and wake again', () => {
   expect(Math.max(...mind.fish.map((fish) => Math.abs(fish.speed)))).toBeLessThan(0.8);
   mind.feed(0, -0.2);
   pass(mind, 10);
-  expect(mind.fish.every((fish) => fish.state !== 'feed')).toBe(true);
+  expect(mind.fish.every((fish) => fish.activity.name !== 'feed')).toBe(true);
   mind.setNight(0);
   pass(mind, 40);
   expect(mind.fish.some((fish) => fish.asleep)).toBe(false);

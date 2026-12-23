@@ -161,8 +161,8 @@ test('a second species that schools lives as a school of its own', () => {
   let atHost = 0;
   const mind = live(world, ({ fish: everyone, hostBall, night, time }) => {
     if (night || time > 8 * 60) return; // by day only, and not while they get up again
-    for (const { kind, state, position, school: own } of everyone) {
-      if (kind !== 'anthias' || state === 'feed') continue;
+    for (const { kind, activity, position, school: own } of everyone) {
+      if (kind !== 'anthias' || activity.name === 'feed') continue;
       looks++;
       if (dist(position, own!.centre) < 0.25) withSchool++;
       const [x, y, z, radius] = hostBall;
