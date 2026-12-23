@@ -62,7 +62,10 @@ const DRAWN_WITHIN = 0.62;
 /** Most cups drawn at once for each kind, with the full and with the light model. */
 const FULL_CAP = 1600;
 const LIGHT_CAP = 14000;
-/** Width of a cup in metres. The full model is only worth it where that is over so many pixels. */
+/**
+ * Width of a cup in metres, in the coral's own space. The full model is only worth it where that is over
+ * so many pixels.
+ */
 const CUP_WIDTH = 0.0014;
 const FULL_PIXELS = 20;
 /** Cups stand out from the skin, so they show a little beyond the coral's outline (see NearView). */
@@ -290,8 +293,11 @@ export function cupField(cups: Cups, colony: THREE.Object3D, makeMaterial: (cup:
   return {
     update(camera: THREE.PerspectiveCamera) {
       if (!nearView.follow(camera)) return;
-      sort(nearView.inCoral(DRAWN_WITHIN), distanceAtPixels(camera, CUP_WIDTH, FULL_PIXELS));
+      // Cups shrink with their coral, so a width in its space gives a distance in its space.
+      const fullWithin = distanceAtPixels(camera, CUP_WIDTH, FULL_PIXELS);
+      sort(nearView.inCoral(DRAWN_WITHIN), fullWithin);
     },
+    /** Forgets the view as well, so that `update` brings them back even if the eye has not moved. */
     hide() {
       for (const { mesh } of batches) mesh.visible = false;
       nearView.forget();
