@@ -1,9 +1,10 @@
-node_modules/
 node_modules
 dist/
 artifacts/
 reference/private/
 assets/src-cache/
+assets/rock/cache/
+assets/sand/cache/
 *.blend1
 .DS_Store
 __pycache__/

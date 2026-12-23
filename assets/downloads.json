@@ -40,44 +40,14 @@
   "url": "https://3d-api.si.edu/content/document/3d_package:4313ff92-0816-476e-aa74-46f296f10074/p0-Part-100k-4096.glb"
  },
  {
-  "name": "hyacinthus FULL",
-  "url": "https://3d-api.si.edu/content/document/3d_package:fb975479-5faf-4ab7-aaae-6fad92f7fd55/resources/usnm_251-full_resolution-obj_std.zip",
-  "bytes": 669892475
- },
- {
   "name": "coral_gravel diff",
   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_gravel/coral_gravel_diff_4k.jpg",
   "bytes": 12133953
  },
  {
-  "name": "coral_gravel nor_gl",
-  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_gravel/coral_gravel_nor_gl_4k.jpg",
-  "bytes": 19920020
- },
- {
-  "name": "coral_gravel arm",
-  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_gravel/coral_gravel_arm_4k.jpg",
-  "bytes": 4979366
- },
- {
-  "name": "coral_gravel disp",
-  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_gravel/coral_gravel_disp_4k.jpg",
-  "bytes": 2875552
- },
- {
   "name": "coral_ground_02 diff",
   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_ground_02/coral_ground_02_diff_4k.jpg",
   "bytes": 9219183
- },
- {
-  "name": "coral_ground_02 nor_gl",
-  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_ground_02/coral_ground_02_nor_gl_4k.jpg",
-  "bytes": 14850632
- },
- {
-  "name": "coral_ground_02 arm",
-  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/coral_ground_02/coral_ground_02_arm_4k.jpg",
-  "bytes": 4683521
  },
  {
   "name": "coral_ground_02 disp",
