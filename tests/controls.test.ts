@@ -41,10 +41,12 @@ function stand({ size, views }: TankDefinition) {
   const lean = new LeanIn(camera, canvas as unknown as HTMLElement, size, views.wide);
   const { eye, target, fov } = views.wide;
   lean.jump(eye, target, fov);
+  let time = 0;
   /** Lets the camera glide for `seconds`, and calls `check` after every frame. */
   const wait = (seconds: number, check = () => {}) => {
     for (let frame = 1; frame <= seconds * 60; frame++) {
-      lean.update(1 / 60, frame / 60);
+      time += 1 / 60;
+      lean.update(1 / 60, time);
       check();
     }
   };
@@ -95,6 +97,15 @@ describe.each(Object.entries(TANKS))('standing in front of the tank "%s"', (_, t
       expect(lean.eye.distanceTo(home)).toBeGreaterThan(0.1);
     },
   );
+
+  it('the picture does not jump when a hand comes back after a rest', () => {
+    const { camera, canvas, wait } = stand(tank);
+    wait(20);
+    const before = camera.position.clone();
+    canvas.send('wheel', canvas.clientWidth / 2, canvas.clientHeight / 2, { deltaY: 0 });
+    wait(1 / 60);
+    expect(camera.position.distanceTo(before)).toBeLessThan(0.003);
+  });
 
   it('leaning in stops at the glass, and leaning out stops too', () => {
     const { lean, wait } = stand(tank);

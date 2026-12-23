@@ -34,6 +34,8 @@ export const CLOSE_FOV = 30;
 const NEAREST = 0.05;
 const FARTHEST = 1.9;
 const LOWEST = 0.06;
+/** Seconds without a hand on the controls until the sway has its full size. */
+const SWAY_AFTER = 6;
 /**
  * Leaning scales the distance to a plane this far behind the glass, so it slows down before the
  * glass.
@@ -65,7 +67,9 @@ export class LeanIn {
   /** False while something else holds the camera. */
   enabled = true;
   /** Seconds since the visitor last did something. */
-  idle = 0;
+  private idle = 0;
+  /** How much of the sway there is now: 0 none, 1 all of it. */
+  private swaying = 0;
   /** The moving thing the camera follows, if any. */
   following: Spot | null = null;
   spots: Spot[] = [];
@@ -73,7 +77,7 @@ export class LeanIn {
   onFocus: (name: string | null) => void = () => {};
   /**
    * Called with the ray of a click, in the water. Return true to keep the click from choosing a
-   * spot.
+   * spot. Only the fish's test page (src/dev) sets it, to drop food where one clicks.
    */
   onClick: (origin: THREE.Vector3, dir: THREE.Vector3) => boolean = () => false;
 
@@ -285,7 +289,9 @@ export class LeanIn {
     this.eye.lerp(this.wantEye, ease);
     this.target.lerp(this.wantTarget, ease);
     this.fov += (this.wantFov - this.fov) * ease;
-    this.apply(t, sway * Math.min(this.idle / 6, 1));
+    const wantSwaying = sway * Math.min(this.idle / SWAY_AFTER, 1);
+    this.swaying += (wantSwaying - this.swaying) * ease;
+    this.apply(t, this.swaying);
   }
 
   /** Sets the camera. The sway grows with distance from the glass. */
