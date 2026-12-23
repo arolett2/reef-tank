@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import rocks from '../public/assets/rock/rock.json';
+import rockInfo from '../public/assets/rock/rock.json';
 import { plantCorals } from '../src/coral/plant';
 import { ReefLights } from '../src/render/water';
 import { buildReef } from '../src/scene/aquascape';
@@ -41,7 +41,7 @@ const crumb = () => new THREE.BoxGeometry(0.01, 0.01, 0.01);
 
 /** The balls of a rock as one shape, or a crumb for anything else. */
 function shapeOf(base: string) {
-  const rock = rocks.pieces.find(({ id }) => base === `assets/rock/${id}`);
+  const rock = rockInfo.pieces.find(({ id }) => base === `assets/rock/${id}`);
   if (!rock) return crumb();
   const balls = rock.spheres.map(([x, y, z, radius]) =>
     new THREE.SphereGeometry(radius, 8, 6).translate(x, y, z),
@@ -89,14 +89,18 @@ async function buildTank({ size, lamp, rocks, host, corals }: TankDefinition) {
   return { reef, planted };
 }
 
-/** Whether a ball lies wholly in the water, `gap` metres from the glass. Its lower part may be in the sand. */
-function isUnderWater({ width, depth, water }: TankSize, [x, y, z, radius]: Ball, gap = 0.01) {
-  const side = Math.abs(x) + radius;
-  return side < width / 2 - gap && y + radius < water && z + radius < -gap && z - radius > gap - depth;
+/** Rocks and corals leave at least this much water at the glass, in metres. */
+const GLASS_GAP = 0.01;
+
+/** Whether a ball ends below the surface and away from the glass. Its lower part may be in the sand. */
+function isUnderWater({ width, depth, water }: TankSize, [x, y, z, radius]: Ball) {
+  const reach = radius + GLASS_GAP;
+  return Math.abs(x) + reach < width / 2 && z + reach < 0 && z - reach > -depth && y + radius < water;
 }
 
 describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) => {
   const { width, depth, height } = tank.size;
+  const saved = savedReefs[`./solids/${tankId}.json`]?.solids ?? [];
   let built: Awaited<ReturnType<typeof buildTank>>;
   beforeAll(async () => {
     built = await buildTank(tank);
@@ -105,7 +109,6 @@ describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) =
   test('the saved reef is the one in the definition', () => {
     const { reef, planted } = built;
     const balls = [...reef.solids, ...planted.solids];
-    const saved = savedReefs[`./solids/${tankId}.json`]?.solids ?? [];
     const isNear = ([x, , z]: Ball, i: number) => Math.hypot(x - saved[i][0], z - saved[i][2]) < 0.008;
     expect(
       saved.length === balls.length && balls.every(isNear),
@@ -117,8 +120,7 @@ describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) =
     // The host is soft and has no balls of its own, so the ball round it is looked at instead.
     const { centre, radius } = built.planted.colonies[0];
     const host: Ball = [centre.x, centre.y, centre.z, radius];
-    const balls = [...savedReefs[`./solids/${tankId}.json`].solids, host];
-    expect(balls.filter((ball) => !isUnderWater(tank.size, ball))).toEqual([]);
+    expect([...saved, host].filter((ball) => !isUnderWater(tank.size, ball))).toEqual([]);
   });
 
   test('equipment hangs on its pane', () => {
