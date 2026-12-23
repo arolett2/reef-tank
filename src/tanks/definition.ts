@@ -27,6 +27,9 @@ export interface TankDefinition {
   /** Order matters: it decides the random numbers each fish gets. */
   fish: FishGroup[];
   equipment: EquipmentPlace[];
-  /** `wide` is the opening view; the others are for screenshots (?view=name). */
+  /**
+   * `wide` is the opening view; the others are for screenshots (?view=name). One that shows a coral
+   * is named after its species, such as `torch` or `torch-close`.
+   */
   views: { wide: View; [name: string]: View };
 }

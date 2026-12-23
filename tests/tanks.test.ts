@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import rockInfo from '../public/assets/rock/rock.json';
 import { plantCorals } from '../src/coral/plant';
+import { CORALS } from '../src/coral/species';
 import { ReefLights } from '../src/render/water';
 import { buildReef } from '../src/scene/aquascape';
 import { buildHardware } from '../src/scene/hardware';
@@ -99,6 +100,9 @@ function isUnderWater({ width, depth, water }: TankSize, [x, y, z, radius]: Ball
   return Math.abs(x) + reach < width / 2 && z + reach < 0 && z - reach > -depth && y + radius < water;
 }
 
+/** A view may look past the middle of its coral by this much, in metres: a colony is some 10 cm wide. */
+const VIEW_MISS = 0.06;
+
 describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) => {
   const { width, depth, height } = tank.size;
   const saved = savedReefs[`./solids/${tankId}.json`]?.solids ?? [];
@@ -159,6 +163,22 @@ describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) =
     for (const { eye, target } of Object.values(tank.views)) {
       expect(eye[2]).toBeGreaterThan(tank.size.glass);
       expect(insideTank(tank.size, ...target)).toBe(true);
+    }
+  });
+
+  test('a view named after a coral looks at one', () => {
+    // Seen from above, because heights are not right here.
+    const fromAbove = ([x, , z]: readonly number[]) => new THREE.Vector3(x, 0, z);
+    const { spots } = built.planted;
+    for (const [name, { eye, target }] of Object.entries(tank.views)) {
+      const [species] = name.split('-');
+      if (!(species in CORALS)) continue;
+      const towards = fromAbove(target).sub(fromAbove(eye)).normalize();
+      const lineOfSight = new THREE.Ray(fromAbove(eye), towards);
+      const misses = spots
+        .filter(({ kind }) => kind === species)
+        .map(({ at }) => lineOfSight.distanceToPoint(fromAbove(at.toArray())));
+      expect(Math.min(...misses), `${name} should show ${species}`).toBeLessThan(VIEW_MISS);
     }
   });
 });
