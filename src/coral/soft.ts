@@ -1,10 +1,9 @@
 /**
- * Fleshy corals with no skeleton, such as zoanthids and mushroom corals: how they move, close at
- * night and lie over the rock. The colours of each species are in src/coral/species.
+ * Fleshy corals with no skeleton, such as zoanthids and mushroom corals: how they move and close at
+ * night. The colours of each species are in src/coral/species.
  */
 import * as THREE from 'three/webgpu';
 import {
-  Fn as FnTyped,
   attribute,
   float,
   mix,
@@ -23,128 +22,15 @@ import {
 } from 'three/tsl';
 import { flow, waterVelocity } from '../life-flow';
 import { living, pigment } from '../render/living-material';
-import { tune } from '../render/stage';
-import { EVERYONE, MIRRORS, VIEWER } from '../render/layers';
+import { Fn, type ShaderNode } from '../render/tsl';
 import type { ReefLights } from '../render/water';
 import type { HeightAt, Seat } from '../scene/aquascape';
-import type { Ball, Frame, TankContext } from '../scene/part';
-import { loadBlob } from '../util/blob';
-import { loadPair, type Pair, type Piece } from '../util/glb';
+import type { Frame, TankContext } from '../scene/part';
+import type { Piece } from '../util/glb';
+import { loadColonyFiles, standColony } from './colony';
+import { drape } from './drape';
 import { night } from './polyps';
 import type { Colony, CoralModel } from './species/species';
-
-// three's types for TSL are incomplete, so shader nodes are `any` here; the shader compiler checks
-// them.
-const Fn = FnTyped as any;
-
-/** Within this many metres of a coral's surface the detailed model is drawn. */
-const CLOSE_UP = 0.75;
-
-/**
- * Three passes of a 3 x 3 average over a square grid, the middle counting double. Edges use
- * what is there.
- */
-function smoothGrid(heights: Float32Array, n: number) {
-  for (let pass = 0; pass < 3; pass++) {
-    const source = heights.slice();
-    for (let j = 0; j < n; j++)
-      for (let i = 0; i < n; i++) {
-        let sum = 0;
-        let total = 0;
-        for (let dj = -1; dj <= 1; dj++)
-          for (let di = -1; di <= 1; di++) {
-            const y = j + dj;
-            const x = i + di;
-            if (y < 0 || x < 0 || y >= n || x >= n) continue;
-            const weight = dj || di ? 1 : 2;
-            sum += source[y * n + x] * weight;
-            total += weight;
-          }
-        heights[j * n + i] = sum / total;
-      }
-  }
-}
-
-/**
- * Measures the rock under a geometry's footprint on an n x n grid. Returns its smoothed height
- * above the coral's own origin, in the coral's space.
- */
-function rockUnder(
-  first: THREE.BufferGeometry,
-  object: THREE.Object3D,
-  under: HeightAt,
-  n: number,
-): HeightAt {
-  first.computeBoundingBox();
-  const box = first.boundingBox!.clone();
-  const width = box.max.x - box.min.x;
-  const depth = box.max.z - box.min.z;
-  const heights = new Float32Array(n * n);
-  const point = new THREE.Vector3();
-  const scale = object.getWorldScale(new THREE.Vector3()).x;
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      point.set(box.min.x + (width * i) / (n - 1), 0, box.min.z + (depth * j) / (n - 1));
-      object.localToWorld(point);
-      // the mat follows the rock at most 3 cm down and 12 mm up
-      heights[j * n + i] = THREE.MathUtils.clamp((under(point.x, point.z) - point.y) / scale, -0.03, 0.012);
-    }
-  smoothGrid(heights, n);
-  // bilinear between the grid points
-  return (x, z) => {
-    const u = THREE.MathUtils.clamp((x - box.min.x) / width, 0, 0.9999) * (n - 1);
-    const v = THREE.MathUtils.clamp((z - box.min.z) / depth, 0, 0.9999) * (n - 1);
-    const i = u | 0;
-    const j = v | 0;
-    const a = u - i;
-    const b = v - j;
-    return (
-      (heights[j * n + i] * (1 - a) + heights[j * n + i + 1] * a) * (1 - b) +
-      (heights[(j + 1) * n + i] * (1 - a) + heights[(j + 1) * n + i + 1] * a) * b
-    );
-  };
-}
-
-/**
- * Lays a colony over uneven rock: heights are taken on a grid, smoothed, and added to the mesh.
- * Polyps ride along upright. Returns the same treatment for further versions of the model:
- * measuring the rock takes over a second, so it is done once and used for both.
- */
-function drape(first: THREE.BufferGeometry, object: THREE.Object3D, under: HeightAt, n = 29) {
-  const height = rockUnder(first, object, under, n);
-  const normal = new THREE.Vector3();
-  const lay = (geometry: THREE.BufferGeometry) => {
-    const positions = geometry.getAttribute('position');
-    const normals = geometry.getAttribute('normal');
-    const homes = geometry.getAttribute('home');
-    const step = 0.001; // for the slope, in metres
-    for (let i = 0; i < positions.count; i++) {
-      // A polyp is lifted as a whole, by the height at its middle; the mat follows the rock point
-      // by point.
-      const onPolyp = homes.getW(i) > 0.5;
-      const x = onPolyp ? homes.getX(i) : positions.getX(i);
-      const z = onPolyp ? homes.getZ(i) : positions.getZ(i);
-      const y = height(x, z);
-      if (!onPolyp) {
-        const slopeX = (height(x + step, z) - height(x - step, z)) / (2 * step);
-        const slopeZ = (height(x, z + step) - height(x, z - step)) / (2 * step);
-        normal
-          .set(
-            normals.getX(i) - slopeX * normals.getY(i),
-            normals.getY(i),
-            normals.getZ(i) - slopeZ * normals.getY(i),
-          )
-          .normalize();
-        normals.setXYZ(i, normal.x, normal.y, normal.z);
-      }
-      positions.setY(i, positions.getY(i) + y);
-      homes.setY(i, homes.getY(i) + y);
-    }
-    positions.needsUpdate = normals.needsUpdate = homes.needsUpdate = true;
-  };
-  lay(first);
-  return lay;
-}
 
 /**
  * Adds the attribute `home`. Every vertex learns which polyp it belongs to: xz of the polyp's
@@ -182,7 +68,10 @@ function findHomes(geometry: THREE.BufferGeometry) {
 
 /** How one species is coloured and how it moves. */
 export interface SoftLook {
-  colours(lights: ReefLights, inputs: SkinInputs): { color: any; glow: any; tissue: any };
+  colours(
+    lights: ReefLights,
+    inputs: SkinInputs,
+  ): { color: ShaderNode; glow: ShaderNode; tissue: ShaderNode };
   /** How far the water carries its loosest parts, in metres per m/s. */
   sway: number;
   /** How far it closes at night, 0-1: at least this much, and up to `varies` more by polyp. */
@@ -194,37 +83,37 @@ export interface SoftLook {
 /** What the colours are made from. */
 export interface SkinInputs {
   /** The whole of `color_1`, see soft(). */
-  own: any;
+  own: ShaderNode;
   /** Random number of the polyp. */
-  who: any;
+  who: ShaderNode;
   /** 0 at the mouth, 1 at the rim. */
-  r: any;
+  r: ShaderNode;
   /** Detail picture, centred on 0. */
-  detail: any;
+  detail: ShaderNode;
 }
 
 /**
  * Vertex shader. Slow, heavy flesh: rims lift and settle, lashes tremble. At night discs draw
  * in.
  */
-function softPosition({ sway, shutsAtNight }: SoftLook, previousTime: any) {
+function softPosition({ sway, shutsAtNight }: SoftLook, previousTime: ShaderNode) {
   const { least, varies } = shutsAtNight;
   return Fn(() => {
-    const soft = attribute('color_1', 'vec4') as any;
+    const soft = attribute('color_1', 'vec4') as ShaderNode;
     const looseness = soft.b.pow(1.6);
-    const world = (modelWorldMatrix as any).mul(vec4(positionGeometry, 1)).xyz;
+    const world = (modelWorldMatrix as ShaderNode).mul(vec4(positionGeometry, 1)).xyz;
     /** Position of the vertex at a moment in time. */
-    const at = (t: any) => {
-      const water = (waterVelocity as any)(world, t.sub(soft.r.mul(0.7)));
+    const at = (t: ShaderNode) => {
+      const water = (waterVelocity as ShaderNode)(world, t.sub(soft.r.mul(0.7)));
       const breathe = sin(t.mul(0.35).add(soft.r.mul(40))).mul(0.0004);
       const tremble = sin(t.mul(7).add(world.x.mul(900)).add(world.z.mul(700))).mul(0.00012);
       // Closing at night: the skirt folds up and in over the mouth, and the column shortens a
       // little. Polyps do not all keep the same hours.
-      const home = attribute('home', 'vec4') as any;
+      const home = attribute('home', 'vec4') as ShaderNode;
       const shut = home.w.mul(night).mul(varies ? soft.r.mul(varies).add(least) : float(least));
       const fold = smoothstep(0.3, 0.95, soft.g).mul(shut);
       const arm = positionGeometry.xz.sub(home.xz);
-      const shape: any = (vec3 as any)(
+      const shape: ShaderNode = (vec3 as ShaderNode)(
         arm.x.mul(fold.mul(0.74).oneMinus()),
         arm.length().mul(fold).mul(0.55).sub(shut.mul(soft.b).mul(0.0022)),
         arm.y.mul(fold.mul(0.74).oneMinus()),
@@ -239,17 +128,17 @@ function softPosition({ sway, shutsAtNight }: SoftLook, previousTime: any) {
 }
 
 /** Material of one version of the model. */
-function softMaterial(look: SoftLook, piece: Piece, lights: ReefLights, previousTime: any) {
+function softMaterial(look: SoftLook, piece: Piece, lights: ReefLights, previousTime: ShaderNode) {
   // r = thickness in cm, a = open to the light
-  const mask = varying(attribute('mask', 'vec4')) as any;
-  const own = varying(attribute('color_1', 'vec4')) as any;
+  const mask = varying(attribute('mask', 'vec4')) as ShaderNode;
+  const own = varying(attribute('color_1', 'vec4')) as ShaderNode;
   const thickness = mask.r.mul(10); // mm
   const who = own.r;
   const r = own.g;
-  const detail = piece.map ? (texture(piece.map).r as any).sub(0.5) : float(0);
+  const detail = piece.map ? (texture(piece.map).r as ShaderNode).sub(0.5) : float(0);
   const { color, glow, tissue } = look.colours(lights, { own, who, r, detail });
   const blotch = detail.mul(0.9).add(1);
-  const material: any = living({
+  const material: ShaderNode = living({
     color: color.mul(blotch),
     glow: glow.mul(blotch),
     tissue,
@@ -265,60 +154,6 @@ function softMaterial(look: SoftLook, piece: Piece, lights: ReefLights, previous
   return material;
 }
 
-/** The files of one species and what is made from them once, for all its colonies. */
-interface Loaded {
-  look: SoftLook;
-  model: Pair;
-  nearMaterial: any;
-  farMaterial: any;
-  spheres: Ball[];
-  /** Where its colonies stand: tells the loader how near the camera is to them. */
-  places: THREE.Vector3[];
-}
-
-/** Puts one colony in its seat; a mat is also laid over the rock there. */
-function plant(loaded: Loaded, seat: Seat, scale: number, rockHeight: HeightAt) {
-  const { look, model, nearMaterial, farMaterial, spheres, places } = loaded;
-  const object = new THREE.Group();
-  object.position.copy(seat.at);
-  object.rotation.copy(seat.turn);
-  object.scale.setScalar(scale);
-  const near = new THREE.Mesh(model.close.geometry, nearMaterial);
-  const far = new THREE.Mesh(model.mid.geometry, farMaterial);
-  for (const mesh of [near, far]) {
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    object.add(mesh);
-  }
-  near.layers.set(VIEWER);
-  object.updateMatrixWorld(true);
-  const lay = look.drape ? drape(model.mid.geometry, object, rockHeight) : null;
-  places.push(object.position);
-  model.whenFull((geometry) => {
-    findHomes(geometry);
-    lay?.(geometry);
-    near.geometry = geometry;
-  });
-
-  const box = new THREE.Box3().setFromObject(far);
-  const centre = box.getCenter(new THREE.Vector3());
-  const radius = box.getSize(new THREE.Vector3()).length() / 2;
-  return {
-    object,
-    centre,
-    radius,
-    solids: spheres.map(([x, y, z, r]): Ball => {
-      const middle = object.localToWorld(new THREE.Vector3(x, y, z));
-      return [middle.x, middle.y, middle.z, r * scale];
-    }),
-    seenFrom(camera: THREE.PerspectiveCamera) {
-      const close = !tune.light && camera.position.distanceTo(centre) < radius + CLOSE_UP;
-      near.visible = close;
-      far.layers.set(close ? MIRRORS : EVERYONE);
-    },
-  };
-}
-
 /**
  * A fleshy coral, as the `load` of its species. Its files are in assets/<folder>. The model carries
  * `color_1`: r = per-polyp random, g = centre 0 to rim and lashes 1, b = how freely it moves, a = 1
@@ -327,33 +162,27 @@ function plant(loaded: Loaded, seat: Seat, scale: number, rockHeight: HeightAt) 
 export const soft =
   (folder: string, look: SoftLook) =>
   async ({ lights, renderer }: TankContext): Promise<CoralModel> => {
-    const base = `assets/${folder}/${folder}`;
-    const places: THREE.Vector3[] = [];
-    const [model, { meta }] = await Promise.all([
-      loadPair(base, renderer, places),
-      loadBlob<{ layout: Record<string, { offset: number; shape: number[] }>; spheres: Ball[] }>(base),
-    ]);
+    const files = await loadColonyFiles(folder, renderer);
+    const { close, mid, whenFull } = files.model;
+    findHomes(mid.geometry);
+    whenFull(findHomes); // asked for before any colony is planted, so it is also done before
     /** Water time of the frame before, for motion vectors. */
     const previousTime = uniform(0);
-    findHomes(model.mid.geometry);
-    const loaded: Loaded = {
-      look,
-      model,
-      nearMaterial: softMaterial(look, model.close, lights, previousTime),
-      farMaterial: softMaterial(look, model.mid, lights, previousTime),
-      spheres: meta.spheres,
-      places,
+    const materials = {
+      near: softMaterial(look, close, lights, previousTime),
+      far: softMaterial(look, mid, lights, previousTime),
     };
 
+    // The colonies share the materials and so this clock: the first one called moves it on for all.
     let last = 0;
     const update = ({ time }: Frame) => {
       if (time === last) return;
       previousTime.value = last;
       last = time;
     };
-    return {
-      async plant(seat, scale, rockHeight): Promise<Colony> {
-        return { ...plant(loaded, seat, scale, rockHeight), update };
-      },
+    const plant = async (seat: Seat, scale: number, rockHeight: HeightAt): Promise<Colony> => {
+      const lay = look.drape ? drape(mid.geometry, seat, scale, rockHeight) : undefined;
+      return { ...standColony(files, materials, seat, scale, lay), update };
     };
+    return { plant };
   };

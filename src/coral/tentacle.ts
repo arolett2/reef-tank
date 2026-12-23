@@ -58,9 +58,11 @@ export function profileRadius(s: number) {
   );
 }
 
-/** A unit tube along the tentacle, bent and scaled in the vertex shader (see torch.ts).
- *  profile = (shaft fraction, metres back from the end, radius, normal tilt towards the tip).
- *  The second number is -1 on the shaft. The knob keeps its size on any length. */
+/**
+ * A unit tube along the tentacle, bent and scaled in the vertex shader (see torch.ts).
+ * profile = (shaft fraction, metres back from the end, radius, normal tilt towards the tip).
+ * The second number is -1 on the shaft. The knob keeps its size on any length.
+ */
 export function tentacleGeometry(shaftRings = 18, knobRings = 14, sides = 20) {
   const positions: number[] = [];
   const profile: number[] = [];

@@ -1,5 +1,6 @@
 import { mix, smoothstep, vec3 } from 'three/tsl';
 import { pigment } from '../../render/living-material';
+import type { ShaderNode } from '../../render/tsl';
 import type { ReefLights } from '../../render/water';
 import { soft, type SkinInputs } from '../soft';
 import type { CoralSpecies } from './species';
@@ -26,7 +27,7 @@ function colours(lights: ReefLights, { own, who, r, detail }: SkinInputs) {
   const disc = mix(vec3(0.62, 0.13, 0.05), vec3(0.58, 0.1, 0.15), smoothstep(0.3, 0.8, who));
   const skirt = mix(vec3(0.05, 0.34, 0.07), vec3(0.09, 0.3, 0.1), who);
   const top = mix(mix(mix(disc, vec3(0.035, 0.012, 0.03), ring), skirt, lash), vec3(0.42, 0.4, 0.1), mouth);
-  const color: any = mix(
+  const color: ShaderNode = mix(
     top,
     mix(
       mix(vec3(0.1, 0.045, 0.075), vec3(0.055, 0.045, 0.03), smoothstep(-0.12, 0.1, detail)),
@@ -35,10 +36,10 @@ function colours(lights: ReefLights, { own, who, r, detail }: SkinInputs) {
     ),
     stalk,
   );
-  const glow: any = pigment(lights, 'green')
+  const glow: ShaderNode = pigment(lights, 'green')
     .mul(lash.mul(1.1).add(mouth.mul(0.6)))
     .add(pigment(lights, 'orange').mul(lash.oneMinus().mul(ring.oneMinus()).mul(0.9)))
     .mul(stalk.oneMinus());
-  const tissue: any = color.mul(1.6).min(0.9);
+  const tissue: ShaderNode = color.mul(1.6).min(0.9);
   return { color, glow, tissue };
 }
