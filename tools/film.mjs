@@ -10,7 +10,7 @@ const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 }); await page.routeWebSocket(/.*/, () => {});
   page.on('pageerror', (e) => logs.push(e.message)); page.on('console', (m) => m.type() === 'error' && logs.push(m.text()));
-  await page.goto(`http://127.0.0.1:5340/?${opt('q', '')}`); await page.waitForFunction(() => window.__reef?.frames > 5, null, { timeout: 60000 });
+  await page.goto(`http://127.0.0.1:5340/?${opt('q', '')}`); await page.waitForFunction(() => window.__reef?.full && window.__reef.frames > 5, null, { timeout: 60000 });
   await page.evaluate((n) => { const m = n.match(/^s(\d+)(?:@([\d.]+))?$/); m ? window.__reef.setSpot(+m[1], undefined, m[2] ? +m[2] : undefined) : window.__reef.setView(n); }, opt('view', 'wide'));
   await page.evaluate(() => {
     const R = window.__reef, F = R.fish.mind.fish, S = window.__log = { n: 0, dt: [], per: F.map((f) => ({ kind: f.kind, TL: +f.TL.toFixed(3), dist: 0, vmax: 0, turn: 0, inRock: 0, close: 9, box: [9, 9, 9, -9, -9, -9], states: {} })) };

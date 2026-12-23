@@ -16,7 +16,7 @@ try {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && logs.push(`[${m.type()}] ${m.text()}`));
   page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
   await page.goto(`http://127.0.0.1:${opt('port', '5340')}/?${opt('q', '')}`);
-  await page.waitForFunction(() => window.__reef?.frames > 5, null, { timeout: 45000 });
+  await page.waitForFunction(() => window.__reef?.full && window.__reef.frames > 5, null, { timeout: 45000 });
   await page.evaluate((n) => { for (let i = 0; i < n; i++) window.__reef.fish.mind.step(); }, Math.round(Number(opt('lead', '0')) * 60)); // --lead 8: let the fish swim 8 s first
   await page.waitForTimeout(150); await page.evaluate(() => { const R = window.__reef, t = Number(new URLSearchParams(location.search).get('t') ?? NaN); if (R.torch && Number.isFinite(t)) R.torch.warm(R.renderer, t); }); // frozen time: let the tentacles make room for the fish where they are now
   for (const v of opt('views', 'wide').split(',')) {

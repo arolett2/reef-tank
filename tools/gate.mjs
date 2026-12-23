@@ -12,7 +12,7 @@ try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   await page.routeWebSocket(/.*/, () => {}); // swallow live reloads: someone may be editing while we measure
   page.on('console', (m) => m.type() === 'error' && logs.push(m.text())); page.on('pageerror', (e) => logs.push(e.message));
-  await page.goto(`http://127.0.0.1:${opt('port', '5340')}/?${opt('q', '')}`); await page.waitForFunction(() => window.__reef?.frames > 5, null, { timeout: 90000 }); await page.waitForTimeout(1500);
+  await page.goto(`http://127.0.0.1:${opt('port', '5340')}/?${opt('q', '')}`); await page.waitForFunction(() => window.__reef?.full && window.__reef.frames > 5, null, { timeout: 90000 }); await page.waitForTimeout(1500);
   const r = await page.evaluate(async ({ seconds, headed }) => {
     const R = window.__reef, { THREE, renderer, lean, renderFrame, pause } = R, q = renderer.backend.device.queue, out = [], spots = lean.spots.slice(0, 3);
     const keys = [[0, () => lean.home()], [0.12, () => lean.focus(spots[0])], [0.40, () => lean.focus(spots[1 % spots.length])], [0.66, () => lean.focus(spots[2 % spots.length])], [0.88, () => lean.home()]]; let k = 0;

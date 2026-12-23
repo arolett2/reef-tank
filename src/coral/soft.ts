@@ -4,19 +4,19 @@ import { flow, waterVelocity } from '../life-flow';
 import { living, pigment } from '../render/living-material';
 import type { ReefLights } from '../render/water';
 import { loadBlob } from '../util/blob';
-import { loadPieces } from '../util/glb';
+import { loadPair, type Piece } from '../util/glb';
 import { night } from './polyps';
 const Fn = FnT as any;
 
 export type SoftKind = 'zoanthid' | 'mushroom';
 /** Lays a colony over uneven rock: heights are taken on a grid, smoothed, and added to the mesh. Polyps ride along upright. */
-function drape(shapes: THREE.BufferGeometry[], o: THREE.Object3D, under: (x: number, z: number) => number, n = 29) {
-  const box = new THREE.Box3(); for (const g of shapes) { g.computeBoundingBox(); box.union(g.boundingBox!); }
+function drape(first: THREE.BufferGeometry, o: THREE.Object3D, under: (x: number, z: number) => number, n = 29) {
+  first.computeBoundingBox(); const box = first.boundingBox!.clone(); // measuring the rock takes over a second, so it is done once and used for both versions
   const wx = box.max.x - box.min.x, wz = box.max.z - box.min.z, H = new Float32Array(n * n), v = new THREE.Vector3(), scale = o.getWorldScale(new THREE.Vector3()).x;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { v.set(box.min.x + (wx * i) / (n - 1), 0, box.min.z + (wz * j) / (n - 1)); o.localToWorld(v); H[j * n + i] = THREE.MathUtils.clamp((under(v.x, v.z) - v.y) / scale, -0.030, 0.012); }
   for (let pass = 0; pass < 3; pass++) { const S = H.slice(); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let a = 0, w = 0; for (let q = -1; q <= 1; q++) for (let r = -1; r <= 1; r++) { const y = j + q, x = i + r; if (y < 0 || x < 0 || y >= n || x >= n) continue; const k = q || r ? 1 : 2; a += S[y * n + x] * k; w += k; } H[j * n + i] = a / w; } }
   const h = (x: number, z: number) => { const u = THREE.MathUtils.clamp((x - box.min.x) / wx, 0, 0.9999) * (n - 1), t = THREE.MathUtils.clamp((z - box.min.z) / wz, 0, 0.9999) * (n - 1), i = u | 0, j = t | 0, a = u - i, b = t - j; return (H[j * n + i] * (1 - a) + H[j * n + i + 1] * a) * (1 - b) + (H[(j + 1) * n + i] * (1 - a) + H[(j + 1) * n + i + 1] * a) * b; };
-  for (const g of shapes) {
+  const lay = (g: THREE.BufferGeometry) => {
     const P = g.getAttribute('position'), N = g.getAttribute('normal'), Q = g.getAttribute('home'), e = 0.001;
     for (let i = 0; i < P.count; i++) {
       const own = Q.getW(i) > 0.5, x = own ? Q.getX(i) : P.getX(i), z = own ? Q.getZ(i) : P.getZ(i), y = h(x, z);
@@ -24,22 +24,24 @@ function drape(shapes: THREE.BufferGeometry[], o: THREE.Object3D, under: (x: num
       P.setY(i, P.getY(i) + y); Q.setY(i, Q.getY(i) + y);
     }
     P.needsUpdate = N.needsUpdate = Q.needsUpdate = true;
-  }
+  };
+  lay(first); return lay;
 }
 
 /** Fleshy corals with no skeleton. color_1: r = per-polyp random, g = centre 0 to rim and lashes 1, b = how freely it moves, a = 1 on the side facing the light (disc and lashes), 0 on columns. */
-export async function loadSoft(name: SoftKind, lights: ReefLights) {
-  const base = `/assets/${name}/${name}`, [[close], [mid], blob] = await Promise.all([loadPieces(`${base}.glb`), loadPieces(`${base}-mid.glb`), loadBlob<any>(base)]);
+export async function loadSoft(name: SoftKind, lights: ReefLights, renderer: THREE.WebGPURenderer) {
+  const base = `/assets/${name}/${name}`, where = new THREE.Vector3(), [{ close, mid, whenFull }, blob] = await Promise.all([loadPair(base, renderer, where), loadBlob<any>(base)]);
   const tPrev = uniform(0);
   // Every vertex learns which polyp it belongs to: xz of the polyp's middle and the height of its disc. The mat between them (no "top side", no sway) stays on its own.
-  for (const p of [close, mid]) {
-    const P = p.geometry.getAttribute('position'), who = p.geometry.getAttribute('color_1'), sum = new Map<number, number[]>(), key = (i: number) => Math.round(who.getX(i) * 65535);
+  const settle = (geometry: THREE.BufferGeometry) => {
+    const P = geometry.getAttribute('position'), who = geometry.getAttribute('color_1'), sum = new Map<number, number[]>(), key = (i: number) => Math.round(who.getX(i) * 65535);
     for (let i = 0; i < P.count; i++) if (who.getW(i) > 0.5 && who.getY(i) < 0.62) { const q = sum.get(key(i)) ?? [0, 0, 0, 0]; q[0] += P.getX(i); q[1] += P.getY(i); q[2] += P.getZ(i); q[3]++; sum.set(key(i), q); }
     const home = new Float32Array(P.count * 4);
     for (let i = 0; i < P.count; i++) { const q = sum.get(key(i)), own = q && (who.getZ(i) > 0.002 || who.getW(i) > 0.5); home.set(own ? [q[0] / q[3], q[1] / q[3], q[2] / q[3], 1] : [P.getX(i), P.getY(i), P.getZ(i), 0], i * 4); }
-    p.geometry.setAttribute('home', new THREE.BufferAttribute(home, 4));
-  }
-  const make = (p: typeof close) => {
+    geometry.setAttribute('home', new THREE.BufferAttribute(home, 4));
+  };
+  settle(mid.geometry);
+  const make = (p: Piece) => {
     const mask = varying(attribute('mask', 'vec4')) as any, own = varying(attribute('color_1', 'vec4')) as any, mm = mask.r.mul(10), who = own.r, r = own.g, d = p.map ? (texture(p.map).r as any).sub(0.5) : float(0);
     let color: any, glow: any, tissue: any;
     if (name === 'zoanthid') {
@@ -76,7 +78,8 @@ export async function loadSoft(name: SoftKind, lights: ReefLights) {
     const o = new THREE.Group(); o.position.copy(at); o.rotation.copy(turn); o.scale.setScalar(scale);
     const near = new THREE.Mesh(close.geometry, mats[0]), far = new THREE.Mesh(mid.geometry, mats[1]);
     for (const m of [near, far]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; o.add(m); } near.layers.set(1); o.updateMatrixWorld(true);
-    if (under) drape([close.geometry, mid.geometry], o, under);
+    const lay = under ? drape(mid.geometry, o, under) : null;
+    where.copy(at); whenFull((g) => { settle(g); lay?.(g); near.geometry = g; });
     const box = new THREE.Box3().setFromObject(far), c = box.getCenter(new THREE.Vector3()), R = box.getSize(new THREE.Vector3()).length() / 2;
     return {
       object: o, centre: c, radius: R, solids: ((blob.meta as any).spheres as number[][]).map(([x, y, z, r]) => { const v = o.localToWorld(new THREE.Vector3(x, y, z)); return [v.x, v.y, v.z, r * scale] as [number, number, number, number]; }),

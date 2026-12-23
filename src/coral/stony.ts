@@ -3,7 +3,7 @@ import { attribute, float, mix, normalMap, positionGeometry, smoothstep, texture
 import { living, pigment } from '../render/living-material';
 import type { ReefLights } from '../render/water';
 import { loadBlob } from '../util/blob';
-import { loadPieces } from '../util/glb';
+import { loadPair } from '../util/glb';
 import { cupField, loadCups } from './cups';
 import { polypField, type PolypLook } from './polyps';
 
@@ -23,10 +23,10 @@ export const SKINS: Record<string, Skin> = {
 };
 
 /** A stony coral from a scan: colour comes from where flesh is (tips, valleys, thin edges), never from the museum photograph. */
-export async function loadStony(name: string, lights: ReefLights, over: Partial<Skin> = {}) {
+export async function loadStony(name: string, lights: ReefLights, renderer: THREE.WebGPURenderer, over: Partial<Skin> = {}) {
   const base = `/assets/${name}/${name}`, skin = { ...SKINS[name], ...over };
-  const [[close], [mid], blob] = await Promise.all([loadPieces(`${base}.glb`), loadPieces(`${base}-mid.glb`), loadBlob<any>(base)]);
-  close.geometry.computeBoundingBox(); const high = close.geometry.boundingBox!.max.y;
+  const where = new THREE.Vector3(), [{ close, mid, whenFull }, blob] = await Promise.all([loadPair(base, renderer, where), loadBlob<any>(base)]);
+  mid.geometry.computeBoundingBox(); const high = mid.geometry.boundingBox!.max.y;
   const spheres = (blob.meta as any).spheres as [number, number, number, number][];
   const make = (p: { map: THREE.Texture | null; normalMap: THREE.Texture | null }, given?: any) => {
     const mask = given ?? (varying(attribute('mask', 'vec4')) as any), mm = mask.r.mul(10), tip = smoothstep(0.08, 0.85, mask.g), pit = smoothstep(...(skin.pit ?? [0.15, 0.8] as const), mask.b), c = (v: RGB) => vec3(...v);
@@ -51,7 +51,7 @@ export async function loadStony(name: string, lights: ReefLights, over: Partial<
     const o = new THREE.Group(); o.position.copy(at); o.rotation.copy(turn); o.scale.setScalar(scale);
     const near = new THREE.Mesh(close.geometry, mats[0]), far = new THREE.Mesh(mid.geometry, mats[1]);
     for (const m of [near, far]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; o.add(m); }
-    near.layers.set(1); o.updateMatrixWorld(true);
+    near.layers.set(1); o.updateMatrixWorld(true); where.copy(at); whenFull((g) => { near.geometry = g; });
     let field: ReturnType<typeof polypField> | null = null;
     if (skin.polyp && (blob.meta as any).layout.polyps.shape[0]) {
       const p = skin.polyp, look: PolypLook = { color: vec3(...p.color), tissue: vec3(...p.color).mul(1.3).min(1), glow: p.glow ? pigment(lights, ...p.glow) : vec3(0), reach: p.reach, thick: p.thick, open: p.open, lift: p.lift };

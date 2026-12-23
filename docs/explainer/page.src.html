@@ -134,7 +134,7 @@ await renderer.init();
 const lights = new ReefLights(); scene.add(lights.group); ¦ Lamps come first. Every material built later needs to know about them.
 …
 buildShell(scene, lights, { mirrors: !off.has('mirrors') }); ¦ Glass, water surface, back wall, room. <code>off</code> comes from the address bar: open the page with <code>?off=mirrors</code> to go without.
-const reef = await buildReef(scene, lights); ¦ Rock and sand. <code>await</code> means wait here until the files have arrived.
+const reef = await buildReef(scene, lights, renderer); ¦ Rock and sand. <code>await</code> means wait here until the files have arrived.
 …
 const { c } = p, s = reef.seat(c.x, c.z, c.turn, c.lean, c.sink * c.scale), ¦ Nobody types in a height. The list gives each coral a place, a turn, how far to lean with the rock and how deep to bury its foot. <code>seat</code> drops nine test rays onto the finished rock to find the height and slope there, so nothing floats.
 …
@@ -394,6 +394,8 @@ image = vec4(shown.rg, max(shown.b.sub(yellow.mul(0.52)), 0), 1); ¦ A repair. A
 <p>Measured on 22 December on the finished scene, with nothing else using the graphics chip. In a real window, 958 frames in a row all arrived on time. The margin is thin: close-ups use nearly the whole budget.</p>
 <p><strong>A target can hide a problem.</strong> A 4K screen has 2.25 times as many pixels as the target size, and there close-ups fell to 30 frames a second. So <code>src/render/density.ts</code> now limits the tank to 2560 × 1440 worth of pixels, and the browser stretches the picture to fit. It is slightly softer up close. Add <code>?sharp</code> to the address to draw every pixel and compare.</p>
 <p><strong>Not done yet:</strong> the 20-minute run that looks for slow leaks.</p>
+<h3>Getting it onto the screen</h3>
+<p>The model files add up to 265 MB, too much to send to another device. Two things fix that. <code>npm run build</code> ends with <code>tools/pack.mjs</code>, which packs shapes and pictures into about 150 MB with no difference you can see. And the first view never shows the close-up models, so <code>src/util/detail.ts</code> fetches those only after the tank is on screen. Until one arrives, its close-up version wears the light model's shape and pictures. On a 100 Mbit connection the first picture came after 7 seconds instead of 25.</p>
 <h3>How the work is kept down</h3>
 <figure class="win" id="d-lod"><h4>What gets drawn as you lean in</h4><canvas data-h="230" role="img" aria-label="Bars showing the distances at which each level of coral detail is drawn"></canvas><div class="out" id="lod-out"></div><div class="ctl">[[range lo-d|Distance to the coral|0.05|1.2|0.01|0.3| m]][[range lo-f|Lens angle|10|40|1|30|°]][[range lo-h|Screen height|720|2160|60|1440| px]]</div><figcaption>The app's own cut-offs for the table Acropora. Narrow the lens and the polyp and detailed-cup bars stretch, because their rule is size on screen. The simple cups and the two colony models use a fixed distance, so they stay put.</figcaption></figure>
 <ul>

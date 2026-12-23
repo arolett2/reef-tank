@@ -3,7 +3,7 @@ import { attribute, cross, dot, float, hash, instanceIndex, mix, normalLocal, no
 import { living, pigment } from '../render/living-material';
 import type { ReefLights } from '../render/water';
 import { TANK } from '../tank';
-import { exists, loadPieces, type Piece } from '../util/glb';
+import { exists, loadPair, loadPieces, type Piece } from '../util/glb';
 
 export type Ball = [number, number, number, number];
 /** Where each rock stands: x, z, turn, and what it rests on. Order matters: later rocks may lie on earlier ones. */
@@ -35,7 +35,7 @@ const carve = (n: any, h: any) => {
 };
 
 /** Builds rock and sand. `ground(x, z)` finds the surface by ray, so everything rests on what is really there. */
-export async function buildReef(scene: THREE.Scene, lights: ReefLights) {
+export async function buildReef(scene: THREE.Scene, lights: ReefLights, renderer: THREE.WebGPURenderer) {
   const root = new THREE.Group(); scene.add(root); const hit: THREE.Mesh[] = [], solids: Ball[] = [], ray = new THREE.Raycaster(), missing: string[] = [];
   const srgb = (t: THREE.Texture) => (texture(t).rgb as any).pow(2.2);
   ray.layers.enableAll();
@@ -92,12 +92,12 @@ export async function buildReef(scene: THREE.Scene, lights: ReefLights) {
   };
   const meta: any = (await exists('/assets/rock/rock.json')) ? await (await fetch('/assets/rock/rock.json')).json() : null;
   const swaps: { near: THREE.Mesh; far: THREE.Mesh; c: THREE.Vector3; r: number }[] = [];
-  const have = await Promise.all(ROCKS.map(async (r) => (await exists(`/assets/rock/rock-${r.id}.glb`)) ? Promise.all([loadPieces(`/assets/rock/rock-${r.id}.glb`), loadPieces(`/assets/rock/rock-${r.id}-mid.glb`)]) : null));
+  const have = await Promise.all(ROCKS.map(async (r) => (await exists(`/assets/rock/rock-${r.id}.glb`)) ? loadPair(`/assets/rock/rock-${r.id}`, renderer, new THREE.Vector3(r.x, 0.15, r.z)) : null));
   ROCKS.forEach((r, i) => {
     const got = have[i]; if (!got) { missing.push(`rock-${r.id}`); return; }
-    const [[close], [mid]] = got, o = new THREE.Group(), near = new THREE.Mesh(close.geometry, rockMat(close, true) as any), far = new THREE.Mesh(mid.geometry, rockMat(mid, false) as any);
+    const { close, mid, whenFull } = got, o = new THREE.Group(), near = new THREE.Mesh(close.geometry, rockMat(close, true) as any), far = new THREE.Mesh(mid.geometry, rockMat(mid, false) as any);
     const g = ground(r.x, r.z, 0.05); o.position.set(r.x, g.y - r.sink, r.z); o.rotation.y = r.turn; o.add(near, far); root.add(o); o.updateMatrixWorld(true);
-    for (const m of [near, far]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } near.layers.set(1);
+    for (const m of [near, far]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } near.layers.set(1); whenFull((g) => { near.geometry = g; });
     hit.push(far); const box = new THREE.Box3().setFromObject(far); swaps.push({ near, far, c: box.getCenter(new THREE.Vector3()), r: box.getSize(new THREE.Vector3()).length() / 2 });
     const balls: number[][] = meta?.[`rock-${r.id}`]?.spheres ?? (meta?.pieces ?? meta?.rocks)?.find?.((q: any) => q.id === `rock-${r.id}`)?.spheres ?? [];
     for (const [x, y, z, R] of balls) { const v = o.localToWorld(new THREE.Vector3(x, y, z)); solids.push([v.x, v.y, v.z, R]); }

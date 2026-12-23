@@ -19,8 +19,11 @@ Run it: `npm run dev`, then open http://localhost:5340 in desktop Chrome (WebGPU
 - `node tools/gate.mjs`: speed over a scripted move at 2560x1440. 12-22 12:20, GPU otherwise idle, two runs: p50 15.8, p95 17.4, p99 19.4 ms (target: 95% under 20), **pass**, thin margin. `--headed` (opens a window): 958 frames, none over 17.8 ms. The two 0.5-0.8 s spikes in the off-screen mode did not appear in a window or at normal pacing; cause not traced
 - 4K full screen: close-ups ran at 30 fps, so drawing is now capped at 1440p worth of pixels (decision 43); after it no frame over 30 ms
 - Load: 3.8 s to first picture (three fresh browsers, dev server, files already in the Mac's cache)
-- After the cap (decision 43): type check, 4K timing, `vitest` (40 pass) and `npm run build` are good. **Still to repeat, both use the GPU:** `gate` and `controls`
+- After the cap (decision 43): type check, 4K timing, `vitest` (40 pass) and `npm run build` are good. **Still to repeat, uses the GPU:** `gate`
 - `node tools/soak.mjs --minutes 20`: **still to do**, only tried for 1.5 minutes. The owner paused testing on 12-22 because it got in the way: run it hidden, when they say they are away
+
+- Download size, 12-22: 275 MB before the first picture became 45 MB, the other 105 MB (close-up models) follows by itself. At 100 Mbit: 7.1 s to the first picture (was 25.5), all detail at 16 s, no frame over 17 ms meanwhile. `node tools/pack-check.mjs` compares every packed shape with its original
+- With this build `controls` and `vitest` pass; twelve frozen views look the same as before. `gate` was not repeated
 
 ## For the owner
 

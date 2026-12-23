@@ -13,6 +13,7 @@ import { VIEWER_ONLY, buildShell, waterVeil } from './scene/shell';
 import { MIXES } from './render/reef-light';
 import { ReefLights } from './render/water';
 import { buildUI } from './ui';
+import { bringDetail } from './util/detail';
 import { exists } from './util/glb';
 import { VIEWS, type ViewName } from './tank';
 import { density } from './render/density';
@@ -22,6 +23,7 @@ const msg = document.getElementById('msg')!;
 async function start() {
   if (!navigator.gpu) throw new Error('This page needs WebGPU. Open it in a current desktop Chrome.');
   const params = new URLSearchParams(location.search), clay = params.has('clay'), off = new Set((params.get('off') ?? '').split(','));
+  THREE.DefaultLoadingManager.onProgress = (_url, done) => { msg.textContent = `Filling the tank… ${done} pieces in`; };
   const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance' });
   await renderer.init();
   if (!(renderer.backend as any).isWebGPUBackend) throw new Error('WebGPU did not start; the fallback renderer is not supported.');
@@ -36,12 +38,12 @@ async function start() {
   if (!off.has('veil')) (scene as any).fogNode = waterVeil(lights);
   buildShell(scene, lights, { mirrors: !off.has('mirrors') });
 
-  const reef = await buildReef(scene, lights); if (reef.missing.length) console.warn('reef parts not built yet:', reef.missing.join(', '));
+  const reef = await buildReef(scene, lights, renderer); if (reef.missing.length) console.warn('reef parts not built yet:', reef.missing.join(', '));
   const torch = await loadTorch(lights, clay), torchSeat = reef.seat(TORCH.x, TORCH.z, 0, 0, -TORCH.rise); torch.mesh.position.copy(torchSeat.at); scene.add(torch.mesh);
   const corals: { update(c: THREE.Camera): void }[] = [reef], spots: Spot[] = [], solids: Ball[] = [...reef.solids];
   const planned = params.has('lineup') ? [] : await Promise.all(CORALS.map(async (c) => {
     if (!(await exists(`/assets/${c.kind}/${c.kind}.glb`))) { console.warn('coral not built yet:', c.kind); return null; }
-    return { c, make: c.kind === 'zoanthid' || c.kind === 'mushroom' ? await loadSoft(c.kind, lights) : await loadStony(c.kind, lights) };
+    return { c, make: c.kind === 'zoanthid' || c.kind === 'mushroom' ? await loadSoft(c.kind, lights, renderer) : await loadStony(c.kind, lights, renderer) };
   }));
   for (const p of planned) if (p) { // seated in order on the finished rock
     const { c } = p, s = reef.seat(c.x, c.z, c.turn, c.lean, c.sink * c.scale), k = await p.make.place(s.at, s.turn, c.scale, c.kind === 'zoanthid' ? reef.under(s.at.y) : undefined);
@@ -49,7 +51,7 @@ async function start() {
     if (c.kind === 'mussa') await reef.bank(k.solids, 0.004, false); // it lives on the sand, which drifts against it
   }
   if (params.has('lineup')) { // every coral side by side in open water, for judging
-    let i = 0; for (const name of ['secale', 'seriatopora', 'pavona', 'goniastrea', 'mussa']) { const c = await (await loadStony(name, lights)).place(new THREE.Vector3(-0.44 + 0.22 * i++, 0.25, -0.12)); scene.add(c.object); corals.push(c); }
+    let i = 0; for (const name of ['secale', 'seriatopora', 'pavona', 'goniastrea', 'mussa']) { const c = await (await loadStony(name, lights, renderer)).place(new THREE.Vector3(-0.44 + 0.22 * i++, 0.25, -0.12)); scene.add(c.object); corals.push(c); }
   }
   // Fish steer round rock and coral. The torch's soft crown is left out: its clownfish must be able to push in.
   const T = torch.mesh.position, host = { at: T.clone().add(new THREE.Vector3(0, 0.075, 0)), radius: 0.07, top: T.y + 0.10 };
@@ -81,7 +83,7 @@ async function start() {
     if (!held) { lean.update(Math.min(timer.getDelta(), 0.1), t); focusLens(); }
     night.value += (nightTarget - (night.value as number)) * (fixed === null ? 1 - Math.exp(-timer.getDelta() / 5) : 1); lights.step(fixed === null ? Math.min(timer.getDelta(), 2) : 0); hardware.update(timer.getDelta());
     flow.time.value = t; if (fish) { fish.update(fixed === null || advance === true ? Math.min(timer.getDelta(), 0.1) : 0, t); partTentacles(); } torch.update(renderer, t); for (const c of corals) c.update(camera); lights.update(renderer, t); post.render();
-    if (++frames === 2) msg.textContent = '';
+    if (++frames === 2) { THREE.DefaultLoadingManager.onProgress = () => {}; msg.textContent = ''; }
   };
   // Show every close-up once behind the loading screen, so leaning in never stops to prepare anything.
   const shown = [camera.position.clone(), lean.eye.clone(), lean.target.clone(), lean.fov] as const;
@@ -89,8 +91,10 @@ async function start() {
   await (renderer.backend as any).device.queue.onSubmittedWorkDone(); lean.jump(shown[1].toArray(), shown[2].toArray(), shown[3]); focusLens(); timer.reset?.();
   // After loading, so the hint is on screen when there is something to look at.
   if (!params.has('t') && !params.has('view')) buildUI({ lean, start: mode, spots: () => lean.spots, feed: () => fish?.feed(THREE.MathUtils.clamp(lean.eye.x, -0.45, 0.45), -0.2), setHour: (h) => { lights.fadeTo(h); fish?.setNight(h === 'moon' ? 1 : 0); nightTarget = h === 'moon' ? 1 : 0; } });
+  // Close-up detail follows once the tank is on screen; a still picture waits for it.
+  let full = false; const bring = () => bringDetail(lean.target).then(() => { full = true; }); if (params.has('t') || params.has('view')) await bring();
   const pause = (on: boolean) => renderer.setAnimationLoop(on ? null : () => renderFrame());
-  pause(false);
-  (window as any).__reef = { THREE, reef, fish, solids, lean, corals, torch, flow, lights, post, renderer, scene, camera, setView, setSpot, renderFrame, pause, get frames() { return frames; } };
+  pause(false); if (!full) void bring();
+  (window as any).__reef = { THREE, reef, fish, solids, lean, corals, torch, flow, lights, post, renderer, scene, camera, setView, setSpot, renderFrame, pause, get frames() { return frames; }, get full() { return full; } };
 }
 start().catch((e) => { console.error(e); msg.textContent = e.message; });

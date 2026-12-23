@@ -126,14 +126,14 @@
 <section id="boot"><div class="w">
 <div class="h"><h2>From blank page to full tank</h2><p>What <code>start()</code> does before you see anything.</p></div>
 <div class="b">
-<figure class="code"><figcaption><b>Start-up, in the order it runs</b><span>src/main.ts, lines 25 to 61</span></figcaption><div><pre tabindex="0"><code><b>const</b> renderer = <b>new</b> THREE.WebGPURenderer({
+<figure class="code"><figcaption><b>Start-up, in the order it runs</b><span>src/main.ts, lines 27 to 63</span></figcaption><div><pre tabindex="0"><code><b>const</b> renderer = <b>new</b> THREE.WebGPURenderer({
   antialias: false, powerPreference: <q>'high-performance'</q> }); <s>1</s>
 <b>await</b> renderer.init();
 …
 <b>const</b> lights = <b>new</b> ReefLights(); scene.add(lights.group); <s>2</s>
 …
 buildShell(scene, lights, { mirrors: !off.has(<q>'mirrors'</q>) }); <s>3</s>
-<b>const</b> reef = <b>await</b> buildReef(scene, lights); <s>4</s>
+<b>const</b> reef = <b>await</b> buildReef(scene, lights, renderer); <s>4</s>
 …
 <b>const</b> { c } = p, s = reef.seat(c.x, c.z, c.turn, c.lean, c.sink * c.scale), <s>5</s>
 …
@@ -146,7 +146,7 @@ buildShell(scene, lights, { mirrors: !off.has(<q>'mirrors'</q>) }); <s>3</s>
 <div class="h"><h2>The life of one frame</h2><p>What happens between two pictures.</p></div>
 <div class="b">
 <p>Learn this order and the rest of the code has somewhere to hang. The processor (CPU) decides what has changed, then the GPU draws it.</p>
-<figure class="code"><figcaption><b>The heartbeat: renderFrame()</b><span>src/main.ts, lines 81 to 83</span></figcaption><div><pre tabindex="0"><code><b>if</b> (!held) { lean.update(Math.min(timer.getDelta(), <u>0.1</u>), t); focusLens(); } <s>1</s>
+<figure class="code"><figcaption><b>The heartbeat: renderFrame()</b><span>src/main.ts, lines 83 to 85</span></figcaption><div><pre tabindex="0"><code><b>if</b> (!held) { lean.update(Math.min(timer.getDelta(), <u>0.1</u>), t); focusLens(); } <s>1</s>
 …
 flow.time.value = t; <s>2</s>
 <b>if</b> (fish) {
@@ -245,7 +245,7 @@ red: { em: [<u>2.12</u>, <u>0.22</u>, <u>0.05</u>], ex: [<u>0.1</u>, <u>0.12</u>
 <tr><td>Green</td><td>Growing tip or edge</td><td>Pale or coloured tips</td></tr>
 <tr><td>Blue</td><td>Pit or valley</td><td>Green valleys of the brain coral</td></tr>
 <tr><td>Alpha (not shown)</td><td>How open to the sky</td><td>Darkening deep between branches</td></tr></tbody></table>
-<figure class="code"><figcaption><b>A colour slot that holds no colour</b><span>src/util/glb.ts, line 11</span></figcaption><div><pre tabindex="0"><code><b>if</b> (geo.hasAttribute(<q>'color'</q>)) {
+<figure class="code"><figcaption><b>A colour slot that holds no colour</b><span>src/util/glb.ts, line 15</span></figcaption><div><pre tabindex="0"><code><b>if</b> (geo.hasAttribute(<q>'color'</q>)) {
   geo.setAttribute(<q>'mask'</q>, geo.getAttribute(<q>'color'</q>)); <s>1</s>
   geo.deleteAttribute(<q>'color'</q>); }</code></pre><ol><li>Rename it. If the name stayed “color”, Three.js would helpfully paint the coral with the measurements.</li></ol></div></figure>
 <p>All the hues are chosen by hand, in the <code>SKINS</code> table at the top of <code>stony.ts</code>. To recolour a coral, change numbers there.</p>
@@ -362,6 +362,8 @@ image = vec4(shown.rg, max(shown.b.sub(yellow.mul(<u>0.52</u>)), <u>0</u>), <u>1
 <p>Measured on 22 December on the finished scene, with nothing else using the graphics chip. In a real window, 958 frames in a row all arrived on time. The margin is thin: close-ups use nearly the whole budget.</p>
 <p><strong>A target can hide a problem.</strong> A 4K screen has 2.25 times as many pixels as the target size, and there close-ups fell to 30 frames a second. So <code>src/render/density.ts</code> now limits the tank to 2560 × 1440 worth of pixels, and the browser stretches the picture to fit. It is slightly softer up close. Add <code>?sharp</code> to the address to draw every pixel and compare.</p>
 <p><strong>Not done yet:</strong> the 20-minute run that looks for slow leaks.</p>
+<h3>Getting it onto the screen</h3>
+<p>The model files add up to 265 MB, too much to send to another device. Two things fix that. <code>npm run build</code> ends with <code>tools/pack.mjs</code>, which packs shapes and pictures into about 150 MB with no difference you can see. And the first view never shows the close-up models, so <code>src/util/detail.ts</code> fetches those only after the tank is on screen. Until one arrives, its close-up version wears the light model's shape and pictures. On a 100 Mbit connection the first picture came after 7 seconds instead of 25.</p>
 <h3>How the work is kept down</h3>
 <figure class="win" id="d-lod"><h4>What gets drawn as you lean in</h4><canvas data-h="230" role="img" aria-label="Bars showing the distances at which each level of coral detail is drawn"></canvas><div class="out" id="lod-out"></div><div class="ctl"><label for="lo-d"><span>Distance to the coral <output id="lo-d-o" data-u=" m">0.3 m</output></span><input type="range" id="lo-d" min="0.05" max="1.2" step="0.01" value="0.3"></label><label for="lo-f"><span>Lens angle <output id="lo-f-o" data-u="°">30°</output></span><input type="range" id="lo-f" min="10" max="40" step="1" value="30"></label><label for="lo-h"><span>Screen height <output id="lo-h-o" data-u=" px">1440 px</output></span><input type="range" id="lo-h" min="720" max="2160" step="60" value="1440"></label></div><figcaption>The app's own cut-offs for the table Acropora. Narrow the lens and the polyp and detailed-cup bars stretch, because their rule is size on screen. The simple cups and the two colony models use a fixed distance, so they stay put.</figcaption></figure>
 <ul>
