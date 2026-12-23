@@ -49,7 +49,7 @@ function createCamera() {
   return camera;
 }
 
-/** The parts wait for each other: corals stand on the finished rock, and fish steer round both. */
+/** The parts wait for each other: corals stand on the finished rock, and fish steer round everything. */
 export async function buildTank(renderer: THREE.WebGPURenderer, options: Options): Promise<Tank> {
   const { tank: definition, off, light, stillAt } = options;
   const lights = new ReefLights(definition.size, definition.lamp);
@@ -66,7 +66,8 @@ export async function buildTank(renderer: THREE.WebGPURenderer, options: Options
   const [host, ...corals] = planted.colonies;
   if (!host.host)
     throw new Error(`Fish cannot live in the host coral of this tank: ${definition.host.species}.`);
-  const solids = [...reef.solids, ...planted.solids];
+  const hardware = await buildHardware(context, definition.equipment);
+  const solids = [...reef.solids, ...planted.solids, ...hardware.solids];
   const fish = off.has('fish')
     ? null
     : await loadFish(context, {
@@ -76,7 +77,6 @@ export async function buildTank(renderer: THREE.WebGPURenderer, options: Options
         hosts: [host.host, ...corals.flatMap((coral) => coral.host ?? [])],
       });
   fish?.setNight(nightAt(light));
-  const hardware = await buildHardware(context, definition.equipment);
 
   // Fish come before corals: they push tentacles aside in the same frame.
   const parts: ScenePart[] = [shell, reef, ...(fish ? [fish] : []), planted, hardware];

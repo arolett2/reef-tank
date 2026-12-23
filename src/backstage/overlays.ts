@@ -152,7 +152,7 @@ export function buildChains(coral: Colony) {
   return { show };
 }
 
-/** What the fish steer by: balls standing in for rock and coral, and where each fish is heading. */
+/** What the fish steer by: balls standing in for rock, coral and pumps, and where each fish is heading. */
 export function buildFishMinds(scene: THREE.Scene, mind: Mind) {
   const balls = new THREE.Group();
   const goals = new THREE.Group();

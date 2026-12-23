@@ -253,7 +253,7 @@ export const STEPS: Step[] = [
         kind: 'switch',
         id: 'balls',
         label: 'What fish can feel',
-        note: 'Balls standing in for rock and coral',
+        note: 'Balls standing in for rock, coral and pumps',
         start: true,
       },
       {

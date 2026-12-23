@@ -34,6 +34,12 @@ Rocks 1-3 have 130-150k triangles. `rock.json`: per piece `spheres` (solids for 
 
 `sand.glb` has two meshes: the top (TEXCOORD_0) and `sand-face`, the cut against the glass (TEXCOORD_1). `sand.json`: height grid, and `lipGrains`, 1,500 loose grains along the front edge drawn from `sand-grains.glb`.
 
+## Equipment: `assets/hardware/` builds `public/assets/hardware/<key>.glb`
+
+Metres, y up, made for the back pane: the origin is the point that `along` and `height` in a tank definition give, the pane is the plane z = 0, and the piece reaches into the water along +z. For a side pane the runtime turns it. It may have several meshes. One whose name contains `propeller` turns about the z axis of the whole model, so its shaft must lie there (x = 0, y = 0).
+
+COLOR_0 (data, not a colour) is required on every mesh: **r** ambient occlusion, 0-1; **g** purple crust, 0-1, which shows from 0.6 up. Blue is not read. Material and pictures in the file are not used: the colour comes from the list in `src/scene/hardware.ts`. `hardware.json` holds measurements, for whoever hangs or remodels a piece; the runtime does not read it.
+
 ## Cups
 
 `<name>/cups.bin` and `cups.json`, written by `assets/corallite/colony.py`: 20 floats per cup, layout in that file's header. It must be re-run whenever the colony's GLB changes. It also rewrites the colony's GLBs, `.bin` and `.json`, and reads the cup pieces from `assets/corallite/pieces`; order: `build.py -- --staged`, `colony.py -- <name>`, `pores.py -- <name>` (pores once per texture), then copy the pieces to `public/assets/corallite`.

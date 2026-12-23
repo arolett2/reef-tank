@@ -9,12 +9,13 @@ import rockInfo from '../public/assets/rock/rock.json';
 import { plantCorals } from '../src/coral/plant';
 import { ReefLights } from '../src/render/water';
 import { buildReef } from '../src/scene/aquascape';
+import { buildHardware } from '../src/scene/hardware';
 import type { Ball, TankContext } from '../src/scene/part';
 import { insideTank, SAND_DEPTH, type TankSize } from '../src/tank';
 import { TANKS } from '../src/tanks';
 import type { TankDefinition } from '../src/tanks/definition';
 
-/** The balls of every rock and coral of a tank, as tools/fish-track.mjs saves them from the page. */
+/** The balls of everything solid in a tank, as tools/fish-track.mjs saves them from the page. */
 const savedReefs = import.meta.glob<{ solids: Ball[] }>('./solids/*.json', {
   import: 'default',
   eager: true,
@@ -80,13 +81,14 @@ vi.mock('../src/util/blob', () => ({
   }),
 }));
 
-/** Builds the rocks of a tank and plants its corals, the host first. */
-async function buildTank({ size, lamp, rocks, host, corals }: TankDefinition) {
+/** Builds the rocks of a tank, plants its corals, the host first, and hangs its equipment. */
+async function buildTank({ size, lamp, rocks, host, corals, equipment }: TankDefinition) {
   const renderer = { compute() {} } as unknown as THREE.WebGPURenderer;
   const context: TankContext = { size, renderer, lights: new ReefLights(size, lamp), startTime: 0 };
   const reef = await buildReef(context, rocks);
   const planted = await plantCorals(context, reef, [host, ...corals]);
-  return { reef, planted };
+  const hardware = await buildHardware(context, equipment);
+  return { reef, planted, hardware };
 }
 
 /** Rocks and corals leave at least this much water at the glass, in metres. */
@@ -107,8 +109,8 @@ describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) =
   }, 60_000);
 
   test('the saved reef is the one in the definition', () => {
-    const { reef, planted } = built;
-    const balls = [...reef.solids, ...planted.solids];
+    const { reef, planted, hardware } = built;
+    const balls = [...reef.solids, ...planted.solids, ...hardware.solids];
     const isNear = ([x, , z]: Ball, i: number) => Math.hypot(x - saved[i][0], z - saved[i][2]) < 0.008;
     expect(
       saved.length === balls.length && balls.every(isNear),
@@ -117,10 +119,13 @@ describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) =
   });
 
   test('rocks and corals end below the surface and inside the glass', () => {
+    const { reef, planted } = built;
+    // Heights are taken from the saved balls. Those of the equipment, which touches the glass, come last.
+    const rocksAndCorals = saved.slice(0, reef.solids.length + planted.solids.length);
     // The host is soft and has no balls of its own, so the ball round it is looked at instead.
-    const { centre, radius } = built.planted.colonies[0];
+    const { centre, radius } = planted.colonies[0];
     const host: Ball = [centre.x, centre.y, centre.z, radius];
-    expect([...saved, host].filter((ball) => !isUnderWater(tank.size, ball))).toEqual([]);
+    expect([...rocksAndCorals, host].filter((ball) => !isUnderWater(tank.size, ball))).toEqual([]);
   });
 
   test('equipment hangs on its pane', () => {

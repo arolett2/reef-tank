@@ -28,8 +28,7 @@ export const nano: TankDefinition = {
 
   fish: [{ species: 'clownfish', lengths: [0.08, 0.06] }],
 
-  // Fish do not steer round equipment, so the pump hangs in the back corner, behind the water the
-  // clownfish use.
+  // The pump hangs in the back corner, behind the water the clownfish use.
   equipment: [
     { model: 'wavemaker', wall: 'left', along: -0.4, height: 0.33 },
     { model: 'nozzle', wall: 'back', along: -0.19, height: 0.45 },

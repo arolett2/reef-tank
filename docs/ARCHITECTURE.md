@@ -22,7 +22,7 @@ There is no plugin system, no event bus and no base class for things in the tank
 | Uniform | A number the page can change while a shader runs, such as the time |
 | Layer | A number on a mesh that says which cameras see it |
 | Full and light model | Two versions of one shape: detailed for close up, simple for afar and for mirrors |
-| Solids | Balls that stand in for rock and coral, so fish can steer round them |
+| Solids | Balls that stand in for rock, coral and pumps, so fish can steer round them |
 | Colony | One coral standing in the tank |
 | Host | The coral the clownfish live in |
 
@@ -43,7 +43,7 @@ src/
     stage.ts             the switches with which the tour takes the picture apart
     layers.ts            who sees what: EVERYONE, VIEWER, MIRRORS
     tsl.ts               the one place that says shader nodes are untyped, and why
-    three-private.ts     every use of three.js's private renderer parts, with the version checked
+    three-private.ts     what leans on the insides of three.js, checked, and a list of where else
   scene/
     part.ts              ScenePart, Frame, TankContext, Ball, Spot, Host
     two-models.ts        switches between the full and the light model
@@ -52,8 +52,14 @@ src/
     drifts.ts            sand and chips heaped against rock and coral
     footprint.ts         where rock and coral pass through the sand; sand-height.ts reads its height
     ground-materials.ts  what sand, chips and rock look like
-    shell.ts             glass, mirrors, lamp, room
-    hardware.ts          pumps and other equipment
+    shell.ts             puts together what surrounds the reef, one file each:
+      glass-box.ts         glass edges, water line, painted back pane
+      mirrors.ts           the water surface and the side panes
+      lamp.ts, room.ts     the lamp; the wall and the cabinet
+      specks.ts            fine specks that drift in the water
+      shell-piece.ts       what these pieces are made with
+    water-veil.ts        the blue haze over everything in the water
+    hardware.ts          pumps and other equipment: the list, and how it is hung
   coral/
     species/             one file per coral, and index.ts, the list
     stony.ts, soft.ts, torch.ts    the three ways to build a coral
@@ -245,7 +251,7 @@ export interface LampSetup { xs: number[]; bar: number; strength?: number }
 export interface RockPlace { id: number; x: number; z: number; turn: number; sink: number }
 // scene/hardware.ts. `along` is x on the back pane and z on a side pane
 export interface EquipmentPlace {
-  model: 'wavemaker' | 'nozzle' | 'weir' | 'probe';
+  model: EquipmentId;             // a key of EQUIPMENT
   wall: 'left' | 'right' | 'back';
   along: number;
   height: number;
@@ -397,7 +403,7 @@ The time, the current and the night are uniforms at the top of their files. That
 
 - No species name outside its own file, its list, the tanks, the tour's words and tests.
 - No bare tank size. Write a limit as a distance from the glass: `room.side(0.04)`, not `0.56`.
-- Render layers have names. Private parts of three.js are only used in `render/three-private.ts`, apart from the few overrides listed at its top.
+- Render layers have names. The insides of three.js are reached through `render/three-private.ts`, which checks that they are still there. The few places that must replace a part themselves are listed at its top.
 - A missing file is an error that names the file. There is one exception, and it writes to the console: close-up detail that does not arrive leaves the light model in place.
 - The order of random draws is part of the behaviour. Do not add or move one without meaning to.
 
@@ -469,11 +475,33 @@ Six of the corals have feet made for the rock they stand on. If you move one, mo
 
 The torch coral always stands upright at its natural size, because the simulation of its tentacles does not know about a turn or a scale. Give it `turn: 0`, `scale: 1` and `lean: 0`; anything else is ignored with a warning in the console.
 
+## How to add equipment
+
+1. Put the model at `public/assets/hardware/<key>.glb`. [ASSETS.md](ASSETS.md) says how it must stand and what its vertex colours mean.
+2. Add its key to `EQUIPMENT` in `src/scene/hardware.ts`. A pale grey heater, for example:
+
+   ```ts
+   heater: {
+     colour: [0.2, 0.24, 0.25], // linear light, not screen colours; black if left out
+     solids: [
+       [0, 0.05, 0.03, 0.02],
+       [0, -0.05, 0.03, 0.02],
+     ],
+   },
+   ```
+
+   `solids` are balls (x, y, z, radius, in metres) in the space of the model. Fish steer round them, and one that grazes may pick at them. Leave them out for something flat, such as the overflow comb.
+
+3. Hang it in a tank: `{ model: 'heater', wall: 'back', along: -0.2, height: 0.3 }`. `along` is x on the back pane and z on a side pane.
+4. If it has solids, save the reef again, as in step 3 of the next section. Then run `npm test`.
+
+All equipment has the same slightly shiny surface. A part that turns must be a mesh of its own with "propeller" in its name, and its shaft must lie on the model's z axis.
+
 ## How to add a tank
 
 1. Copy `src/tanks/nano.ts`, change it, and add it to the list in `src/tanks/index.ts`.
 2. Open `http://localhost:5340/?tank=<name>`.
-3. Save the shape of its reef for the fish tests, with `npm run dev` running: `node tools/fish-track.mjs 10 --save --tank <name>`. Repeat this when you move a rock or a coral.
+3. Save the shape of its reef for the fish tests, with `npm run dev` running: `node tools/fish-track.mjs 10 --save --tank <name>`. Repeat this when you move a rock, a coral or a pump.
 4. Run `npm test`. It checks that every rock and coral is under water and inside the glass, that the host can hold fish, and that ten minutes of fish life stay in the water.
 
 The current is `1` or `-1`: the way the water drifts along x. Tentacles and soft corals lean with it, and a school faces it. A single pump on a side pane pushes the water away from it, and a test checks that.

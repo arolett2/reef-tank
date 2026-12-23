@@ -2,7 +2,7 @@
 // each put in its place once.
 import * as THREE from 'three/webgpu';
 import { vec3 } from 'three/tsl';
-import type { Triple } from '../tank';
+import type { Vec3 } from '../tank';
 
 /** Left and right, as the sign of x. */
 export const SIDES = [-1, 1];
@@ -15,7 +15,7 @@ export const roomLight = vec3(0.0008, 0.0012, 0.0026);
 
 /** A mesh at the given place. It is never culled: these pieces are nearly always in view. */
 export function pieceAt(
-  position: Triple,
+  position: Vec3,
   geometry: THREE.BufferGeometry,
   material: THREE.Material,
 ): THREE.Mesh {

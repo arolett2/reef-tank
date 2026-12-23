@@ -1,7 +1,7 @@
 // Where the tang spends its time, in any tank of src/tanks/index.ts.
 //   node tools/fish-track.mjs [steps] [--save] [--tank home] [--port 5340]
 // --save also writes the reef's shape to tests/solids/<tank>.json for the fish tests. Run that after
-// moving rocks or corals, and for every new tank. Use the dev server or a build that is not packed:
+// moving rocks, corals or pumps, and for every new tank. Use the dev server or an unpacked build:
 // packing moves the models' corners a little. With an option, give the number of steps first.
 import { writeFileSync } from 'node:fs';
 import {
