@@ -1,6 +1,7 @@
 // The panel beside the tank: steps along the top, the text of one step, and buttons to move on.
 import { button, el } from '../util/dom';
-import type { ChoiceId, ChoiceValues, SliderId, Step } from './step';
+import type { Step } from './step';
+import type { Board } from './widgets';
 import { STEPS } from './words';
 
 export interface PanelActions {
@@ -10,12 +11,12 @@ export interface PanelActions {
   next(): void;
 }
 
-/** `data-id` marks each choice and slider; widgets.ts puts it there. */
 export function buildPanel(actions: PanelActions) {
   const root = el('aside');
   root.id = 'back';
   root.hidden = true;
   root.setAttribute('aria-label', 'Behind the scenes');
+  root.dataset.ownKeys = ''; // keeps the arrow keys from moving the visitor's camera
 
   const header = el('header');
   header.append(
@@ -40,35 +41,29 @@ export function buildPanel(actions: PanelActions) {
   footer.append(previous, next);
   root.append(header, nav, body, stats, footer);
 
-  /** Show the text of a step. Returns the empty board its controls belong on. */
-  const showStep = (index: number) => {
+  let board: Board | null = null;
+  /** Show the text of a step, with its controls. */
+  const showStep = (index: number, controls: Board) => {
+    board = controls;
     const isLast = index === STEPS.length - 1;
     tabs.forEach((tab, i) => tab.setAttribute('aria-current', i === index ? 'step' : 'false'));
     tabs[index].scrollIntoView({ block: 'nearest', inline: 'center' });
-    const board = el('div', 'board');
-    body.replaceChildren(...stepContent(STEPS[index], board));
+    body.replaceChildren(...stepContent(STEPS[index], controls.element));
     body.scrollTop = 0;
     if (isLast) body.append(explainerLink());
     previous.disabled = index === 0;
     next.textContent = isLast ? 'Finish' : `Next: ${STEPS[index + 1].name}`;
-    return board;
   };
-  /** Press an option of a choice in this step, unless it is missing or already pressed. */
-  const press = <Id extends ChoiceId>(id: Id, value: ChoiceValues[Id]) => {
-    const option = `[data-id="${id}"] [data-v="${value}"][aria-pressed=false]`;
-    body.querySelector<HTMLButtonElement>(option)?.click();
+  return {
+    root,
+    stats,
+    next,
+    showStep,
+    /** The controls of the step on screen; null before the first one. */
+    get board() {
+      return board;
+    },
   };
-  /** Move a slider of this step without running its action. */
-  const moveSlider = (id: SliderId, value: number) => {
-    const bar = body.querySelector<HTMLInputElement>(`[data-id="${id}"] input`);
-    if (bar) bar.value = String(value);
-  };
-  /** Name the stop that the slider of the last step has reached. */
-  const nameStop = (name: string) => {
-    const label = body.querySelector('.stop');
-    if (label) label.textContent = name;
-  };
-  return { root, stats, next, showStep, press, moveSlider, nameStop };
 }
 
 /** The texts in words.ts are our own and may hold <b>, so they go in as HTML. */

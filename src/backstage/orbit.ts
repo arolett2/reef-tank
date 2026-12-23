@@ -72,7 +72,7 @@ export class Orbit {
     });
     addEventListener('keydown', (e) => {
       const step = KEY_STEPS[e.key];
-      const inSlider = /INPUT/.test((e.target as HTMLElement)?.tagName ?? '');
+      const inSlider = e.target instanceof HTMLInputElement;
       if (this.isSteered() && step && !inSlider) {
         this.turn(...step);
         e.preventDefault();

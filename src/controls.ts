@@ -121,8 +121,8 @@ export class LeanIn {
   private listenToKeys() {
     addEventListener('keydown', (e) => {
       if (!this.enabled) return;
-      // Other keys belong to the panel and its sliders while one of those has the focus.
-      if (e.key !== 'Escape' && (e.target as HTMLElement)?.closest?.('input, #back')) return;
+      // While something with keys of its own has the focus, such as a slider, only Escape is ours.
+      if (e.key !== 'Escape' && (e.target as HTMLElement)?.closest?.('[data-own-keys]')) return;
       const step = 0.05 * Math.max(this.wantEye.z, 0.25);
       const actions: Record<string, () => void> = {
         Escape: () => this.home(),

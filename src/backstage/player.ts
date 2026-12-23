@@ -16,20 +16,16 @@ export function buildPlayer(panel: Panel, wanted: Wanted, showMirrors: (yes: boo
     const { look, mirrors } = buildAt(stop);
     Object.assign(wanted.layers, LAYERS, look);
     showMirrors(mirrors);
-    panel.nameStop(BUILD[stop].name);
+    panel.board?.moveSlider('build', stop, BUILD[stop].name);
   };
 
   const play = () => {
     pause();
     let stop = 0;
-    const show = () => {
-      panel.moveSlider('build', stop);
-      showStop(stop);
-    };
-    show();
+    showStop(stop);
     timer = window.setInterval(() => {
       stop++;
-      show();
+      showStop(stop);
       if (stop === BUILD.length - 1) pause();
     }, PLAY_INTERVAL);
   };

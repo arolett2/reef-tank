@@ -30,6 +30,8 @@ export interface World {
   /** Fades the lamps to this hour and tells everything alive in the tank. */
   setHour(hour: Hour): void;
   toggleUI(show: boolean): void;
+  /** The button that opens the tour. Null when the page has no buttons. */
+  openButton: HTMLElement | null;
   /** Keep this many pixels at the right and bottom of the window free of the tank. */
   dock(right: number, bottom: number): void;
   /** Build every graphics program again, with the tour's switches in it. */

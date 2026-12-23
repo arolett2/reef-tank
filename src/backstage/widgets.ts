@@ -2,7 +2,17 @@
 import type { CoralId } from '../coral/species';
 import type { Hour } from '../render/reef-light';
 import { button, el } from '../util/dom';
-import type { Control, ControlId, LayerControl, LayerSwitch, SliderControl, SwitchControl } from './step';
+import type {
+  ChoiceId,
+  ChoiceValues,
+  Control,
+  ControlId,
+  LayerControl,
+  LayerSwitch,
+  SliderControl,
+  SliderId,
+  SwitchControl,
+} from './step';
 
 type AnyChoice = Extract<Control, { kind: 'choice' }>;
 
@@ -18,31 +28,60 @@ export interface ControlHost {
   hour(): Hour;
 }
 
-/** A switch that starts on does its work at once, while it is being built. */
-export function buildControl(control: Control, host: ControlHost): HTMLElement {
-  switch (control.kind) {
-    case 'button':
-      return button('do', control.label, () => host.run(control.id));
-    case 'layer':
-    case 'switch':
-      return buildSwitch(control, host);
-    case 'choice':
-      return buildChoice(control, host);
-    case 'slider':
-      return buildSlider(control, host);
-  }
+/**
+ * The controls of one step. A choice or a slider can also be moved from outside, by its id. A switch that
+ * starts on does its work at once, while it is being built.
+ */
+export function buildBoard(controls: readonly Control[], host: ControlHost) {
+  const element = el('div', 'board');
+  const choices = new Map<ChoiceId, ReturnType<typeof buildChoice>>();
+  const sliders = new Map<SliderId, ReturnType<typeof buildSlider>>();
+
+  const build = (control: Control): HTMLElement => {
+    switch (control.kind) {
+      case 'button':
+        return button('do', control.label, () => host.run(control.id));
+      case 'layer':
+      case 'switch':
+        return buildSwitch(control, host);
+      case 'choice': {
+        const choice = buildChoice(control, host);
+        choices.set(control.id, choice);
+        return choice.box;
+      }
+      case 'slider': {
+        const slider = buildSlider(control, host);
+        sliders.set(control.id, slider);
+        return slider.box;
+      }
+    }
+  };
+  element.append(...controls.map(build));
+
+  return {
+    element,
+    /** Take this option of a choice, unless the step does not offer it or it is already taken. */
+    choose<Id extends ChoiceId>(id: Id, value: ChoiceValues[Id]) {
+      choices.get(id)?.change(value);
+    },
+    /** Move a slider without running its action, and name the place it has reached. */
+    moveSlider(id: SliderId, value: number, name: string) {
+      sliders.get(id)?.moveTo(value, name);
+    },
+  };
 }
+export type Board = ReturnType<typeof buildBoard>;
 
 function buildSwitch(control: LayerControl | SwitchControl, host: ControlHost) {
-  const startsOn = control.kind === 'switch' ? control.start : host.layerIsOn(control.layer);
+  let on = control.kind === 'switch' ? control.start : host.layerIsOn(control.layer);
   const toggle = button('sw', '', () => {
-    const on = toggle.getAttribute('aria-checked') !== 'true';
+    on = !on;
     toggle.setAttribute('aria-checked', String(on));
     if (control.kind === 'switch') host.run(control.id, on);
     else host.setLayer(control.layer, on);
   });
   toggle.setAttribute('role', 'switch');
-  toggle.setAttribute('aria-checked', String(startsOn));
+  toggle.setAttribute('aria-checked', String(on));
   const label = el('span', '', control.label);
   if (control.note) label.append(el('small', '', control.note));
   toggle.append(label, el('i'));
@@ -56,20 +95,34 @@ function buildChoice(control: AnyChoice, host: ControlHost) {
   box.setAttribute('aria-label', control.label);
   const row = el('div', 'row');
   const hint = el('small');
-  const start = control.id === 'hour' ? host.hour() : control.start;
-  for (const [value, text, note] of control.options) {
-    const option = button('', text, () => {
-      for (const other of row.children) other.setAttribute('aria-pressed', String(other === option));
-      if (note !== undefined) hint.textContent = note;
-      host.run(control.id, value);
-    });
-    option.dataset.v = value;
-    option.setAttribute('aria-pressed', String(value === start));
-    row.append(option);
-    if (value === start && note) hint.textContent = note;
-  }
   box.append(row, hint);
-  return box;
+
+  let chosen: string = control.id === 'hour' ? host.hour() : control.start;
+  const options = control.options.map(([value, text, note]) => ({
+    value: value as string,
+    note,
+    option: button('', text, () => choose(value)),
+  }));
+  const show = () => {
+    for (const { value, option, note } of options) {
+      option.setAttribute('aria-pressed', String(value === chosen));
+      if (value === chosen) hint.textContent = note ?? '';
+    }
+  };
+  const choose = (value: string) => {
+    chosen = value;
+    show();
+    host.run(control.id, value);
+  };
+  row.append(...options.map(({ option }) => option));
+  show();
+  return {
+    box,
+    /** As if its button was pressed, but only if this is another option than the present one. */
+    change(value: string) {
+      if (value !== chosen && options.some((one) => one.value === value)) choose(value);
+    },
+  };
 }
 
 function buildSlider(control: SliderControl, host: ControlHost) {
@@ -86,18 +139,23 @@ function buildSlider(control: SliderControl, host: ControlHost) {
     if (control.coral) host.showCoral(control.coral);
   };
   label.htmlFor = bar.id;
-  if (control.id === 'build') label.append(el('b', 'stop')); // names the present stop
+  const stop = el('b', 'stop'); // stays empty for a slider whose places have no names
+  label.append(stop);
   const ends = el('div', 'ends');
   ends.append(el('span', '', control.ends[0]), el('span', '', control.ends[1]));
   box.append(bar, ends);
-  return box;
+  return {
+    box,
+    moveTo(value: number, name: string) {
+      bar.value = String(value);
+      stop.textContent = name;
+    },
+  };
 }
 
-/** `data-id` is how the panel finds a control again, to press it or move it. */
-function labelledBox(control: AnyChoice | SliderControl) {
-  const box = el('div', control.kind);
-  box.dataset.id = control.id;
-  const label = el('label', '', control.label);
+function labelledBox({ kind, label: text }: AnyChoice | SliderControl) {
+  const box = el('div', kind);
+  const label = el('label', '', text);
   box.append(label);
   return { box, label };
 }

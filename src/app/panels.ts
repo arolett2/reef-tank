@@ -79,6 +79,7 @@ export function buildPanels({ tank, post, lean, loop, options, prepare, makeRoom
     hour: () => hour,
     setHour,
     toggleUI: (show) => ui?.show(show),
+    openButton: ui?.backstageButton ?? null,
     rebuild,
     dock: makeRoom,
   });

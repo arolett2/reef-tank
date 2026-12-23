@@ -109,7 +109,8 @@ export function buildUI(options: {
     lean.focus(lean.spots[current]);
   };
   addButton('Next', next, 'Lean in on the next coral or fish');
-  addButton('Behind the scenes', () => options.backstage(), 'See how the tank is built');
+  const openTour = () => options.backstage();
+  const backstageButton = addButton('Behind the scenes', openTour, 'See how the tank is built');
   const back = addButton('Step back', () => {
     current = -1;
     lean.home();
@@ -126,6 +127,7 @@ export function buildUI(options: {
   return {
     /** Shows which hour it is. */
     markHour,
+    backstageButton,
     show: (yes: boolean) => {
       ui.hidden = !yes;
       if (yes) wake();

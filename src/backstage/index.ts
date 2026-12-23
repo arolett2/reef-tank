@@ -6,7 +6,7 @@ import type { Hour } from '../render/reef-light';
 import { kit, split } from '../render/stage';
 import { buildControlHost } from './actions';
 import type { Panel } from './panel';
-import { buildControl, type ControlHost } from './widgets';
+import { buildBoard, type ControlHost } from './widgets';
 import { STEPS, stepAtAddress } from './words';
 import { buildWorkshop, type Workshop } from './workshop';
 import type { World } from './world';
@@ -21,13 +21,9 @@ const STATS_INTERVAL = 0.5;
 const COVER_TIME = 60;
 
 /** Give the keyboard focus back to what had it, or else to the button that opens the tour. */
-function restoreFocus(before: Element | null) {
+function restoreFocus(before: Element | null, openButton: HTMLElement | null) {
   const usable = before instanceof HTMLElement && before !== document.body && before.isConnected;
-  const target = usable
-    ? before
-    : [...document.querySelectorAll<HTMLElement>('#ui button')].find(
-        (b) => b.textContent === 'Behind the scenes',
-      );
+  const target = usable ? before : openButton;
   target?.focus({ preventScroll: true });
 }
 
@@ -141,7 +137,7 @@ class Tour {
     this.fit();
     world.toggleUI(true);
     workshop.places.leave();
-    restoreFocus(this.focusBefore);
+    restoreFocus(this.focusBefore, world.openButton);
   }
 
   private go(index: number) {
@@ -152,8 +148,7 @@ class Tour {
     this.reset();
     Object.assign(glide.wanted.layers, step.base);
     showMirrors(step.mirrors ?? true);
-    const board = panel.showStep(index);
-    board.append(...step.controls.map((control) => buildControl(control, this.controls)));
+    panel.showStep(index, buildBoard(step.controls, this.controls));
     if (step.id === 'build') player.showStop(0);
     if (step.wipe !== undefined) {
       wipe.line.hidden = false;

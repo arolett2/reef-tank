@@ -95,7 +95,7 @@ export function buildControlHost(world: World, workshop: Workshop): ControlHost 
   return {
     // step.ts pairs each id with the values of its control, which TypeScript cannot follow through here
     run: (id, value) => (actions[id] as (value: unknown) => void)(value),
-    showCoral: (coral) => panel.press('where', coral),
+    showCoral: (coral) => panel.board?.choose('where', coral),
     layerIsOn(layer) {
       if (layer === 'mirrors') return panes.some((pane) => pane.visible);
       return glide.wanted.layers[layer] > 0.5;
@@ -106,7 +106,7 @@ export function buildControlHost(world: World, workshop: Workshop): ControlHost 
         return;
       }
       glide.wanted.layers[layer] = on ? 1 : 0;
-      panel.press('view', 'final'); // a working picture would hide what the switch does
+      panel.board?.choose('view', 'final'); // a working picture would hide what the switch does
     },
     hour: world.hour,
   };

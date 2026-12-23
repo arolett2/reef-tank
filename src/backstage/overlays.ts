@@ -66,8 +66,7 @@ export function buildEdges(roots: () => THREE.Object3D[]) {
     const found: any[] = [];
     for (const root of roots()) {
       root.traverse((o: any) => {
-        const isAlive = /^(Living|Fish)Material$/.test(o.material?.type ?? '');
-        if (o.isMesh && !o.isInstancedMesh && isAlive) found.push(o);
+        if (o.isMesh && !o.isInstancedMesh && o.material.isLiving) found.push(o);
       });
     }
     return found;
