@@ -113,6 +113,8 @@ export class LivingMaterial extends InTank(THREE.MeshPhysicalNodeMaterial) {
   static get type() {
     return 'LivingMaterial';
   }
+  /** Tells the tour that this is something alive. */
+  readonly isLiving = true;
   /** Colour given off per unit of blue light that arrives. */
   glowNode: ShaderNode = null;
   /** The tour's switch for `glowNode`. */
