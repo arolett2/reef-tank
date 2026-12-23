@@ -6,6 +6,7 @@ import type { TankDefinition } from './definition';
 export const nano: TankDefinition = {
   size: { width: 0.6, depth: 0.45, height: 0.45, water: 0.41, glass: 0.008 },
   start: 'day',
+  // One lamp is enough: it hangs nearer the sand than the two of the home reef and lights it as brightly.
   lamp: { xs: [0], bar: 0.4 },
 
   rocks: [
@@ -35,6 +36,6 @@ export const nano: TankDefinition = {
   ],
 
   views: {
-    wide: { eye: [0, 0.25, 0.68], target: [0, 0.215, -0.225], fov: 38 },
+    wide: { eye: [0, 0.25, 0.75], target: [0, 0.22, -0.225], fov: 38 },
   },
 };
