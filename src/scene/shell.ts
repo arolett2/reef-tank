@@ -38,8 +38,8 @@ const SIDES = [-1, 1];
 /** The lamp's light on the wall behind the tank is brightest this far above the water, in metres. */
 const GLOW_ABOVE_WATER = 0.25;
 
-/** Drifting specks. */
-const SPECKS = 1500;
+/** Drifting specks in a litre of water. */
+const SPECKS_PER_LITRE = 4.5;
 
 const TankBasicMaterial = InTank(THREE.MeshBasicNodeMaterial);
 const TankStandardMaterial = InTank(THREE.MeshStandardNodeMaterial);
@@ -390,7 +390,7 @@ function buildSnow(group: THREE.Group, { size, lights }: TankContext) {
     return vec4(lights.glowRGB.mul(0.7).mul(lights.caustic(spot, 0).x.pow(1.5)), smoothstep(1, 0.2, radius));
   })();
   const snow = new THREE.Sprite(material);
-  snow.count = SPECKS;
+  snow.count = Math.round(width * depth * water * 1000 * SPECKS_PER_LITRE);
   snow.frustumCulled = false;
   snow.layers.set(VIEWER);
   group.add(snow);
