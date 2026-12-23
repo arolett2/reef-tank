@@ -3,7 +3,8 @@
 //
 // To rearrange it, change x, z and turn. Then look at every piece from close up: if it floats, raise
 // `sink`; if it sticks out at an odd angle, lower `lean`. Heights are never given: each piece is
-// lowered onto what is below it. Afterwards refresh the reef that the fish tests use:
+// lowered onto what is below it. Afterwards refresh the reef that the fish tests use, with
+// `npm run dev` running:
 //   node tools/fish-track.mjs 10 --save
 import type { TankDefinition } from './definition';
 

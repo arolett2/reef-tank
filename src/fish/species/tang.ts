@@ -1,6 +1,6 @@
 import { max, mix, sin, smoothstep, vec3 } from 'three/tsl';
 import type { ShaderNode } from '../../render/tsl';
-import { roam } from '../tang';
+import { roam } from '../lives/grazing';
 import { RAD } from '../vec';
 import type { FishSpecies, SkinParts } from './species';
 

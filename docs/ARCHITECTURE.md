@@ -427,7 +427,8 @@ The torch coral always stands upright at its natural size, because the simulatio
 
 1. Copy `src/tanks/nano.ts`, change it, and add it to the list in `src/tanks/index.ts`.
 2. Open `http://localhost:5340/?tank=<name>`.
-3. Run `npm test`. It checks that every rock and coral is under water and inside the glass, that the host can hold fish, and that ten minutes of fish life stay in the water.
+3. Save the shape of its reef for the fish tests, with `npm run dev` running: `node tools/fish-track.mjs 10 --save --tank <name>`. Repeat this when you move a rock or a coral.
+4. Run `npm test`. It checks that every rock and coral is under water and inside the glass, that the host can hold fish, and that ten minutes of fish life stay in the water.
 
 Lights, glass, mirrors, sand, camera limits and fish all follow from `size`. These are the limits:
 

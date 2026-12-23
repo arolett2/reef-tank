@@ -1,6 +1,7 @@
 // One fish: its body, how it steers towards a goal, and how it moves.
 // Behaviour files set a goal with go(); steer() turns that into a wish; move() carries it out.
 import type { Field, Wall } from './field';
+import type { School } from './lives/school';
 import type { Mind } from './mind';
 import { CH, type Pose } from './pose';
 import type { Body, FishSpecies, Habits } from './species/species';
@@ -139,9 +140,16 @@ export class Fish {
   readonly bold: number;
   readonly tint: number;
 
+  // Company. The mind sets these once, when the whole stock is known.
+  /** All fish of its species in stock order, itself included, and its own index among them. */
+  mates: readonly Fish[] = [this];
+  rank = 0;
+  /** The group it swims in; null if its home is not a school. */
+  school: School | null = null;
+
   // Memory of the current activity. `count` and `phase` mean something different in each one: a
   // time, an angle, a speed or a distance.
-  /** A chromis's place in the school, relative to its centre. */
+  /** Its place in the school, relative to the centre. */
   slot: V3 = [0, 0, 0];
   /** Where the current activity takes place, and the direction out of the rock there. */
   spot: V3 = [0, 0, 0];
@@ -217,6 +225,12 @@ export class Fish {
     );
   }
 
+  /** The host coral is its home: it may go in among the tentacles, and hides and sleeps there. */
+  get livesInCoral() {
+    return this.species.habits.home === 'coral';
+  }
+
+  /** The direction of the nose. */
   get dir() {
     return forward(this.yaw, this.pitch);
   }
@@ -303,7 +317,8 @@ export class Fish {
       this.headwayAt = [...this.p];
       this.headwayTime = t;
     }
-    if (t - this.headwayTime > NO_HEADWAY_SECONDS && this.kind !== 'clownfish') {
+    // among the tentacles hardly moving is normal
+    if (t - this.headwayTime > NO_HEADWAY_SECONDS && !this.livesInCoral) {
       this.backingUntil = t + this.range(1.2, 2.0);
       this.headwayTime = t;
       this.detour = null;
@@ -352,7 +367,9 @@ export class Fish {
     const t = mind.time;
     const goal = this.intent.at;
     const distance = dist(goal, this.p);
-    if (distance <= 1.5 * TL || (this.kind === 'clownfish' && distance < 0.1)) {
+    // among the tentacles there is no way round, only the direct one
+    const isInCoral = this.livesInCoral && distance < 0.1;
+    if (distance <= 1.5 * TL || isInCoral) {
       this.detour = null;
       return goal;
     }

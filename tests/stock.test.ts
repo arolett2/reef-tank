@@ -1,0 +1,172 @@
+// Can the tank be stocked with other fish, and the fish live in other tanks? Ten minutes with a
+// feeding, a fright and a night for every tank in the list, and for the home reef with fish added,
+// missing, in another order, or of species made up here.
+import { describe, expect, test } from 'vitest';
+import { hang } from '../src/fish/lives/school';
+import { roam } from '../src/fish/lives/grazing';
+import { CH, Mind } from '../src/fish/mind';
+import type { Fish, MindWorld, V3 } from '../src/fish/mind';
+import { stockFor, type FishGroup } from '../src/fish/species';
+import { chromis } from '../src/fish/species/chromis';
+import { clownfish } from '../src/fish/species/clownfish';
+import type { FishSpecies, StockGroup } from '../src/fish/species/species';
+import { insideTank, type TankSize } from '../src/tank';
+import { TANKS } from '../src/tanks';
+import type { TankDefinition } from '../src/tanks/definition';
+
+/** One simulated life may take a while on a busy computer. */
+const TIMEOUT = 120000;
+const MINUTE = 60 * 60; // steps
+const LIFE = 10 * MINUTE;
+
+/** The shape of a tank's reef, as tools/fish-track.mjs saves it. */
+type Reef = Pick<MindWorld, 'solids' | 'host'>;
+const reefs = import.meta.glob<Reef>('./solids/*.json', { import: 'default', eager: true });
+
+/** A tank with its own reef; with other fish than its own if `stock` is given. */
+function worldOf(tankId: string, stock?: StockGroup[]): MindWorld {
+  const tank: TankDefinition = (TANKS as Record<string, TankDefinition>)[tankId];
+  const reef = reefs[`./solids/${tankId}.json`];
+  if (!reef)
+    throw new Error(
+      `The shape of the reef in tank "${tankId}" is not saved yet. ` +
+        `With "npm run dev" running: node tools/fish-track.mjs 10 --save --tank ${tankId}`,
+    );
+  return { ...reef, size: tank.size, stock: stock ?? stockFor(tank.fish) };
+}
+
+/** What happens, by the number of the step before which it does. */
+const EVENTS: Record<number, (mind: Mind) => void> = {
+  [1 * MINUTE]: (mind) => mind.feed(0.1, -0.2),
+  // far outside the tank: the food must still land in it
+  [2 * MINUTE]: (mind) => mind.feed(9, 9),
+  [2.2 * MINUTE]: (mind) => mind.feed(-9, -9),
+  [4 * MINUTE]: (mind) => mind.fish.forEach((fish) => mind.startle(fish.p)),
+  [5 * MINUTE]: (mind) => mind.setNight(1),
+  [8 * MINUTE]: (mind) => mind.setNight(0),
+};
+
+const distance = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+const isFinitePose = (fish: Fish) => CH.every((channel) => Number.isFinite(fish.c[channel]));
+
+const isInRock = ({ solids }: MindWorld, [x, y, z]: V3) =>
+  solids.some(([a, b, c, radius]) => (x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2 < radius ** 2);
+
+const isBehindGlass = ({ width, depth, water }: TankSize, [x, y, z]: V3) =>
+  Math.abs(x) < width / 2 && y > 0 && y < water && z < 0 && z > -depth;
+
+/** Lives ten minutes and counts what must never happen, looking ten times a second. */
+function live(world: MindWorld, watch = (_mind: Mind) => {}) {
+  const mind = new Mind(world, 7);
+  const wrong = { notFinite: 0, outOfWater: 0, inRock: 0, flakesOutside: 0 };
+  let flakesSeen = 0;
+  for (let i = 0; i < LIFE; i++) {
+    EVENTS[i]?.(mind);
+    mind.step();
+    if (i % 6) continue;
+    for (const fish of mind.fish) {
+      if (!isFinitePose(fish)) wrong.notFinite++;
+      if (!insideTank(world.size, ...fish.p, 0.005)) wrong.outOfWater++;
+      if (isInRock(world, fish.p)) wrong.inRock++;
+    }
+    for (const flake of mind.flakes) {
+      if (!flake.alive) continue;
+      flakesSeen++;
+      if (!isBehindGlass(world.size, flake.p)) wrong.flakesOutside++;
+    }
+    watch(mind);
+  }
+  expect(wrong).toEqual({ notFinite: 0, outOfWater: 0, inRock: 0, flakesOutside: 0 });
+  expect(flakesSeen).toBeGreaterThan(0);
+  return mind;
+}
+
+/** Every fish knows the others of its species, and nobody else, as its mates. */
+function expectOwnKind({ fish: everyone, schools }: Mind) {
+  const ids = (some: readonly Fish[]) => some.map(({ id }) => id);
+  for (const fish of everyone) {
+    expect(fish.mates[fish.rank].id).toBe(fish.id);
+    expect(ids(fish.mates)).toEqual(ids(everyone.filter((other) => other.kind === fish.kind)));
+    expect(fish.school !== null).toBe(fish.species.habits.home === 'school');
+    if (fish.school) expect(fish.school.leader.id).toBe(fish.mates[0].id);
+  }
+  const schooling = everyone.filter((fish) => fish.species.habits.home === 'school');
+  expect(schools.length).toBe(new Set(schooling.map((fish) => fish.kind)).size);
+}
+
+/** Two species made only of parts that exist: a second one that schools, and a small grazer. */
+const anthias: FishSpecies = {
+  ...chromis,
+  name: 'Lyretail anthias',
+  body: { ...chromis.body, cruise: 0.9 },
+  habits: { ...chromis.habits, bedtime: [10, 30] },
+  day: hang,
+};
+const smallGrazer: FishSpecies = {
+  ...clownfish,
+  name: 'Small grazer',
+  habits: { ...clownfish.habits, home: 'rock', carriesHome: undefined },
+  day: roam,
+};
+const fiveAnthias: StockGroup = {
+  kind: 'anthias',
+  species: anthias,
+  lengths: { count: 5, from: 0.06, to: 0.08 },
+};
+const twoGrazers: StockGroup = { kind: 'small grazer', species: smallGrazer, lengths: [0.07, 0.09] };
+
+const pair: FishGroup = { species: 'clownfish', lengths: [0.08, 0.06] };
+const tang: FishGroup = { species: 'tang', lengths: [0.14] };
+const school: FishGroup = { species: 'chromis', lengths: { count: 7, from: 0.055, to: 0.07 } };
+
+describe('ten minutes in tank', () => {
+  test.each(Object.keys(TANKS))(
+    '%s',
+    (tankId) => {
+      expectOwnKind(live(worldOf(tankId)));
+    },
+    TIMEOUT,
+  );
+});
+
+describe('ten minutes in the home reef with', () => {
+  test.each<[string, StockGroup[]]>([
+    ['no chromis', stockFor([pair, tang])],
+    ['one clownfish', stockFor([{ species: 'clownfish', lengths: [0.08] }, tang, school])],
+    ['three clownfish', stockFor([{ species: 'clownfish', lengths: [0.08, 0.06, 0.05] }, tang, school])],
+    ['two tangs', stockFor([pair, { species: 'tang', lengths: [0.14, 0.12] }, school])],
+    ['its fish in another order', stockFor([school, tang, pair])],
+    ['a grazer made of existing parts', [...stockFor([pair, school]), twoGrazers]],
+  ])(
+    '%s',
+    (_, stock) => {
+      expectOwnKind(live(worldOf('home', stock)));
+    },
+    TIMEOUT,
+  );
+});
+
+test(
+  'a second species that schools lives as a school of its own',
+  () => {
+    const world = worldOf('home', [...stockFor([pair, tang, school]), fiveAnthias]);
+    let looks = 0;
+    let withSchool = 0;
+    let atHost = 0;
+    const mind = live(world, ({ fish: everyone, hostBall, night, time }) => {
+      if (night || time > 8 * 60) return; // by day only, and not while they get up again
+      for (const { kind, state, p, school: own } of everyone) {
+        if (kind !== 'anthias' || state === 'feed') continue;
+        looks++;
+        if (distance(p, own!.c) < 0.25) withSchool++;
+        const [x, y, z, radius] = hostBall;
+        if (distance(p, [x, y, z]) < radius + 0.02) atHost++;
+      }
+    });
+    expectOwnKind(mind);
+    expect(withSchool / looks).toBeGreaterThan(0.9);
+    expect(atHost / looks).toBeLessThan(0.02);
+  },
+  TIMEOUT,
+);

@@ -1,13 +1,22 @@
-// Where the tang spends its time.
-//   node tools/fish-track.mjs [steps] [--save] [--port 5340]
-// --save also writes the reef's shape to tests/reef-solids.json for tests/fish.test.ts. Run that
-// after moving rocks or corals. With an option, give the number of steps first.
+// Where the tang spends its time, in any tank of src/tanks/index.ts.
+//   node tools/fish-track.mjs [steps] [--save] [--tank home] [--port 5340]
+// --save also writes the reef's shape to tests/solids/<tank>.json for the fish tests. Run that after
+// moving rocks or corals, and for every new tank. Use the dev server or a build that is not packed:
+// packing moves the models' corners a little. With an option, give the number of steps first.
 import { writeFileSync } from 'node:fs';
-import { ignoreLiveReload, launchBrowser, option, waitForTank } from './browser.mjs';
+import {
+  collectErrorsAndWarnings,
+  ignoreLiveReload,
+  launchBrowser,
+  option,
+  waitForTank,
+} from './browser.mjs';
 
-const steps = +(process.argv[2] ?? 30000); // of 1/60 s
+const given = Number(process.argv[2]);
+const steps = Number.isFinite(given) ? given : 30000; // of 1/60 s
+const tank = option('tank', 'home');
 
-/** In the page: the balls the fish avoid and the clownfish's host, rounded to 0.1 mm, as JSON. */
+/** In the page: the balls the fish avoid and the host coral, rounded to 0.1 mm, as JSON. */
 function reefShape() {
   const { host } = window.__reef.fish.mind.world;
   const round = (v) => +v.toFixed(4);
@@ -22,8 +31,9 @@ function trackTang(steps) {
   const { fish, solids } = window.__reef;
   const mind = fish.mind;
   const fixed = (values) => values?.map((v) => v.toFixed(3));
+  const tang = mind.fish.find(({ kind }) => kind === 'tang');
+  if (!tang) return 'There is no tang in this tank.';
   const describe = () => {
-    const tang = mind.fish.find((f) => f.kind === 'tang');
     const pose = {};
     mind.pose(tang.id, pose);
     const nearest = solids
@@ -40,7 +50,7 @@ function trackTang(steps) {
   const lines = [`time ${mind.time.toFixed(1)} solids ${solids.length}`];
   for (let i = 0; i < steps; i++) {
     mind.step();
-    if (i % Math.floor(steps / 14) === 0) lines.push(describe());
+    if (i % Math.ceil(steps / 14) === 0) lines.push(describe());
   }
   return lines.join('\n');
 }
@@ -48,12 +58,16 @@ function trackTang(steps) {
 const browser = await launchBrowser();
 try {
   const page = await browser.newPage({ viewport: { width: 320, height: 180 } });
+  const complaints = []; // of the page: an unknown tank, a missing file
+  collectErrorsAndWarnings(page, complaints);
   await ignoreLiveReload(page);
-  await page.goto(`http://127.0.0.1:${option('port', 5340)}/?t=3`);
+  await page.goto(`http://127.0.0.1:${option('port', 5340)}/?t=3&tank=${tank}`);
   await waitForTank(page, 3, 60000);
+  for (const complaint of complaints) console.log(complaint);
   if (process.argv.includes('--save')) {
-    writeFileSync('tests/reef-solids.json', await page.evaluate(reefShape));
-    console.log('saved');
+    const file = `tests/solids/${tank}.json`;
+    writeFileSync(file, await page.evaluate(reefShape));
+    console.log(`saved ${file}`);
   }
   console.log(await page.evaluate(trackTang, steps));
 } finally {

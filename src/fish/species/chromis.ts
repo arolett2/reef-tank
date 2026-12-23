@@ -1,6 +1,6 @@
 import { mix, vec3 } from 'three/tsl';
 import type { ShaderNode } from '../../render/tsl';
-import { hang } from '../chromis';
+import { hang } from '../lives/school';
 import { RAD } from '../vec';
 import type { FishSpecies, SkinParts } from './species';
 

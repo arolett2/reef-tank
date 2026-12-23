@@ -1,7 +1,7 @@
 // Food: how flakes fall into the tank and drift, and how a fish hunts them.
-import { SAND_DEPTH, tidy } from '../tank';
-import { aboveHost } from './clownfish';
+import { SAND_DEPTH } from '../tank';
 import { STEP, type Fish } from './fish';
+import { aboveHost } from './lives/coral';
 import type { Mind } from './mind';
 import { TAU, add, clamp, dist, dot, follow, len, mix, smooth, sub, unit, type V3 } from './vec';
 import { water } from './water';
@@ -51,16 +51,16 @@ export function moveFood(mind: Mind) {
 }
 
 function dropFlake(mind: Mind, pinch: Pinch) {
-  const { rnd, flakes } = mind;
+  const { rnd, room, flakes } = mind;
   const angle = rnd() * TAU;
   const radius = 0.075 * Math.sqrt(rnd());
   pinch.n--;
   pinch.next += 0.03 + 0.17 * rnd();
   const flake: Flake = {
     p: [
-      clamp(pinch.x + Math.cos(angle) * radius, -0.53, 0.53),
+      clamp(pinch.x + Math.cos(angle) * radius, -room.side(0.07), room.side(0.07)),
       mind.world.size.water - 0.003,
-      clamp(pinch.z + Math.sin(angle) * radius * 0.8, -0.45, -0.05),
+      clamp(pinch.z + Math.sin(angle) * radius * 0.8, room.back(0.05), -0.05),
     ],
     v: [0, 0, 0],
     spin: rnd() * 99,
@@ -100,8 +100,9 @@ function drift(mind: Mind, flake: Flake) {
     flake.v[i] = follow(flake.v[i], wish[i], STEP, 0.2);
     flake.p[i] += flake.v[i] * STEP;
   }
-  flake.p[0] = clamp(flake.p[0], -0.56, 0.56);
-  flake.p[2] = clamp(flake.p[2], -0.47, -0.03);
+  const { room } = mind;
+  flake.p[0] = clamp(flake.p[0], -room.side(0.04), room.side(0.04));
+  flake.p[2] = clamp(flake.p[2], room.back(0.03), -0.03);
   if (flake.p[1] < SAND_DEPTH + 0.002 || mind.rock.at(flake.p).d < 0.002) flake.settled = STEP;
 }
 
@@ -193,7 +194,7 @@ function chooseFlake(mind: Mind, fish: Fish, mouth: V3): Flake | undefined {
   const nose = fish.dir;
   const { surfaceShy } = fish.species.habits;
   /** Above this height it would rather not go. */
-  const ceiling = surfaceShy ? tidy(mind.world.size.water - surfaceShy) : Infinity;
+  const ceiling = surfaceShy ? mind.room.below(surfaceShy) : Infinity;
   let chosen: Flake | undefined;
   let lowest = 1e9;
   mind.flakes.forEach((flake, i) => {
@@ -221,7 +222,7 @@ function waitForFood(mind: Mind, fish: Fish, adrift: Flake[]) {
   if (adrift.length) {
     const sum = adrift.reduce((total, flake) => add(total, flake.p), [0, 0, 0] as V3);
     middle = add([0, 0, 0], sum, 1 / adrift.length);
-  } else if (mind.dropping.length) middle = [mind.dropping[0].x, 0.5, mind.dropping[0].z];
+  } else if (mind.dropping.length) middle = [mind.dropping[0].x, mind.room.below(0.05), mind.dropping[0].z];
   const angle = fish.ph[0];
   const place = add(middle, [Math.cos(angle) * 0.06, -0.05, Math.sin(angle) * 0.06]);
   fish.go(mind.free(fish, place), fish.S.cruise * 1.3, { urgency: 0.6 });

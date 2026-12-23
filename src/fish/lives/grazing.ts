@@ -1,14 +1,14 @@
-// Tang: laps of the tank, stops to pick at rock. Here `phase` counts down the seconds of the
-// current activity, and `left` those of its current part.
-import { SAND_DEPTH } from '../tank';
-import { THINK_STEP, type Fish } from './fish';
-import type { Mind } from './mind';
-import { RAD, TAU, add, clamp, dist, dot, len, sub, unit, yawOf, type V3 } from './vec';
+// A day of grazing: laps of the tank, stops to pick at the rock. Here `phase` counts down the
+// seconds of the current activity, and `left` those of its current part.
+import { SAND_DEPTH } from '../../tank';
+import { THINK_STEP, type Fish } from '../fish';
+import type { Mind } from '../mind';
+import { RAD, TAU, add, clamp, dist, dot, len, sub, unit, yawOf, type V3 } from '../vec';
 
 /** Distance from the middle of the fish to the rock it pecks at, in TL. */
 const PECK_REACH = 0.56;
 
-/** An ordinary day for the tang. */
+/** An ordinary day for a fish that grazes. */
 export function roam(mind: Mind, fish: Fish): void {
   fish.phase -= THINK_STEP;
   if (fish.phase <= 0 && fish.state !== 'graze') chooseActivity(mind, fish);
@@ -38,7 +38,8 @@ function cruise(mind: Mind, fish: Fish) {
   const arrived = dist(fish.p, fish.spot) < 0.75 * fish.TL;
   if (arrived || fish.left <= 0) {
     fish.left = 9;
-    if (Math.abs(fish.p[0]) > 0.3) fish.side = fish.p[0] > 0 ? -1 : 1;
+    // well over on one side: time to go back
+    if (Math.abs(fish.p[0]) > mind.world.size.width / 4) fish.side = fish.p[0] > 0 ? -1 : 1;
     chooseWaypoint(mind, fish);
   }
   fish.go(fish.spot, fish.S.cruise * (1 + 0.45 * fish.wob(8, mind.time, 17)), { through: true });
@@ -123,6 +124,7 @@ function graze(mind: Mind, fish: Fish): void {
 
 /** Find a patch of rock to graze with room in front of it. Returns false if there is none. */
 function choosePatch(mind: Mind, fish: Fish): boolean {
+  const { room } = mind;
   const { solids } = mind.world;
   const field = mind.rockAndHost;
   let best = -1e9;
@@ -137,11 +139,11 @@ function choosePatch(mind: Mind, fish: Fish): boolean {
     const stand = add(patch, normal, 0.55 * fish.TL);
     const outOfReach =
       normal[2] < -0.6 ||
-      stand[1] > 0.45 ||
+      stand[1] > room.below(0.1) ||
       stand[1] < SAND_DEPTH + 0.05 ||
-      Math.abs(stand[0]) > 0.5 ||
+      Math.abs(stand[0]) > room.side(0.1) ||
       stand[2] > -0.07 ||
-      stand[2] < -0.43;
+      stand[2] < room.back(0.07);
     if (outOfReach) continue;
     // buried in another ball, or no room for the fish
     if (field.at(patch).d < -0.001 || field.at(stand).d < 0.42 * fish.TL) continue;

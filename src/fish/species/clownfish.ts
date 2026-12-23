@@ -1,4 +1,4 @@
-import { stayHome } from '../clownfish';
+import { stayHome } from '../lives/coral';
 import { RAD } from '../vec';
 import type { FishSpecies } from './species';
 

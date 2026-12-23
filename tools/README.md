@@ -14,7 +14,7 @@ listed at the top of its file.
 | `film.mjs` | What do the fish do over time, and how far and fast do they swim? | Needs dev and ffmpeg. `node tools/film.mjs --view wide --feed 4` |
 | `follow.mjs` | Does the camera stay on a fish it follows? | Needs dev. `node tools/follow.mjs --spot 11` |
 | `fish-shoot.mjs` | How does one fish look and move, on its own test page? | Needs dev. `node tools/fish-shoot.mjs --run close --fish 0` |
-| `fish-track.mjs` | Where does the tang spend its time? With `--save`: refresh the reef shape the tests use | Needs dev. `node tools/fish-track.mjs 30000 --save` |
+| `fish-track.mjs` | Where does the tang spend its time? With `--save`: refresh the reef shape the tests use | Needs dev. `node tools/fish-track.mjs 30000 --save`, with `--tank nano` for another tank |
 | `sheet.sh` | (Puts four pictures into one, two by two) | Needs ffmpeg. `tools/sheet.sh out.png a.png b.png c.png d.png` |
 
 ## Checking it

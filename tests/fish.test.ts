@@ -6,7 +6,7 @@ import { stockFor } from '../src/fish/species';
 import type { Ball } from '../src/scene/part';
 import { insideTank } from '../src/tank';
 import { homeReef } from '../src/tanks/home-reef';
-import reef from './reef-solids.json';
+import reef from './solids/home.json';
 
 /** The size of the app's tank and the fish in it. */
 const { size } = homeReef;
@@ -212,7 +212,7 @@ test.each([
 test('a fright sends fish off quickly, within the escape limits, and they calm down', () => {
   const mind = new Mind(world(), 4);
   pass(mind, 15);
-  mind.startle([...mind.school.c]);
+  mind.startle([...mind.school!.c]);
   const start = mind.time;
   const lastSpeed = mind.fish.map((fish) => fish.u);
   const fled = new Map<number, number>(); // fish id, seconds after the fright
@@ -236,7 +236,7 @@ test('a fright sends fish off quickly, within the escape limits, and they calm d
   expect(fastestTurn).toBeLessThanOrEqual(LIMITS.turn[2]);
   expect(fastestAccel).toBeLessThanOrEqual(LIMITS.accel[2]);
   pass(mind, 20);
-  for (const fish of mind.fish.filter(isChromis)) expect(distance(fish.p, mind.school.c)).toBeLessThan(0.35);
+  for (const fish of mind.fish.filter(isChromis)) expect(distance(fish.p, mind.school!.c)).toBeLessThan(0.35);
 });
 
 test('at night they settle, and wake again', () => {

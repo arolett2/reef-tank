@@ -1,6 +1,7 @@
-// Night: the chromis settle first, then the tang; the clownfish stay restless in their coral.
-import { restInCoral } from './clownfish';
+// Night: each fish goes to bed in its own time. Those at home in the coral stay restless among the
+// tentacles; all others lie down in a nook of the rock.
 import type { Fish } from './fish';
+import { restInCoral } from './lives/coral';
 import type { Mind } from './mind';
 import { dist } from './vec';
 
@@ -16,7 +17,7 @@ export function sleep(mind: Mind, fish: Fish): boolean {
   if (fish.bedAt < 0 || t <= fish.bedAt) return false;
 
   fish.seen = -1;
-  fish.asleep = dist(fish.p, fish.nook) < fish.TL * 1.2 || fish.kind === 'clownfish';
+  fish.asleep = dist(fish.p, fish.nook) < fish.TL * 1.2 || fish.livesInCoral;
   if (fish.state !== 'sleep') {
     fish.state = 'sleep';
     fish.left = 0;
@@ -27,7 +28,7 @@ export function sleep(mind: Mind, fish: Fish): boolean {
     fish.nook = mind.findNook(fish);
     fish.bedAt = t;
   }
-  if (fish.kind === 'clownfish') restInCoral(mind, fish);
+  if (fish.livesInCoral) restInCoral(mind, fish);
   else restInNook(mind, fish);
   return true;
 }

@@ -12,7 +12,7 @@ import type { MindWorld } from '../src/fish/mind';
 import { stockFor } from '../src/fish/species';
 import { homeReef } from '../src/tanks/home-reef';
 import recorded from './fish-trace.json';
-import reef from './reef-solids.json';
+import reef from './solids/home.json';
 
 declare const process: { platform: string; arch: string };
 
@@ -21,7 +21,7 @@ const STEPS = 420 * 60;
 /** What happens, by the number of the step before which it does. */
 const EVENTS: Record<number, (mind: Mind) => void> = {
   3600: (mind) => mind.feed(0.2, -0.2),
-  9000: (mind) => mind.startle([...mind.school.c]),
+  9000: (mind) => mind.startle([...mind.school!.c]),
   11000: (mind) => mind.setNight(1),
   20000: (mind) => mind.setNight(0),
 };

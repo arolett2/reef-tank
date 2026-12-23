@@ -1,22 +1,16 @@
-// Clownfish: the torch coral is home. The first of the pair leads; the other follows it on trips
-// and shivers when they greet.
-import type { Fish } from './fish';
-import type { Mind } from './mind';
-import { RAD, TAU, add, dist, len, smooth, sub, unit, yawOf, type V3 } from './vec';
+// A day in the host coral. The first fish of a species leads; the others follow it on trips and
+// shiver when they greet it.
+import type { Fish } from '../fish';
+import type { Mind } from '../mind';
+import { RAD, TAU, add, dist, len, smooth, sub, unit, yawOf, type V3 } from '../vec';
 
-/** An ordinary day for a clownfish. */
+/** An ordinary day for a fish that lives in the host coral. */
 export function stayHome(mind: Mind, fish: Fish) {
   const t = mind.time;
   if (fish.left <= 0) chooseActivity(mind, fish);
   switch (fish.state) {
     case 'hover':
-      fish.go(fish.spot, 0.55, {
-        face:
-          Math.atan2(-Math.sin(fish.count) * 0.8, Math.cos(fish.count)) +
-          fish.side * 0.7 +
-          fish.wob(1, t, 7) * 0.7,
-        facePitch: 5 * RAD,
-      });
+      hover(mind, fish);
       break;
     case 'nestle':
       fish.cover = 1;
@@ -48,16 +42,23 @@ export function stayHome(mind: Mind, fish: Fish) {
         );
       fish.go(fish.spot, fish.phase);
       break;
-    default:
-      greet(mind, fish);
+    default: {
+      // greeting, or just woken up
+      const partner = partnerOf(fish);
+      if (partner) greet(mind, fish, partner);
+      else hover(mind, fish);
+    }
   }
 }
 
+/** The leader's partner is the second of its species; everybody else's is the leader. */
+const partnerOf = (fish: Fish): Fish | undefined => fish.mates[fish.rank === 0 ? 1 : 0];
+
 function chooseActivity(mind: Mind, fish: Fish) {
   const { host } = mind.world;
-  const leader = mind.fish[0];
+  const [leader] = fish.mates;
   const choice = fish.rnd();
-  const joinTrip = fish.id && leader.state === 'trip' && fish.state !== 'trip' && fish.rnd() < 0.6;
+  const joinTrip = fish.rank > 0 && leader.state === 'trip' && fish.state !== 'trip' && fish.rnd() < 0.6;
   fish.side = fish.rnd() < 0.5 ? -1 : 1;
   if (joinTrip) {
     // phase: speed, here and in the other trip below
@@ -68,7 +69,8 @@ function chooseActivity(mind: Mind, fish: Fish) {
       add(leader.spot, [fish.range(-0.05, 0.05), fish.range(-0.03, 0.03), fish.range(-0.05, 0.05)]),
     );
     fish.phase = fish.range(0.6, 0.95);
-  } else if (choice < 0.33) {
+  } else if (choice < 0.33 || (choice >= 0.95 && !partnerOf(fish))) {
+    // count: angle around the coral
     fish.state = 'hover';
     fish.left = fish.range(5, 18);
     fish.spot = aboveHost(mind, fish);
@@ -113,17 +115,26 @@ function chooseActivity(mind: Mind, fish: Fish) {
   }
 }
 
-/** Swim up beside the partner; the smaller one leans over and shivers. */
-function greet(mind: Mind, fish: Fish) {
-  const partner = mind.fish[1 - fish.id];
+/** Hang above the coral, looking outwards and to either side. */
+function hover(mind: Mind, fish: Fish) {
+  const outwards = Math.atan2(-Math.sin(fish.count) * 0.8, Math.cos(fish.count));
+  fish.go(fish.spot, 0.55, {
+    face: outwards + fish.side * 0.7 + fish.wob(1, mind.time, 7) * 0.7,
+    facePitch: 5 * RAD,
+  });
+}
+
+/** Swim up beside the partner; one that is not the leader leans over and shivers. */
+function greet(mind: Mind, fish: Fish, partner: Fish) {
   const toPartner = sub(partner.p, fish.p);
   const back = unit([-toPartner[0], -toPartner[1], -toPartner[2]]);
   fish.spot = mind.free(fish, add(partner.p, back, 0.055));
   const close = len(toPartner) < 0.09;
-  if (fish.id && close) fish.shiverWant = smooth(-0.1, 0.4, Math.sin(mind.time * 2.6));
+  const givesWay = fish.rank > 0 && close;
+  if (givesWay) fish.shiverWant = smooth(-0.1, 0.4, Math.sin(mind.time * 2.6));
   fish.go(fish.spot, 0.6, {
     face: close ? yawOf(toPartner) + 0.9 * fish.side : null,
-    roll: fish.id && close ? 20 * RAD * fish.side : 0,
+    roll: givesWay ? 20 * RAD * fish.side : 0,
   });
 }
 

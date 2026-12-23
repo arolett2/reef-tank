@@ -1,7 +1,7 @@
 // The solid things in the tank as the fish know them: balls standing in for rock and coral, and
 // the flat walls.
 import type { Ball } from '../scene/part';
-import { SAND_DEPTH, type TankSize } from '../tank';
+import { SAND_DEPTH, tidy, type TankSize } from '../tank';
 import type { StockGroup } from './species/species';
 import { add, clamp, len, sub, type V3 } from './vec';
 
@@ -11,7 +11,7 @@ export interface MindWorld {
   /** Order matters: it decides the random numbers each fish gets. */
   stock: readonly StockGroup[];
   solids: readonly Ball[];
-  /** The coral that the clownfish live in; `top` is the height of the tentacle tips in the tank. */
+  /** The coral that some fish live in; `top` is the height of the tentacle tips in the tank. */
   host: { at: V3; radius: number; top: number };
 }
 
@@ -21,21 +21,31 @@ const CELL = 0.05;
 const RANGE = 0.13;
 /** Half the diagonal of a cell, a little over sqrt(3) / 2 of its edge. */
 const HALF_DIAGONAL = CELL * 0.8661;
-/** Cells along x, y and z: enough to cover the tank with a margin. */
-const CELLS_X = 26;
-const CELLS_Y = 14;
-const CELLS_Z = 12;
+
+/** How many cells cover this length, with one to spare at either end. */
+const cellsAlong = (metres: number) => Math.ceil(tidy(metres / CELL)) + 2;
 
 /** Distance to the nearest of many balls, from a coarse grid of short lists. */
 export class Field {
   /** For each cell, the indices of the balls that can matter inside it. */
-  private cells: Int32Array[] = [];
+  private readonly cells: Int32Array[] = [];
+  /** Cells along x, y and z: enough to cover the tank with a margin. */
+  private readonly counts: V3;
+  /** How far the grid's lowest corner lies to the left of, below and behind the tank's origin. */
+  private readonly offset: V3;
 
-  constructor(readonly balls: readonly Ball[]) {
-    for (let k = 0; k < CELLS_Z; k++)
-      for (let j = 0; j < CELLS_Y; j++)
-        for (let i = 0; i < CELLS_X; i++) {
-          const centre: V3 = [-0.65 + (i + 0.5) * CELL, (j + 0.5) * CELL - 0.05, -0.55 + (k + 0.5) * CELL];
+  constructor(
+    readonly balls: readonly Ball[],
+    { width, height, depth }: TankSize,
+  ) {
+    this.counts = [cellsAlong(width), cellsAlong(height), cellsAlong(depth)];
+    this.offset = [tidy(width / 2 + CELL), CELL, tidy(depth + CELL)];
+    const [countX, countY, countZ] = this.counts;
+    const [left, below, behind] = this.offset;
+    for (let k = 0; k < countZ; k++)
+      for (let j = 0; j < countY; j++)
+        for (let i = 0; i < countX; i++) {
+          const centre: V3 = [(i + 0.5) * CELL - left, (j + 0.5) * CELL - below, (k + 0.5) * CELL - behind];
           const nearby: number[] = [];
           balls.forEach((ball, index) => {
             const gap = Math.hypot(ball[0] - centre[0], ball[1] - centre[1], ball[2] - centre[2]) - ball[3];
@@ -47,12 +57,14 @@ export class Field {
 
   /** Clear distance d (at most 0.13) and the direction n away from the surface. */
   at(p: V3): { d: number; n: V3 } {
-    const i = clamp(Math.floor((p[0] + 0.65) / CELL), 0, CELLS_X - 1);
-    const j = clamp(Math.floor((p[1] + 0.05) / CELL), 0, CELLS_Y - 1);
-    const k = clamp(Math.floor((p[2] + 0.55) / CELL), 0, CELLS_Z - 1);
+    const [countX, countY, countZ] = this.counts;
+    const [left, below, behind] = this.offset;
+    const i = clamp(Math.floor((p[0] + left) / CELL), 0, countX - 1);
+    const j = clamp(Math.floor((p[1] + below) / CELL), 0, countY - 1);
+    const k = clamp(Math.floor((p[2] + behind) / CELL), 0, countZ - 1);
     let nearest = RANGE;
     let normal: V3 = [0, 1, 0];
-    for (const index of this.cells[(k * CELLS_Y + j) * CELLS_X + i]) {
+    for (const index of this.cells[(k * countY + j) * countX + i]) {
       const ball = this.balls[index];
       const x = p[0] - ball[0];
       const y = p[1] - ball[1];
