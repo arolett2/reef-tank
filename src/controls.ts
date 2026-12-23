@@ -15,6 +15,9 @@ export function bendRay(from: THREE.Vector3, towards: THREE.Vector3) {
   return { origin, dir: new THREE.Vector3(x, y, -Math.sqrt(1 - x * x - y * y)) };
 }
 
+/** Where a spot is at this moment. For a fish the vector is its own: copy it to keep it. */
+export const whereIs = (spot: Spot) => spot.moving?.() ?? spot.at;
+
 /** How near and how far the eye may be from the glass, in metres, and how low. */
 const NEAREST = 0.05;
 const FARTHEST = 1.9;
@@ -172,7 +175,7 @@ export class LeanIn {
     let best: Spot | null = null;
     let nearest = Infinity;
     for (const spot of this.spots) {
-      const centre = (spot.moving ? spot.moving() : spot.at).clone().sub(origin);
+      const centre = whereIs(spot).clone().sub(origin);
       const along = centre.dot(dir);
       const off = Math.sqrt(Math.max(centre.lengthSq() - along * along, 0));
       if (along > 0 && off < spot.radius && along - spot.radius < nearest) {
@@ -192,7 +195,7 @@ export class LeanIn {
 
   /** Lean in on a spot, and follow it if it moves. */
   focus(spot: Spot) {
-    const at = spot.moving ? spot.moving() : spot.at;
+    const at = whereIs(spot);
     this.following = spot.moving ? spot : null;
     this.wantTarget.copy(at);
     this.wantFov = spot.fov ?? 30;
@@ -242,7 +245,7 @@ export class LeanIn {
     if (this.pinch)
       this.lean(this.pinch / distance, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
     this.pinch = distance;
-    if (this.drag) this.drag.moved = 99; // a pinch never ends in a click
+    if (this.drag) this.drag.moved = CLICK_SLOP; // a pinch never ends in a click
   }
 
   /**
@@ -316,8 +319,8 @@ export class LeanIn {
   /** Smooth approach, plus the slow sway of someone standing still. `dt` and `t` in seconds. */
   update(dt: number, t: number, sway = 1) {
     this.idle += dt;
-    if (this.following?.moving) {
-      const at = this.following.moving();
+    if (this.following) {
+      const at = whereIs(this.following);
       this.wantTarget.copy(at);
       this.wantEye.x = at.x * 0.96;
       this.wantEye.y = at.y + 0.02;
@@ -346,7 +349,7 @@ export class LeanIn {
   }
 
   /** Apparent distance to the focus point: water makes things look nearer. */
-  get focus_() {
+  get focusDistance() {
     return Math.max(this.camera.position.z + Math.abs(this.target.z) * 0.72, 0.06);
   }
 }

@@ -1,0 +1,68 @@
+// Where the camera is: led by the visitor, or held still for a picture.
+import * as THREE from 'three/webgpu';
+import { LeanIn, whereIs } from '../controls';
+import { density } from '../render/density';
+import type { buildPipeline } from '../render/pipeline';
+import type { View } from '../tank';
+import type { Tank } from './build-tank';
+import type { Options } from './options';
+
+/** The steps that turn the scene into the finished picture. */
+export type Post = ReturnType<typeof buildPipeline>;
+export type Views = ReturnType<typeof buildViews>;
+
+/** The lens starts to blur when the eye is this near the glass, in metres. */
+const BLUR_FROM = 1.1;
+/** Radius of the blur right at the glass, in pixels of a picture 1440 pixels high. */
+const MOST_BLUR = 7;
+
+/**
+ * Builds the camera's controls and opens the first view. `setView` and `setSpot` hold the camera
+ * still until the visitor touches it.
+ */
+export function buildViews({ definition, camera, renderer, spots }: Tank, post: Post, options: Options) {
+  const canvas = renderer.domElement;
+  const lean = new LeanIn(camera, canvas, definition.size, definition.views.wide);
+  lean.spots.push(...spots);
+  let held = options.posed;
+
+  /** Sharp where the camera looks; the blur grows as the eye comes near the glass. */
+  const focusLens = () => {
+    const near = THREE.MathUtils.smoothstep(BLUR_FROM - lean.eye.z, 0, 1);
+    const distance = lean.focusDistance;
+    post.focus.distance.value = distance;
+    post.focus.range.value = distance * 0.55;
+    post.focus.blur.value = (near ** 2 * MOST_BLUR * innerHeight * density()) / 1440;
+  };
+  const place = ({ eye, target, fov }: View) => {
+    lean.jump(eye, target, fov);
+    focusLens();
+  };
+
+  /** Goes to one of the tank's views, by name. */
+  const setView = (name: string) => {
+    held = true;
+    place(definition.views[name]);
+  };
+  /** Looks at a spot, by its number, from `distance` metres in front of it. */
+  const setSpot = (index: number, distance = 0.42, fov = 26) => {
+    const at = whereIs(lean.spots[index]);
+    held = true;
+    place({ eye: [at.x * 0.96, at.y + 0.05, Math.max(at.z + distance, 0.06)], target: at.toArray(), fov });
+  };
+  /** Follows the visitor for one frame. `seconds` is real time, `time` the tank's. */
+  const follow = (seconds: number, time: number) => {
+    lean.update(seconds, time);
+    focusLens();
+  };
+
+  const release = () => {
+    held = false;
+  };
+  canvas.addEventListener('pointerdown', release);
+  canvas.addEventListener('wheel', release);
+  addEventListener('keydown', release);
+
+  place(definition.views[options.view ?? 'wide']);
+  return { lean, place, setView, setSpot, follow, isHeld: () => held };
+}

@@ -1,7 +1,6 @@
 // The row of buttons at the bottom of the screen and the line of text above it.
 import type { LeanIn } from '../controls';
 import type { Hour } from '../render/reef-light';
-import type { Spot } from '../scene/part';
 
 const HOURS: [Hour, string][] = [
   ['day', 'Day'],
@@ -60,6 +59,26 @@ const buildPanel = () => {
   return { ui, say, bar };
 };
 
+/**
+ * Fades the panel when nobody has moved for a while, and takes the hint away with it. Returns the
+ * function that brings the panel back.
+ */
+function fadeWhenQuiet(ui: HTMLElement, say: HTMLElement) {
+  let quietTimer = 0;
+  const wake = () => {
+    ui.classList.remove('quiet');
+    clearTimeout(quietTimer);
+    quietTimer = window.setTimeout(() => {
+      ui.classList.add('quiet');
+      if (say.textContent === HINT) say.textContent = '';
+    }, QUIET_AFTER);
+  };
+  for (const event of ['pointermove', 'pointerdown', 'keydown', 'wheel'])
+    addEventListener(event, wake, { passive: true });
+  wake();
+  return wake;
+}
+
 /** A few quiet buttons that fade when you just want to watch. */
 export function buildUI(options: {
   lean: LeanIn;
@@ -67,7 +86,6 @@ export function buildUI(options: {
   setHour(hour: Hour): void;
   feed(): void;
   backstage(): void;
-  spots(): Spot[];
 }) {
   const { lean } = options;
   const { ui, say, bar } = buildPanel();
@@ -94,10 +112,8 @@ export function buildUI(options: {
   button('Feed', () => options.feed(), 'Drop a pinch of food');
   let current = -1; // which spot `Next` last went to
   const next = () => {
-    const spots = options.spots();
-    if (!spots.length) return;
-    current = (current + 1) % spots.length;
-    lean.focus(spots[current]);
+    current = (current + 1) % lean.spots.length;
+    lean.focus(lean.spots[current]);
   };
   button('Next', next, 'Lean in on the next coral or fish');
   button('Behind the scenes', () => options.backstage(), 'See how the tank is built');
@@ -105,7 +121,6 @@ export function buildUI(options: {
     current = -1;
     lean.home();
   });
-  back.hidden = true;
   back.style.display = 'none';
 
   say.textContent = HINT;
@@ -114,19 +129,7 @@ export function buildUI(options: {
     back.style.display = name ? '' : 'none';
   };
 
-  let quietTimer = 0;
-  const wake = () => {
-    ui.classList.remove('quiet');
-    clearTimeout(quietTimer);
-    quietTimer = window.setTimeout(() => {
-      ui.classList.add('quiet');
-      if (say.textContent === HINT) say.textContent = '';
-    }, QUIET_AFTER);
-  };
-  for (const event of ['pointermove', 'pointerdown', 'keydown', 'wheel'])
-    addEventListener(event, wake, { passive: true });
-  wake();
-
+  const wake = fadeWhenQuiet(ui, say);
   return {
     setHour,
     show: (yes: boolean) => {
