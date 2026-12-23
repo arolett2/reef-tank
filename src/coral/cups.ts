@@ -31,6 +31,7 @@ import { stage, swap } from '../render/stage';
 import { Fn, type ShaderNode } from '../render/tsl';
 import { loadBlob } from '../util/blob';
 import { loadPieces } from '../util/glb';
+import { oncePerName } from '../util/once-per-name';
 import { loadPicture } from '../util/picture';
 import { distanceAtPixels, NearView } from './near-view';
 
@@ -102,7 +103,7 @@ let cupModels: ReturnType<typeof loadCupModels> | null = null;
  * Cups of a branching coral as baked by assets/corallite/colony.py: every cup placed on the
  * real skin, its foot bent to fit.
  */
-export async function loadCups(folder: string) {
+export const loadCups = oncePerName(async (folder: string) => {
   cupModels ??= loadCupModels();
   const [{ meta, array }, { models, normals }] = await Promise.all([
     loadBlob<CupsMeta>(`assets/${folder}/cups`),
@@ -124,7 +125,7 @@ export async function loadCups(folder: string) {
     normals,
     models,
   };
-}
+});
 export type Cups = Awaited<ReturnType<typeof loadCups>>;
 
 /** What the vertex shader hands to the colours. */

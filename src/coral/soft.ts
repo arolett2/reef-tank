@@ -32,9 +32,10 @@ import type { Colony, CoralModel } from './species/species';
 /**
  * Adds the attribute `home`. Every vertex learns which polyp it belongs to: xz of the polyp's
  * middle and the height of its disc, w = 1. The mat between them (no "top side", no sway) stays
- * on its own, w = 0.
+ * on its own, w = 0. Species that share a model find this done.
  */
 function findHomes(geometry: THREE.BufferGeometry) {
+  if (geometry.hasAttribute('home')) return;
   const positions = geometry.getAttribute('position');
   const data = geometry.getAttribute('color_1'); // see soft()
   const polypOf = (i: number) => Math.round(data.getX(i) * 65535);

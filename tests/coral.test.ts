@@ -1,9 +1,12 @@
 // The corals without a graphics card: do all species have their files, can one species stand in many
 // places, and what is seen of a coral from close up?
 import * as THREE from 'three/webgpu';
+import { vec3 } from 'three/tsl';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { drape } from '../src/coral/drape';
 import { NearView } from '../src/coral/near-view';
+import { soft } from '../src/coral/soft';
+import { stony } from '../src/coral/stony';
 import { CORALS } from '../src/coral/species';
 import type { CoralSpecies } from '../src/coral/species/species';
 import { ReefLights } from '../src/render/water';
@@ -91,6 +94,18 @@ describe.each(Object.entries<CoralSpecies>(CORALS))('%s', (_key, species) => {
     expect(second.centre.x - first.centre.x).toBeCloseTo(0.3, 6);
     expect(second.solids).toHaveLength(first.solids.length);
   });
+});
+
+test('a new colour of a coral shares the files of the first', async () => {
+  const kinds = [CORALS.hyacinthus, CORALS.zoanthid];
+  await Promise.all(kinds.map((species) => species.load(context)));
+  asked.length = 0;
+  const white: [number, number, number] = [0.8, 0.8, 0.8];
+  const skin = { body: white, edge: white, valley: white, tissue: white };
+  const colours = () => ({ color: vec3(...white), glow: vec3(0), tissue: vec3(...white) });
+  await stony('hyacinthus', { ...skin, cups: true })(context);
+  await soft('zoanthid', { colours, sway: 0.02, shutsAtNight: { least: 0.5 } })(context);
+  expect(asked).toEqual([]);
 });
 
 describe('draping', () => {

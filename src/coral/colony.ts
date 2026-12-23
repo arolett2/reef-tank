@@ -1,6 +1,6 @@
 /**
- * What stony and soft corals share: the files of a species, and one colony of it standing in its
- * place in the tank.
+ * What stony and soft corals share: the files in a coral's folder, and one colony standing in its place in
+ * the tank.
  */
 import * as THREE from 'three/webgpu';
 import type { LivingMaterial } from '../render/living-material';
@@ -9,6 +9,7 @@ import type { Ball } from '../scene/part';
 import { toTank, twoModels } from '../scene/two-models';
 import { loadBlob } from '../util/blob';
 import { loadPair, type Pair } from '../util/glb';
+import { oncePerName } from '../util/once-per-name';
 
 /** Within this many metres of a coral's surface the detailed model is drawn. */
 const CLOSE_UP = 0.75;
@@ -19,13 +20,13 @@ interface ColonyMeta {
   spheres: Ball[];
 }
 
-/** The files of one species, loaded once for all its colonies. */
+/** The files in one folder. */
 interface ColonyFiles {
   model: Pair;
   spheres: Ball[];
   /** Gives one of the tables of numbers that belong to the model. */
   table(name: string): Float32Array;
-  /** Where its colonies stand, so that the nearest coral gets its full model first. */
+  /** Where colonies made from them stand, so that the nearest coral gets its full model first. */
   places: THREE.Vector3[];
 }
 
@@ -35,8 +36,10 @@ interface ColonyMaterials {
   far: LivingMaterial;
 }
 
-/** Loads assets/<folder>: the light model now, the full one later. */
-export async function loadColonyFiles(folder: string, renderer: THREE.WebGPURenderer): Promise<ColonyFiles> {
+/** Loads assets/<folder>: the light model now, the full one later. Species of one folder share it all. */
+export const loadColonyFiles = oncePerName(readColonyFiles);
+
+async function readColonyFiles(folder: string, renderer: THREE.WebGPURenderer): Promise<ColonyFiles> {
   const base = `assets/${folder}/${folder}`;
   const places: THREE.Vector3[] = [];
   const [model, { meta, array }] = await Promise.all([
