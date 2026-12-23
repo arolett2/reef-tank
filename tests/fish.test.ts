@@ -1,5 +1,5 @@
 // Fish behaviour, checked by simulating minutes of tank life without drawing anything.
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { CH, LIMITS, Mind, STEP } from '../src/fish/mind';
 import type { Fish, MindWorld, Pose, V3 } from '../src/fish/mind';
 import { stockFor } from '../src/fish/species';
@@ -7,6 +7,9 @@ import type { Ball } from '../src/scene/part';
 import { insideTank } from '../src/tank';
 import { homeReef } from '../src/tanks/home-reef';
 import reef from './solids/home.json';
+
+// Minutes of tank life take some seconds, and on a busy computer much longer.
+vi.setConfig({ testTimeout: 120_000 });
 
 /** The size of the app's tank and the fish in it. */
 const { size } = homeReef;

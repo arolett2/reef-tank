@@ -1,7 +1,7 @@
 // Can the tank be stocked with other fish, and the fish live in other tanks? Ten minutes with a
 // feeding, a fright and a night for every tank in the list, and for the home reef with fish added,
 // missing, in another order, or of species made up here.
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { hang } from '../src/fish/lives/school';
 import { roam } from '../src/fish/lives/grazing';
 import { CH, Mind } from '../src/fish/mind';
@@ -14,8 +14,9 @@ import { insideTank, type TankSize } from '../src/tank';
 import { TANKS } from '../src/tanks';
 import type { TankDefinition } from '../src/tanks/definition';
 
-/** One simulated life may take a while on a busy computer. */
-const TIMEOUT = 120000;
+// One simulated life takes a few seconds, and on a busy computer much longer.
+vi.setConfig({ testTimeout: 180_000 });
+
 const MINUTE = 60 * 60; // steps
 const LIFE = 10 * MINUTE;
 
@@ -121,13 +122,9 @@ const tang: FishGroup = { species: 'tang', lengths: [0.14] };
 const school: FishGroup = { species: 'chromis', lengths: { count: 7, from: 0.055, to: 0.07 } };
 
 describe('ten minutes in tank', () => {
-  test.each(Object.keys(TANKS))(
-    '%s',
-    (tankId) => {
-      expectOwnKind(live(worldOf(tankId)));
-    },
-    TIMEOUT,
-  );
+  test.each(Object.keys(TANKS))('%s', (tankId) => {
+    expectOwnKind(live(worldOf(tankId)));
+  });
 });
 
 describe('ten minutes in the home reef with', () => {
@@ -138,35 +135,27 @@ describe('ten minutes in the home reef with', () => {
     ['two tangs', stockFor([pair, { species: 'tang', lengths: [0.14, 0.12] }, school])],
     ['its fish in another order', stockFor([school, tang, pair])],
     ['a grazer made of existing parts', [...stockFor([pair, school]), twoGrazers]],
-  ])(
-    '%s',
-    (_, stock) => {
-      expectOwnKind(live(worldOf('home', stock)));
-    },
-    TIMEOUT,
-  );
+  ])('%s', (_, stock) => {
+    expectOwnKind(live(worldOf('home', stock)));
+  });
 });
 
-test(
-  'a second species that schools lives as a school of its own',
-  () => {
-    const world = worldOf('home', [...stockFor([pair, tang, school]), fiveAnthias]);
-    let looks = 0;
-    let withSchool = 0;
-    let atHost = 0;
-    const mind = live(world, ({ fish: everyone, hostBall, night, time }) => {
-      if (night || time > 8 * 60) return; // by day only, and not while they get up again
-      for (const { kind, state, p, school: own } of everyone) {
-        if (kind !== 'anthias' || state === 'feed') continue;
-        looks++;
-        if (distance(p, own!.c) < 0.25) withSchool++;
-        const [x, y, z, radius] = hostBall;
-        if (distance(p, [x, y, z]) < radius + 0.02) atHost++;
-      }
-    });
-    expectOwnKind(mind);
-    expect(withSchool / looks).toBeGreaterThan(0.9);
-    expect(atHost / looks).toBeLessThan(0.02);
-  },
-  TIMEOUT,
-);
+test('a second species that schools lives as a school of its own', () => {
+  const world = worldOf('home', [...stockFor([pair, tang, school]), fiveAnthias]);
+  let looks = 0;
+  let withSchool = 0;
+  let atHost = 0;
+  const mind = live(world, ({ fish: everyone, hostBall, night, time }) => {
+    if (night || time > 8 * 60) return; // by day only, and not while they get up again
+    for (const { kind, state, p, school: own } of everyone) {
+      if (kind !== 'anthias' || state === 'feed') continue;
+      looks++;
+      if (distance(p, own!.c) < 0.25) withSchool++;
+      const [x, y, z, radius] = hostBall;
+      if (distance(p, [x, y, z]) < radius + 0.02) atHost++;
+    }
+  });
+  expectOwnKind(mind);
+  expect(withSchool / looks).toBeGreaterThan(0.9);
+  expect(atHost / looks).toBeLessThan(0.02);
+});

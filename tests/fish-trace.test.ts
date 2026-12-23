@@ -6,13 +6,16 @@
 // The last digits of a sine differ between processors, so the trace only holds on the kind of
 // computer named in the file; elsewhere the test is skipped. To record on another kind, write its
 // `platform` and `arch` into the file first.
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { CH, Mind } from '../src/fish/mind';
 import type { MindWorld } from '../src/fish/mind';
 import { stockFor } from '../src/fish/species';
 import { homeReef } from '../src/tanks/home-reef';
 import recorded from './fish-trace.json';
 import reef from './solids/home.json';
+
+// Four long lives take some 20 s, and on a busy computer much longer.
+vi.setConfig({ testTimeout: 300_000 });
 
 declare const process: { platform: string; arch: string };
 
@@ -56,5 +59,5 @@ describe.skipIf(!sameComputer)('the recorded life', () => {
     for (const seed of SEEDS) seeds[`seed ${seed}`] = await trace(seed);
     const now = { platform: process.platform, arch: process.arch, seeds };
     await expect(`${JSON.stringify(now, null, 2)}\n`).toMatchFileSnapshot('./fish-trace.json');
-  }, 120000);
+  });
 });

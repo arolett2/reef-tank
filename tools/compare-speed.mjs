@@ -3,11 +3,12 @@
 // Serve both first:
 //   node tools/share.mjs 5348 <old folder>
 //   node tools/share.mjs 5346 <new folder>
-import { UNCAPPED_FLAGS, launchBrowser, waitForTank } from './browser.mjs';
+//   node tools/compare-speed.mjs [--old 5348] [--new 5346] [--seconds 62]
+import { UNCAPPED_FLAGS, launchBrowser, option, waitForTank } from './browser.mjs';
 
-const OLD_PORT = 5348;
-const NEW_PORT = 5346;
-const RUN_MS = 62000; // loading included
+const OLD_PORT = option('old', 5348);
+const NEW_PORT = option('new', 5346);
+const RUN_MS = Number(option('seconds', 62)) * 1000; // loading included
 const CALM = 0.06; // a round is calm if the two old runs differ by less than this share
 const FAST_MS = 24; // and fast if the old build took less than this
 
