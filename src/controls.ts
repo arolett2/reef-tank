@@ -19,6 +19,17 @@ export function bendRay(from: THREE.Vector3, towards: THREE.Vector3) {
 /** Where a spot is at this moment. For a fish the vector is its own: copy it to keep it. */
 export const whereIs = (spot: Spot) => spot.moving?.() ?? spot.at;
 
+/** A little nearer the middle of the tank than the spot itself, so that it is seen slightly from the side. */
+const TOWARDS_MIDDLE = 0.96;
+/** Metres above the spot, to look down on it a little, as one does at a tank. */
+const EYE_ABOVE = 0.035;
+/** Where the eye goes to look at a spot. `z` is its distance from the glass, in metres. */
+export const eyeFor = (spot: THREE.Vector3, z: number) =>
+  new THREE.Vector3(spot.x * TOWARDS_MIDDLE, spot.y + EYE_ABOVE, z);
+
+/** Angle of view for looking at one spot, in degrees. */
+export const CLOSE_FOV = 30;
+
 /** How near and how far the eye may be from the glass, in metres, and how low. */
 const NEAREST = 0.05;
 const FARTHEST = 1.9;
@@ -28,6 +39,10 @@ const LOWEST = 0.06;
  * glass.
  */
 const LEAN_DEPTH = 0.12;
+/** The look moves with the eye, a little less far, so that the view turns while it slides. */
+const LOOK_ALONG = 0.92;
+/** Where the eye is stopped by its limits, the look still goes on by this share of the way. */
+const LOOK_BEYOND = 0.35;
 
 /**
  * Standing in front of a tank: slide along the glass, lean in, look around a little. The eye never
@@ -163,14 +178,18 @@ export class LeanIn {
 
   /** Lean in on a spot, and follow it if it moves. */
   focus(spot: Spot) {
-    const at = whereIs(spot);
     this.following = spot.moving ? spot : null;
-    this.wantTarget.copy(at);
-    this.wantFov = spot.fov ?? 30;
-    this.wantEye.set(at.x * 0.96, at.y + 0.035, spot.close);
-    this.clamp();
+    this.wantFov = spot.fov ?? CLOSE_FOV;
+    this.lookAt(whereIs(spot), spot.close);
     this.idle = 0;
     this.onFocus(spot.name);
+  }
+
+  /** Head for a view of this place, with the eye `z` metres from the glass. */
+  private lookAt(place: THREE.Vector3, z: number) {
+    this.wantTarget.copy(place);
+    this.wantEye.copy(eyeFor(place, z));
+    this.clamp();
   }
 
   /** Step back to the opening view. */
@@ -191,18 +210,17 @@ export class LeanIn {
     this.pan(-dx * scale, dy * scale);
   }
 
-  /**
-   * Slide along the glass, in metres. Where the eye is stopped by its limits, the look still turns
-   * a little.
-   */
+  /** Slide along the glass, in metres. */
   private pan(dx: number, dy: number) {
     this.following = null;
     const { x, y } = this.wantEye;
     this.wantEye.x += dx;
     this.wantEye.y += dy;
     this.clamp();
-    this.wantTarget.x += (this.wantEye.x - x) * 0.92 + (dx - (this.wantEye.x - x)) * 0.35;
-    this.wantTarget.y += (this.wantEye.y - y) * 0.92 + (dy - (this.wantEye.y - y)) * 0.35;
+    const movedX = this.wantEye.x - x;
+    const movedY = this.wantEye.y - y;
+    this.wantTarget.x += movedX * LOOK_ALONG + (dx - movedX) * LOOK_BEYOND;
+    this.wantTarget.y += movedY * LOOK_ALONG + (dy - movedY) * LOOK_BEYOND;
     this.clamp();
   }
 
@@ -231,7 +249,7 @@ export class LeanIn {
       this.wantTarget.lerp(this.homeTarget, back);
     }
     this.wantEye.z = to;
-    this.wantFov = lerp(30, this.homeFov, smoothstep(to, 0.2, this.homeEye.z));
+    this.wantFov = lerp(CLOSE_FOV, this.homeFov, smoothstep(to, 0.2, this.homeEye.z));
     this.clamp();
     if (to > this.homeEye.z * 0.9) this.onFocus(null);
   }
@@ -262,13 +280,7 @@ export class LeanIn {
   /** Smooth approach, plus the slow sway of someone standing still. `dt` and `t` in seconds. */
   update(dt: number, t: number, sway = 1) {
     this.idle += dt;
-    if (this.following) {
-      const at = whereIs(this.following);
-      this.wantTarget.copy(at);
-      this.wantEye.x = at.x * 0.96;
-      this.wantEye.y = at.y + 0.02;
-      this.clamp();
-    }
+    if (this.following) this.lookAt(whereIs(this.following), this.wantEye.z);
     const ease = 1 - Math.exp(-dt * (this.following ? 2.2 : 4.2));
     this.eye.lerp(this.wantEye, ease);
     this.target.lerp(this.wantTarget, ease);
@@ -291,8 +303,8 @@ export class LeanIn {
     camera.updateMatrixWorld();
   }
 
-  /** Apparent distance to the focus point: water makes things look nearer. */
+  /** Apparent distance to the focus point, in metres: through the glass, things look nearer. */
   get focusDistance() {
-    return Math.max(this.camera.position.z + Math.abs(this.target.z) * 0.72, 0.06);
+    return Math.max(this.camera.position.z + Math.abs(this.target.z) / WATER_N, 0.06);
   }
 }

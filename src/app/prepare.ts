@@ -1,12 +1,13 @@
 // Prepares the graphics programs. The first time something is drawn, the browser has to build a
 // program for it, and the picture would stop for that.
+import { CLOSE_FOV, eyeFor } from '../controls';
 import { collectPrograms, gpuDevice, newFrame } from '../render/three-private';
 import type { Tank } from './build-tank';
 import { showMessage } from './loading-message';
 import type { Post, Views } from './views';
 
-/** Where the eye goes to see a spot: metres in front of the glass and above the spot, and degrees. */
-const VISIT = { z: 0.12, above: 0.02, fov: 30 };
+/** How near the eye comes to each spot, in metres in front of the glass. */
+const VISIT_FROM = 0.12;
 
 /**
  * Shows every close-up once, behind the loading screen, so leaning in never stops to prepare
@@ -25,7 +26,7 @@ export function buildPreparation(tank: Tank, post: Post, { lean, place }: Views)
   const visitAll = async () => {
     draw();
     for (const { at } of lean.spots) {
-      lean.jump([at.x, at.y + VISIT.above, VISIT.z], at.toArray(), VISIT.fov);
+      lean.jump(eyeFor(at, VISIT_FROM).toArray(), at.toArray(), CLOSE_FOV);
       draw();
       // Lets the page answer between two pictures.
       await new Promise((resolve) => setTimeout(resolve));

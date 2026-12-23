@@ -1,6 +1,6 @@
 // Where the camera is: led by the visitor, or held still for a picture.
 import * as THREE from 'three/webgpu';
-import { LeanIn, whereIs } from '../controls';
+import { eyeFor, LeanIn, whereIs } from '../controls';
 import { density } from '../render/density';
 import type { buildPipeline } from '../render/pipeline';
 import type { View } from '../tank';
@@ -15,6 +15,8 @@ export type Views = ReturnType<typeof buildViews>;
 const BLUR_FROM = 1.1;
 /** Radius of the blur right at the glass, in pixels of a picture 1440 pixels high. */
 const MOST_BLUR = 7;
+/** For a spot right behind the pane, `setSpot` stops the eye this far in front of the glass, in metres. */
+const NEAREST_SPOT_EYE = 0.06;
 
 /**
  * Builds the camera's controls and opens the first view. `setView` and `setSpot` hold the camera
@@ -51,9 +53,15 @@ export function buildViews({ definition, camera, renderer, spots }: Tank, post: 
   };
   /** Looks at a spot, by its number, from `distance` metres in front of it. */
   const setSpot = (index: number, distance = 0.42, fov = 26) => {
-    const at = whereIs(lean.spots[index]);
+    const spot = lean.spots[index];
+    if (!spot) {
+      console.warn(`This tank has no spot ${index}. The last one is ${lean.spots.length - 1}.`);
+      return;
+    }
     held = true;
-    place({ eye: [at.x * 0.96, at.y + 0.05, Math.max(at.z + distance, 0.06)], target: at.toArray(), fov });
+    const at = whereIs(spot);
+    const eye = eyeFor(at, Math.max(at.z + distance, NEAREST_SPOT_EYE));
+    place({ eye: eye.toArray(), target: at.toArray(), fov });
   };
   /** Follows the visitor for one frame. `seconds` is real time, `time` the tank's. */
   const follow = (seconds: number, time: number) => {
