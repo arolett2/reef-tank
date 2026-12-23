@@ -107,7 +107,7 @@ const anthias: FishSpecies = {
 const smallGrazer: FishSpecies = {
   ...clownfish,
   name: 'Small grazer',
-  habits: { ...clownfish.habits, home: 'rock', carriesHome: undefined },
+  habits: { ...clownfish.habits, home: 'rock' },
   day: roam,
 };
 const fiveAnthias: StockGroup = {
@@ -138,6 +138,19 @@ describe('ten minutes in the home reef with', () => {
   ])('%s', (_, stock) => {
     expectOwnKind(live(worldOf('home', stock)));
   });
+});
+
+test('only fish that live in the coral carry food there', () => {
+  /** Where two small grazers are after a feeding, if they would carry home this share of their bites. */
+  const placesAfterMeal = (carriesHome: number) => {
+    const species = { ...smallGrazer, habits: { ...smallGrazer.habits, carriesHome } };
+    const mind = new Mind(worldOf('home', [{ ...twoGrazers, species }]), 7);
+    mind.feed(0, -0.2);
+    for (let i = 0; i < MINUTE; i++) mind.step();
+    expect(mind.fish.some(({ bites }) => bites > 0)).toBe(true);
+    return mind.fish.map(({ p }) => p);
+  };
+  expect(placesAfterMeal(1)).toEqual(placesAfterMeal(0));
 });
 
 test('a second species that schools lives as a school of its own', () => {

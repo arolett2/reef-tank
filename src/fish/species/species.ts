@@ -76,7 +76,7 @@ export interface Habits {
   notice: [number, number];
   /** Fewest and most flakes eaten at one feeding. */
   appetite: [number, number];
-  /** Share of bites it carries home. */
+  /** Share of bites it carries home, for fish that live in the coral. */
   carriesHome?: number;
   /** Stays this far below the surface when it can choose a flake, in metres. */
   surfaceShy?: number;

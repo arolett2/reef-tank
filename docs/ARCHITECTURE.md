@@ -302,7 +302,7 @@ export interface Habits {
   /** Where it belongs: in the host coral, at a nook in the rock, or in a school. */
   home: 'coral' | 'rock' | 'school';
   notice: [number, number]; appetite: [number, number];
-  /** Share of bites it carries home. */
+  /** Share of bites it carries home, for fish that live in the coral. */
   carriesHome?: number;
   /** Stays this far below the surface when it can choose a flake, in metres. */
   surfaceShy?: number;

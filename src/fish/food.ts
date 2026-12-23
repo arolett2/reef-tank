@@ -184,7 +184,7 @@ function snap(mind: Mind, fish: Fish, flake: Flake) {
     add(onward, [fish.range(-0.05, 0.05), fish.range(-0.05, 0.0), fish.range(-0.05, 0.05)]),
   );
   const { carriesHome } = fish.species.habits;
-  if (carriesHome && fish.rnd() < carriesHome) {
+  if (fish.livesInCoral && carriesHome && fish.rnd() < carriesHome) {
     fish.spot = aboveHost(mind, fish, 0.4);
     fish.count = fish.range(1.5, 3);
   }
