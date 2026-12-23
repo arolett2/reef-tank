@@ -79,7 +79,8 @@ export function apparentDepth(d: number, r: number, e: number) {
 
 /**
  * Mixin: draws a material as seen through the front pane, while lights, shadows and caustics keep the
- * true position.
+ * true position. Only for meshes and lines: it replaces the method that gives a sprite its size. A sprite
+ * takes a plain material instead, with `apparentWorld` in its `positionNode`.
  */
 export const InTank = <T extends new (...a: any[]) => THREE.NodeMaterial>(Base: T) =>
   class extends (Base as any) {

@@ -43,7 +43,6 @@ const SPECKS = 1500;
 
 const TankBasicMaterial = InTank(THREE.MeshBasicNodeMaterial);
 const TankStandardMaterial = InTank(THREE.MeshStandardNodeMaterial);
-const TankSpriteMaterial = InTank(THREE.SpriteNodeMaterial);
 
 /**
  * Water between the glass and what you look at: red goes first, and fine particles add a faint blue
@@ -340,12 +339,12 @@ function buildLamp(group: THREE.Group, { size, lights }: TankContext, { bar }: L
 }
 
 /**
- * Marine snow: specks and pump microbubbles, plainly there even from across the room in photos of
- * real tanks.
+ * Marine snow: specks and pump microbubbles. Plain to see from close by, and only a hint of them from
+ * across the room.
  */
 function buildSnow(group: THREE.Group, { size, lights }: TankContext) {
   const { width, depth, water } = size;
-  const material = new TankSpriteMaterial({
+  const material = new THREE.SpriteNodeMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -367,13 +366,14 @@ function buildSnow(group: THREE.Group, { size, lights }: TankContext) {
         .sub(0.005),
     );
   })();
-  const spot = varying(position);
+  const spot = varying(position); // where it really is, for the light
   material.fog = false;
-  material.positionNode = position;
-  material.scaleNode = random(7).pow(5).mul(0.0011).add(0.0003);
+  // The glass bends the middle of each speck; three.js then makes a square of it that faces the eye.
+  material.positionNode = apparentWorld(position, cameraPosition);
+  material.scaleNode = random(7).pow(5).mul(0.0009).add(0.0003);
   material.colorNode = Fn(() => {
     const radius = length(uv().sub(0.5)).mul(2);
-    return vec4(lights.glowRGB.mul(1.3).mul(lights.caustic(spot, 0).x.pow(1.5)), smoothstep(1, 0.2, radius));
+    return vec4(lights.glowRGB.mul(0.7).mul(lights.caustic(spot, 0).x.pow(1.5)), smoothstep(1, 0.2, radius));
   })();
   const snow = new THREE.Sprite(material);
   snow.count = SPECKS;
