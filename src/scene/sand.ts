@@ -8,6 +8,9 @@ import { fitSand, stretchTo, type Stretch } from './fit-sand';
 import { sandMaterial } from './ground-materials';
 import { readHeights, type SandHeight } from './sand-height';
 
+/** How near something stands to the sand at x, z: 1 where they touch, 0 from a few millimetres on. */
+export type SandContact = (x: number, z: number) => number;
+
 /** One loose grain: x, y, z, yaw, tilt, roll, scale, and which grain model. */
 type GrainRow = [number, number, number, number, number, number, number, number];
 
@@ -57,6 +60,18 @@ const raiseSand = (geometry: THREE.BufferGeometry, heap: SandHeight) => {
   }
   position.needsUpdate = true;
   normal.needsUpdate = true;
+};
+
+/** Darkens the sand surface where something touches it. The shade itself is in ground-materials.ts. */
+const shadeSand = (geometry: THREE.BufferGeometry, contactAt: SandContact) => {
+  const position = geometry.getAttribute('position');
+  const deep = geometry.getAttribute('deep');
+  const contact = geometry.getAttribute('contact');
+  for (let i = 0; i < position.count; i++) {
+    if (deep.getX(i) >= 0) continue; // a cut face against the glass
+    contact.setX(i, Math.max(contact.getX(i), contactAt(position.getX(i), position.getZ(i))));
+  }
+  contact.needsUpdate = true;
 };
 
 /** One piece of the sand bed. */
@@ -112,7 +127,11 @@ export async function buildSand(size: TankSize) {
   const stretch = stretchTo(size, info.size);
   fitSand(shapes, stretch);
   const heightAt = readHeights(shapes[0]);
-  for (const shape of shapes) measureDepth(shape, heightAt);
+  for (const shape of shapes) {
+    measureDepth(shape, heightAt);
+    const { count } = shape.getAttribute('position');
+    shape.setAttribute('contact', new THREE.BufferAttribute(new Float32Array(count), 1));
+  }
   return {
     beds: pieces.map(bedMesh),
     grains: lipGrains(grainModels, info.lipGrains.rows, stretch),
@@ -123,6 +142,10 @@ export async function buildSand(size: TankSize) {
     /** Heaps `heap(x, z)` metres of sand on the bed. */
     raise(heap: SandHeight) {
       for (const shape of shapes) raiseSand(shape, heap);
+    },
+    /** Darkens the bed where something touches it. */
+    shade(contactAt: SandContact) {
+      for (const shape of shapes) shadeSand(shape, contactAt);
     },
   };
 }

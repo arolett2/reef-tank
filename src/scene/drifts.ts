@@ -5,7 +5,7 @@ import type { TankSize } from '../tank';
 import { randomShares } from '../util/random';
 import { findFootprint, type Footprint } from './footprint';
 import { chipMaterial } from './ground-materials';
-import { grainMesh, type Sand } from './sand';
+import { grainMesh, type Sand, type SandContact } from './sand';
 import type { SandHeight } from './sand-height';
 
 /** Chips keep this far from the glass, in metres. */
@@ -25,6 +25,12 @@ const heapAround =
     // the sines make some stretches higher than others
     return nearness * high * (0.62 + 0.38 * Math.sin(x * 71 + Math.sin(z * 53) * 1.7) * Math.cos(z * 64));
   };
+
+/** Where the sand is shaded by what stands on it: most at the foot, and no more from 7 mm on. */
+const contactAround =
+  (foot: Footprint): SandContact =>
+  (x, z) =>
+    1 - THREE.MathUtils.smoothstep(foot.distance(x, z), 0, 0.007);
 
 /** Whether a chip at x, z would touch the glass, or lie beyond it. */
 const atGlass = ({ width, depth }: TankSize, x: number, z: number) =>
@@ -65,6 +71,7 @@ export function heapSand(sand: Sand, size: TankSize, bodies: readonly THREE.Obje
   sand.raise(heapAround(findFootprint(bodies, sand.heightAt), high));
   // The heap buries the foot, so the sand now ends higher up, where a rock or coral is often wider.
   const foot = findFootprint(bodies, sand.heightAt);
+  sand.shade(contactAround(foot));
   const places = scatterChips(sand, size, foot);
   return sand.grainModels.flatMap((chip, kind) =>
     places[kind].length ? [grainMesh(chip.geometry, chipMaterial(chip, kind), places[kind])] : [],

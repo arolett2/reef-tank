@@ -50,9 +50,19 @@ const fade = (deep: ShaderNode, reach: number): ShaderNode =>
     .mul(-1 / reach)
     .exp();
 
+/**
+ * Colour left in the sand right against a foot: less light gets in there, and fine brown dirt settles
+ * between the grains.
+ */
+const CONTACT_SHADE = vec3(0.12, 0.1, 0.08);
+
 /** Sand for the bed or for loose grains. */
 export const sandMaterial = (piece: Piece) => {
-  const colour = piece.map ? srgb(piece.map) : vec3(0.6, 0.55, 0.47);
+  const clean = piece.map ? srgb(piece.map) : vec3(0.6, 0.55, 0.47);
+  // Only the bed knows how near things stand to it; loose grains keep their colour.
+  const colour: ShaderNode = piece.geometry.hasAttribute('contact')
+    ? clean.mul(mix(vec3(1), CONTACT_SHADE, varying(attribute('contact', 'float'))))
+    : clean;
   // Against the glass we see a cut through the bed: light soaks a few millimetres down between the
   // grains and fades. `deep` = mm below the surface, -1 on top.
   const deep: ShaderNode = varying(
