@@ -5,8 +5,8 @@ import type { Vec3 } from '../tank';
 export const DRIFT = 0.03;
 
 /**
- * Water velocity in m/s: the water of src/life-flow.ts on the CPU. Keep the two in step. `current` is the
- * way of the steady drift: 1 to the right, -1 to the left.
+ * Water velocity in m/s: the water of src/life-flow.ts on the CPU. Keep the two in step;
+ * tests/water.test.ts compares them. `current` is the way of the steady drift: 1 to the right, -1 to the left.
  */
 export function water(place: Vec3, time: number, current: number): Vec3 {
   const x = place[0] * 38;

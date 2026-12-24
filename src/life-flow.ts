@@ -29,7 +29,8 @@ export const night = uniform(0);
 
 /**
  * Water velocity in m/s at a point in metres: a steady drift, a slow swell, and moving patches
- * about 10 cm across, so neighbours move alike but not in step.
+ * about 10 cm across, so neighbours move alike but not in step. The fish feel the same water from
+ * src/fish/water.ts; tests/water.test.ts compares the two.
  */
 export const waterVelocity = Fn(([p, t]: [Node<'vec3'>, Node<'float'>]) => {
   const x = p.x.mul(38);
