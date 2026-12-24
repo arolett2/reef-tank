@@ -1,16 +1,18 @@
 // Serves the finished build (dist/) to this computer only. To open it on other devices, put a proxy
 // of your own in front, such as `tailscale serve`.
-//   node tools/share.mjs [port, default 5345] [folder in the repo, default dist]
+//   node tools/share.mjs [port, default 5345, or 0 for any free one] [folder in the repo, default dist]
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname, join, sep } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants } from 'node:zlib';
 
 const port = Number(process.argv[2] ?? 5345);
-const root = fileURLToPath(new URL(`../${process.argv[3] ?? 'dist'}`, import.meta.url));
+const repo = fileURLToPath(new URL('..', import.meta.url));
+// resolve() also takes off a slash at the end of the folder's name
+const root = resolve(repo, process.argv[3] ?? 'dist');
 
 const CONTENT_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -77,4 +79,6 @@ const server = createServer(async (request, response) => {
     response.end();
   }
 });
-server.listen(port, '127.0.0.1', () => console.log(`sharing ${root} on http://127.0.0.1:${port}`));
+server.listen(port, '127.0.0.1', () => {
+  console.log(`sharing ${root} on http://127.0.0.1:${server.address().port}`);
+});
