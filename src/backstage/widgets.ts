@@ -1,6 +1,6 @@
 // Turns the controls of a step into buttons, switches and sliders.
 import type { CoralId } from '../coral/species';
-import type { Hour } from '../render/reef-light';
+import type { LightId } from '../render/lights';
 import { button, el } from '../util/dom';
 import type {
   ChoiceId,
@@ -24,8 +24,8 @@ export interface ControlHost {
   setLayer(layer: LayerSwitch, on: boolean): void;
   /** Look at this coral, if the step offers a choice of corals. */
   showCoral(coral: CoralId): void;
-  /** The lamps' present setting, where the choice of lamps starts. */
-  hour(): Hour;
+  /** The present light, where the choice of lights starts. */
+  light(): LightId;
 }
 
 /**
@@ -97,7 +97,7 @@ function buildChoice(control: AnyChoice, host: ControlHost) {
   const hint = el('small');
   box.append(row, hint);
 
-  let chosen: string = control.id === 'hour' ? host.hour() : control.start;
+  let chosen: string = control.id === 'light' ? host.light() : control.start;
   const options = control.options.map(([value, text, note]) => ({
     value: value as string,
     note,

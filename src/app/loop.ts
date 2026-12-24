@@ -1,11 +1,11 @@
 // The heartbeat: what happens in every frame, and in which order.
 import * as THREE from 'three/webgpu';
 import { moveFlowTo, night } from '../life-flow';
-import type { Hour } from '../render/reef-light';
+import { LIGHTS, type LightId } from '../render/lights';
 import { tune } from '../render/stage';
 import { gpuDevice, newFrame } from '../render/three-private';
 import type { Frame } from '../scene/part';
-import { nightAt, type Tank } from './build-tank';
+import type { Tank } from './build-tank';
 import { showLastMessage, showMessage } from './loading-message';
 import type { Options } from './options';
 import type { Post, Views } from './views';
@@ -55,15 +55,15 @@ function buildClock(renderer: THREE.WebGPURenderer, stillAt: number | null) {
 }
 
 /**
- * Moves the lamps, and the polyps that answer them, towards the hour that was asked for. A still has no
+ * Moves the lamps, and the polyps that answer them, towards the light that was asked for. A still has no
  * time for a fade, so there they arrive at once.
  */
 function buildDaylight({ lights }: Tank, still: boolean) {
-  let nightTarget = night.value;
+  let nightTarget: number = night.value;
   return {
-    fadeTo(hour: Hour) {
-      lights.fadeTo(hour);
-      nightTarget = nightAt(hour);
+    fadeTo(light: LightId) {
+      lights.fadeTo(light);
+      nightTarget = LIGHTS[light].night;
     },
     /** `passed` is real time in seconds. */
     step(passed: number) {

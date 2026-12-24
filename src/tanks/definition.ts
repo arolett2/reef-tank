@@ -2,7 +2,7 @@
 // stands and swims in it. Every part of the tank defines its own share of it.
 import type { CoralPlace } from '../coral/species';
 import type { FishGroup } from '../fish/species';
-import type { Hour } from '../render/reef-light';
+import type { LightId } from '../render/lights';
 import type { LampSetup } from '../render/water';
 import type { RockPlace } from '../scene/aquascape';
 import type { EquipmentPlace } from '../scene/hardware';
@@ -10,8 +10,8 @@ import type { TankSize, View } from '../tank';
 
 export interface TankDefinition {
   size: TankSize;
-  /** Lamp setting to start with. */
-  start: Hour;
+  /** The light to start with, by its key in render/lights.ts. */
+  start: LightId;
   lamp: LampSetup;
   /**
    * Which way the water drifts along the tank: 1 to the right, -1 to the left. Tentacles and soft corals

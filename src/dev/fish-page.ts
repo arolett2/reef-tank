@@ -13,7 +13,7 @@ import { moveFlowTo } from '../life-flow';
 import { InTank, WATER_N } from '../render/glass';
 import { VIEWER } from '../render/layers';
 import { buildPipeline } from '../render/pipeline';
-import { MIXES } from '../render/reef-light';
+import { LIGHTS, type LightId } from '../render/lights';
 import { setGlassOutline } from '../render/stage';
 import { newFrame } from '../render/three-private';
 import { ReefLights } from '../render/water';
@@ -82,7 +82,7 @@ async function buildAquarium(renderer: THREE.WebGPURenderer, params: URLSearchPa
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x01030a);
   const lights = new ReefLights(size, lamp);
-  lights.setMix(MIXES[(params.get('light') ?? 'day') as keyof typeof MIXES]);
+  lights.setMix(LIGHTS[(params.get('light') ?? homeReef.start) as LightId].setting);
   const context: TankContext = { size, renderer, lights, startTime: 0 };
   scene.fogNode = waterVeil(context);
   setGlassOutline(size);

@@ -47,7 +47,7 @@ function buildActions(world: World, workshop: Workshop): Actions {
       post.show(on ? 'ripples' : 'final');
       if (on) wipe.moveTo(0);
     },
-    hour: world.setHour,
+    light: world.setLight,
     cups(amount) {
       wanted.layers.cups = amount;
     },
@@ -108,6 +108,6 @@ export function buildControlHost(world: World, workshop: Workshop): ControlHost 
       glide.wanted.layers[layer] = on ? 1 : 0;
       panel.board?.choose('view', 'final'); // a working picture would hide what the switch does
     },
-    hour: world.hour,
+    light: world.light,
   };
 }

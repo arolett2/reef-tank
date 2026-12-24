@@ -2,7 +2,7 @@
 // steps themselves, widgets.ts turns the controls into buttons and sliders, actions.ts makes them work.
 import type { CoralId } from '../coral/species';
 import type { WorkingPicture } from '../render/pipeline';
-import type { Hour } from '../render/reef-light';
+import type { LightId } from '../render/lights';
 import type { Layer } from '../render/stage';
 
 /** How to lean in on a coral when the usual way is too far off. */
@@ -42,7 +42,7 @@ export interface Step {
 export interface ChoiceValues {
   surface: 'facets' | 'edges' | 'clay';
   copy: 'full' | 'light';
-  hour: Hour;
+  light: LightId;
   where: CoralId;
   view: WorkingPicture;
 }

@@ -3,11 +3,11 @@ import { MathUtils } from 'three/webgpu';
 import { buildBackstage } from '../backstage';
 import type { World } from '../backstage/world';
 import type { LeanIn } from '../controls';
-import type { Hour } from '../render/reef-light';
+import { LIGHTS, type LightId } from '../render/lights';
 import { kit } from '../render/stage';
 import { rebuildAll } from '../render/three-private';
 import { roomIn } from '../tank';
-import { nightAt, type Tank } from './build-tank';
+import type { Tank } from './build-tank';
 import type { Loop } from './loop';
 import type { Options } from './options';
 import { buildUI } from './ui';
@@ -39,13 +39,13 @@ function buildFeeding({ definition, fish }: Tank, lean: LeanIn) {
 /** Adds the buttons, unless a tool is taking a picture, and the tour, which it returns. */
 export function buildPanels({ tank, post, lean, loop, options, prepare, makeRoom }: Running): Tour {
   const { definition, scene, camera, renderer, shell, reef, host, corals, fish, hardware } = tank;
-  let hour = options.light;
-  /** The one way to change the hour, for the buttons and for the tour. */
-  const setHour = (wanted: Hour) => {
-    hour = wanted;
+  let light = options.light;
+  /** The one way to change the light, for the buttons and for the tour. */
+  const setLight = (wanted: LightId) => {
+    light = wanted;
     loop.fadeTo(wanted);
-    fish?.setNight(nightAt(wanted));
-    ui?.markHour(wanted);
+    fish?.setNight(LIGHTS[wanted].night);
+    ui?.markLight(wanted);
   };
   /** Builds every graphics program again, now with the tour's switches in it. */
   const rebuild = async () => {
@@ -61,7 +61,7 @@ export function buildPanels({ tank, post, lean, loop, options, prepare, makeRoom
 
   const ui = options.posed
     ? null
-    : buildUI({ lean, start: hour, setHour, feed: buildFeeding(tank, lean), backstage: () => tour.open() });
+    : buildUI({ lean, start: light, setLight, feed: buildFeeding(tank, lean), backstage: () => tour.open() });
   const tour = buildBackstage({
     tank: definition,
     scene,
@@ -76,8 +76,8 @@ export function buildPanels({ tank, post, lean, loop, options, prepare, makeRoom
     corals,
     fish,
     hardware: hardware.object,
-    hour: () => hour,
-    setHour,
+    light: () => light,
+    setLight,
     toggleUI: (show) => ui?.show(show),
     openButton: ui?.backstageButton ?? null,
     rebuild,

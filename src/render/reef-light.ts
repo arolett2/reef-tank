@@ -1,15 +1,10 @@
-/** Light channels and coral pigments, docs/m0/CORAL.md section 4. Values are linear sRGB. */
+/**
+ * What the lamp channels and the coral pigments do, docs/m0/CORAL.md section 4. Values are linear sRGB.
+ * How strong each channel is in which light stands in lights.ts.
+ */
 import * as THREE from 'three/webgpu';
+import type { Channels } from './lights';
 
-/** Strength of each lamp channel. */
-interface Mix {
-  violet: number;
-  royal: number;
-  blue: number;
-  cyan: number;
-  white: number;
-  warm: number;
-}
 const CHANNELS = ['violet', 'royal', 'blue', 'cyan', 'white', 'warm'] as const;
 
 // Each lamp channel is split into what the eye sees and what excites pigments.
@@ -33,62 +28,10 @@ const BANDS = {
 };
 
 /**
- * A whole lamp setting. `level` is the overall brightness. `eyeR`, `eyeG` and `eyeB` are what adaptation
- * does to the picture: in blue light we (and cameras) discount the blue and open up. `glow` scales coral
- * glow to match how it then stands out.
- */
-export type Setting = Mix & { level: number; glow: number; eyeR: number; eyeG: number; eyeB: number };
-export const MIXES: Record<'day' | 'evening' | 'moon', Setting> = {
-  // crisp white-blue
-  day: {
-    violet: 0.04,
-    royal: 0.18,
-    blue: 0.34,
-    cyan: 0.12,
-    white: 0.72,
-    warm: 0.03,
-    level: 1,
-    glow: 1,
-    eyeR: 1,
-    eyeG: 1,
-    eyeB: 1,
-  },
-  evening: {
-    violet: 0.2,
-    royal: 0.55,
-    blue: 0.6,
-    cyan: 0.1,
-    white: 0.05,
-    warm: 0.0,
-    level: 0.75,
-    glow: 3.2,
-    eyeR: 1.9,
-    eyeG: 1.75,
-    eyeB: 0.62,
-  },
-  moon: {
-    violet: 0.01,
-    royal: 0.09,
-    blue: 0.12,
-    cyan: 0.02,
-    white: 0.014,
-    warm: 0,
-    level: 0.1,
-    glow: 2.2,
-    eyeR: 15,
-    eyeG: 14,
-    eyeB: 9,
-  },
-};
-
-/** Name of a lamp setting. */
-export type Hour = keyof typeof MIXES;
-
-/**
  * Adds up the lamp channels: `rgb` is the screen colour, `band` the strength in each pigment band, and
  * `lost` the red and green that the screen colour leaves out, per unit of its blue.
  */
-export function resolveMix(m: Mix) {
+export function resolveMix(m: Channels) {
   const rgb = [0, 0, 0];
   const band = [0, 0, 0, 0];
   for (const channel of CHANNELS) {

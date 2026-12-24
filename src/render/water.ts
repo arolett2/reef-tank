@@ -30,7 +30,8 @@ import { tidy, type TankSize } from '../tank';
 import { randomShares } from '../util/random';
 import { WATER_N } from './glass';
 import { EVERYONE, VIEWER } from './layers';
-import { MIXES, resolveMix, type Hour, type Setting } from './reef-light';
+import { LIGHTS, type LightId, type Setting } from './lights';
+import { resolveMix } from './reef-light';
 import { layer } from './stage';
 import { Fn, select, type ShaderNode } from './tsl';
 
@@ -166,7 +167,7 @@ export class ReefLights {
   /** Red and green the screen colour of the lamp leaves out, per unit of its blue. */
   readonly lost = uniform(new THREE.Vector3());
   private ramp: { from: Setting; to: Setting; t: number; seconds: number } | null = null;
-  private now: Setting = { ...MIXES.day };
+  private now: Setting = { ...LIGHTS.day.setting };
 
   constructor(
     private readonly size: TankSize,
@@ -186,7 +187,7 @@ export class ReefLights {
       this.group.add(lamp, lamp.target);
     });
     this.group.add(this.ambient);
-    this.setMix(MIXES.day);
+    this.setMix(LIGHTS.day.setting);
   }
 
   private createLamp(x: number, index: number) {
@@ -251,9 +252,9 @@ export class ReefLights {
     colours.forEach((c, i) => this.ledRGB[i].set(c.r / sum.r, c.g / sum.g, c.b / sum.b, 1));
   }
 
-  /** Slide from the present lamp setting to another, the way tank controllers ramp. */
-  fadeTo(name: Hour, seconds = 6) {
-    this.ramp = { from: { ...this.now }, to: { ...MIXES[name] }, t: 0, seconds };
+  /** Slides from the present lamp setting to that of another light, the way tank controllers ramp. */
+  fadeTo(light: LightId, seconds = 6) {
+    this.ramp = { from: { ...this.now }, to: { ...LIGHTS[light].setting }, t: 0, seconds };
   }
 
   /** Moves a running fade on by dt seconds. */

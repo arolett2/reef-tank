@@ -1,6 +1,6 @@
 // What the address bar can ask for, mostly for screenshots and measurements:
 //   tank=home|nano              which tank of src/tanks/index.ts to show
-//   light=day|evening|moon      lamp setting to start with
+//   light=day|evening|moon      which light of src/render/lights.ts to start with
 //   view=<name>                 a fixed camera from the tank's `views`; no buttons, no sway
 //   t=<seconds>                 a still moment: time stands at this value
 //   sharp                       draw every pixel, also in a very large window; t= does so too
@@ -9,7 +9,7 @@
 //   ev=<exposure>               how bright the picture is
 // An option with a wrong value is ignored, with a warning in the console.
 import * as THREE from 'three/webgpu';
-import { MIXES, type Hour } from '../render/reef-light';
+import { LIGHTS, type LightId } from '../render/lights';
 import { defaultTank, TANKS } from '../tanks';
 import type { TankDefinition } from '../tanks/definition';
 
@@ -27,8 +27,8 @@ const USUAL_EXPOSURE = 1.35;
 
 export interface Options {
   tank: TankDefinition;
-  /** Lamp setting to start with. */
-  light: Hour;
+  /** The light to start with. */
+  light: LightId;
   /** Name of a fixed camera in the tank's `views`, or null for the opening view. */
   view: string | null;
   /** The moment at which time stands still, in seconds, or null when it runs. */
@@ -92,7 +92,7 @@ export function readOptions(search: string): Options {
   const stillAt = readNumber(address, 't', null);
   return {
     tank,
-    light: readName(address, 'light', namesIn(MIXES), tank.start),
+    light: readName(address, 'light', namesIn(LIGHTS), tank.start),
     view,
     stillAt,
     off: readLeaveOut(address),

@@ -1,9 +1,10 @@
 // Does everything the tour's words point at exist: source files, corals and addresses?
 import { describe, expect, test, vi } from 'vitest';
 import { BUILD, buildAt, FROM_THE_START } from '../src/backstage/build-up';
-import type { SliderControl, Step } from '../src/backstage/step';
+import type { Control, SliderControl, Step } from '../src/backstage/step';
 import { STEPS, addressOf, stepAtAddress } from '../src/backstage/words';
 import { CORALS } from '../src/coral/species';
+import { LIGHTS } from '../src/render/lights';
 import { LAYER_NAMES, LAYERS } from '../src/render/stage';
 import { homeReef } from '../src/tanks/home-reef';
 
@@ -73,6 +74,14 @@ describe('controls', () => {
       }
     }
   });
+});
+
+test('the choice of lamps offers every light in the list', () => {
+  const choice = controls.find((control) => control.kind === 'choice' && control.id === 'light') as Extract<
+    Control,
+    { id: 'light' }
+  >;
+  expect(choice.options.map(([light]) => light)).toEqual(Object.keys(LIGHTS));
 });
 
 describe('the last step', () => {

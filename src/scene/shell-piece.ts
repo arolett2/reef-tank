@@ -9,7 +9,8 @@ export const SIDES = [-1, 1];
 
 /**
  * The trace of light that every real room has at night, so that the tank's edges do not vanish. It is the
- * same at every hour, but only shows by moonlight, when the eye has opened up (`eye` in reef-light.ts).
+ * same in every light, but only shows by moonlight, when the eye has opened up (`eyeR` to `eyeB` in
+ * lights.ts).
  */
 export const roomLight = vec3(0.0008, 0.0012, 0.0026);
 

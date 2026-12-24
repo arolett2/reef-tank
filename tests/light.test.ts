@@ -1,16 +1,52 @@
-// The lamps: can every setting be shown, and do they follow the size of the tank?
-import { describe, expect, test } from 'vitest';
-import { MIXES, resolveMix, type Setting } from '../src/render/reef-light';
+// The light: can every light in the list be shown, chosen and faded to, and do the lamps follow the size
+// of the tank?
+import { describe, expect, test, vi } from 'vitest';
+import { LIGHTS, type Light, type LightId, type Setting } from '../src/render/lights';
+import { resolveMix } from '../src/render/reef-light';
 import { ReefLights } from '../src/render/water';
 import { TANKS } from '../src/tanks';
 import type { TankDefinition } from '../src/tanks/definition';
 
-describe.each(Object.entries<Setting>(MIXES))('lamp setting %s', (_, setting) => {
+const allLights = Object.entries<Light>(LIGHTS);
+const lightIds = Object.keys(LIGHTS) as LightId[];
+
+describe.each(allLights)('light %s', (id, { setting }) => {
+  test('has a name that can stand in an address as it is', () => {
+    expect(encodeURIComponent(id)).toBe(id);
+  });
+
   test('gives colours that a screen can show', () => {
     const { rgb, band, lost } = resolveMix(setting);
     for (const value of [...rgb.toArray(), ...band.toArray(), ...lost.toArray()]) {
       expect(value).toBeGreaterThanOrEqual(0);
       expect(value).toBeLessThan(Infinity);
+    }
+  });
+});
+
+describe('fades', () => {
+  const pairs = lightIds.flatMap((from) => lightIds.map((to) => [from, to] as const));
+
+  test.each(pairs)('from %s to %s pass through what lies between, and arrive', (from, to) => {
+    const { size, lamp } = TANKS.home;
+    const reef = new ReefLights(size, lamp);
+    const start: Setting = LIGHTS[from].setting;
+    const end: Setting = LIGHTS[to].setting;
+    const setMix = vi.spyOn(reef, 'setMix');
+    reef.setMix(start);
+    reef.fadeTo(to, 4);
+    for (let second = 0; second < 5; second++) reef.step(1);
+    const seen = setMix.mock.calls.map(([setting]) => setting);
+
+    expect(seen.at(-1)).toEqual(end);
+    const halfway = seen[2]; // seen[0] is the start itself
+    for (const key of Object.keys(end) as (keyof Setting)[]) {
+      const [low, high] = [start[key], end[key]].sort((a, b) => a - b);
+      if (low === high) expect(halfway[key]).toBeCloseTo(low, 9);
+      else {
+        expect(halfway[key]).toBeGreaterThan(low);
+        expect(halfway[key]).toBeLessThan(high);
+      }
     }
   });
 });

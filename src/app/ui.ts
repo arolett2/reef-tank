@@ -1,13 +1,8 @@
 // The row of buttons at the bottom of the screen and the line of text above it.
 import type { LeanIn } from '../controls';
-import type { Hour } from '../render/reef-light';
+import { LIGHT_CHOICES, type LightId } from '../render/lights';
 import { button, el } from '../util/dom';
 
-const HOURS: [Hour, string][] = [
-  ['day', 'Day'],
-  ['evening', 'Evening blue'],
-  ['moon', 'Moonlight'],
-];
 const HINT = 'Scroll or pinch to lean in. Drag to move along the glass. Click a coral or a fish.';
 /** The buttons fade after this many milliseconds without a move. */
 const QUIET_AFTER = 6000;
@@ -81,9 +76,9 @@ function fadeWhenQuiet(ui: HTMLElement, say: HTMLElement) {
 /** A few quiet buttons that fade when you just want to watch. */
 export function buildUI(options: {
   lean: LeanIn;
-  start: Hour;
-  /** Asks for another hour; `markHour` then shows which one it is. */
-  setHour(hour: Hour): void;
+  start: LightId;
+  /** Asks for another light; `markLight` then shows which one it is. */
+  setLight(light: LightId): void;
   feed(): void;
   backstage(): void;
 }) {
@@ -96,10 +91,15 @@ export function buildUI(options: {
     return element;
   };
 
-  const hourButtons = HOURS.map(([hour, label]) => addButton(label, () => options.setHour(hour)));
-  const markHour = (hour: Hour) =>
-    hourButtons.forEach((element, i) => element.setAttribute('aria-pressed', String(HOURS[i][0] === hour)));
-  markHour(options.start);
+  const lightButtons = LIGHT_CHOICES.map(([light, label]) => {
+    const element = addButton(label, () => options.setLight(light));
+    return { light, element };
+  });
+  const markLight = (present: LightId) => {
+    for (const { light, element } of lightButtons)
+      element.setAttribute('aria-pressed', String(light === present));
+  };
+  markLight(options.start);
   bar.append(el('i')); // a thin divider
 
   addButton('Feed', () => options.feed(), 'Drop a pinch of food');
@@ -125,8 +125,8 @@ export function buildUI(options: {
 
   const wake = fadeWhenQuiet(ui, say);
   return {
-    /** Shows which hour it is. */
-    markHour,
+    /** Shows which light it is. */
+    markLight,
     backstageButton,
     show: (yes: boolean) => {
       ui.hidden = !yes;

@@ -2,6 +2,7 @@
 // actions.ts, under the same id.
 import type { CoralId } from '../coral/species';
 import type { ActivityName } from '../fish/activity';
+import { LIGHT_CHOICES } from '../render/lights';
 import { BUILD } from './build-up';
 import type { CloseUp, Step } from './step';
 
@@ -161,13 +162,9 @@ export const STEPS: Step[] = [
       },
       {
         kind: 'choice',
-        id: 'hour',
+        id: 'light',
         label: 'Lamps',
-        options: [
-          ['day', 'Day'],
-          ['evening', 'Evening blue'],
-          ['moon', 'Moonlight'],
-        ],
+        options: LIGHT_CHOICES,
         start: 'day',
       },
     ],

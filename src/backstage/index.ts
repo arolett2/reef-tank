@@ -2,7 +2,7 @@
 // It works on the real scene. Each step sets how much of every layer to show (render/stage.ts), where to
 // look from, and which extra drawings to add; everything glides there and back.
 import type * as THREE from 'three/webgpu';
-import type { Hour } from '../render/reef-light';
+import type { LightId } from '../render/lights';
 import { kit, split } from '../render/stage';
 import { buildControlHost } from './actions';
 import type { Panel } from './panel';
@@ -55,13 +55,14 @@ class Tour {
   private at = 0;
   /** Seconds left of the glide back to the finished tank. */
   private leaving = 0;
-  private hourBefore: Hour = 'day';
+  private lightBefore: LightId;
   private focusBefore: Element | null = null;
   private readonly workshop: Workshop;
   private readonly controls: ControlHost;
   private readonly countFrame: (dt: number) => void;
 
   constructor(private readonly world: World) {
+    this.lightBefore = world.light();
     this.workshop = buildWorkshop(world, {
       close: () => this.close(),
       go: (index) => this.go(index),
@@ -102,7 +103,7 @@ class Tour {
     if (!kit.in) await this.prepare();
     this.isOpen = true;
     this.leaving = 0;
-    this.hourBefore = world.hour();
+    this.lightBefore = world.light();
     workshop.overlays.lid.visible = true;
     world.toggleUI(false);
     world.post.backstage(true);
@@ -160,7 +161,7 @@ class Tour {
   /** Undo everything a step or its controls may have changed. */
   private reset() {
     this.workshop.reset();
-    if (this.world.hour() !== this.hourBefore) this.world.setHour(this.hourBefore);
+    if (this.world.light() !== this.lightBefore) this.world.setLight(this.lightBefore);
   }
 
   /** Make room for the panel, beside the tank or below it. */
