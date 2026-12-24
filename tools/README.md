@@ -10,7 +10,7 @@ listed at the top of its file.
 | Tool | What it answers | How to run it |
 | --- | --- | --- |
 | `shoot.mjs` | What does it look like from here? How long does a frame take? | Needs dev. `node tools/shoot.mjs --views wide,s3 --q "t=3"` |
-| `sheet.mjs` | How do day, evening and moonlight compare? Or, with files: puts any pictures side by side | Needs ffmpeg, and dev for `--views`. `node tools/sheet.mjs --views wide,s1@30`, with `--tank nano` for another tank, or `node tools/sheet.mjs out.png a.png b.png` |
+| `sheet.mjs` | How do all the lights compare? Or, with files: puts any pictures side by side | Needs ffmpeg, and dev for `--views`. `node tools/sheet.mjs --views wide,s1@30`, with `--tank nano` for another tank, or `node tools/sheet.mjs out.png a.png b.png` |
 | `film.mjs` | What do the fish do over time, and how far and fast do they swim? | Needs dev and ffmpeg. `node tools/film.mjs --view wide --feed 4` |
 | `follow.mjs` | Does the camera stay on a fish it follows? | Needs dev. `node tools/follow.mjs --spot 11` |
 | `fish-shoot.mjs` | How does one fish look and move, on its own test page? | Needs dev. `node tools/fish-shoot.mjs --run close --fish 0` |
@@ -37,8 +37,8 @@ listed at the top of its file.
 | `fetch.py` | Downloads the source scans and textures and checks them | `python3 tools/fetch.py` |
 | `shrink-glb.py` | Scales down the images inside a model, in place | Needs ffmpeg. `python3 -I tools/shrink-glb.py 2048 model.glb` |
 
-`browser.mjs`, `ffmpeg.mjs`, `pack-pictures.mjs` and `packed-format.mjs` are not tools: they hold what the others
-share.
+`browser.mjs`, `ffmpeg.mjs`, `lights.mjs`, `pack-pictures.mjs` and `packed-format.mjs` are not tools: they hold
+what the others share.
 
 ## ffmpeg
 

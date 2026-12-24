@@ -1,17 +1,18 @@
 // A strip of frames from the running tank, plus what the fish did meanwhile.
 //   node tools/film.mjs [--view wide|s0|s11@20] [--for 24] [--shots 12] [--feed 4]
-//                       [--hour evening|moon] [--q "a=b"] [--out artifacts/film]
+//                       [--light evening|moon] [--q "a=b"] [--out artifacts/film]
 // --view s11@20 is spot 11 through a 20 degree lens; --for and --feed are seconds; --q is added to
-// the URL.
+// the URL; --light fades to a light of src/render/lights.ts once the film starts.
 import { mkdirSync } from 'node:fs';
 import { collectErrors, ignoreLiveReload, launchBrowser, option, showView, waitForTank } from './browser.mjs';
 import { requireFfmpeg, tile } from './ffmpeg.mjs';
+import { LIGHTS } from './lights.mjs';
 
 const out = option('out', 'artifacts/film');
 const shots = +option('shots', 12);
 const seconds = +option('for', 24);
 const feedAt = option('feed', null);
-const hour = option('hour', null);
+const light = option('light', null);
 
 /** In the page: from now on, note after every frame how each fish moved. Kept in window.__log. */
 function recordFish() {
@@ -145,7 +146,7 @@ try {
   await waitForTank(page, 5, 60000);
   await showView(page, option('view', 'wide'));
   await page.evaluate(recordFish);
-  if (hour) await page.getByRole('button', { name: new RegExp(hour, 'i') }).click();
+  if (light) await page.getByRole('button', { name: LIGHTS[light].label, exact: true }).click();
   await takeShots(page);
   printLog(await page.evaluate(readLog));
   const pictures = Array.from({ length: shots }, (_, i) => pictureFile(i));

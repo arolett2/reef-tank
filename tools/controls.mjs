@@ -2,6 +2,7 @@
 // its job.
 //   node tools/controls.mjs [--port 5340]        (needs npm run dev)
 import { collectErrors, ignoreLiveReload, launchBrowser, option, waitForControls } from './browser.mjs';
+import { LIGHTS } from './lights.mjs';
 
 const browser = await launchBrowser();
 const failures = [];
@@ -63,11 +64,9 @@ async function checkSpots(page) {
 }
 
 async function checkLights(page) {
-  for (const [label, level] of [
-    ['Evening blue', 0.75],
-    ['Moonlight', null], // its level is not checked
-    ['Day', 1],
-  ]) {
+  // The page starts with the first light, so that one comes last.
+  const [first, ...others] = Object.values(LIGHTS);
+  for (const { label, setting } of [...others, first]) {
     // the buttons fade when idle, so move the mouse first
     await page.mouse.move(640, 300);
     await page.mouse.move(640, 320);
@@ -77,7 +76,7 @@ async function checkLights(page) {
     const state = await readState(page);
     check(
       `${label} fade ends in 8 s`,
-      !state.ramp && (level === null || Math.abs(state.now.level - level) < 0.01),
+      !state.ramp && Math.abs(state.now.level - setting.level) < 0.01,
       `level ${state.now.level}`,
     );
   }
