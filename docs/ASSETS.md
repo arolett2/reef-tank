@@ -19,6 +19,8 @@ A model is built by a Blender script in `assets/<name>/` and written to `public/
 
 Each `assets/<name>/SOURCE.md` names the specimen, its record at the museum, the steps and the known faults. `assets/downloads.json` lists the files the scripts read, with their addresses; `tools/fetch.py` downloads them. For the project's own work no licence has been chosen yet.
 
+The program itself also contains other people's code: three.js, the decoder of meshoptimizer and a few smaller parts. Their licences are in [`public/third-party-licences.txt`](../public/third-party-licences.txt), which every build copies. After an update of three.js, meshoptimizer or Vite, `tests/licences.test.ts` says whether that file has to change.
+
 ## For all models
 
 **Space.** Metres, true living size, y up, front faces +z. Origin = the point where the asset sits on rock (corals) or the body centre (fish). Applied transforms, no parent nodes, one mesh per GLB, one material; sand and equipment differ, see below.
