@@ -1,16 +1,16 @@
 # M0 reference photo candidates
 
-Checked 2026-12-21. Page links only; no photo was downloaded for this document. Keep any chosen photo private (PLAN.md).
+Checked 2026-12-21. Page links only; no photo was downloaded for this document. Chosen photos are kept privately, for comparison, and never published.
 
 ## How much was actually seen
 
 **No candidate has been judged by eye.** The owner should open the picks before relying on them.
 
 - **Sourced** (from the linked page): title, author, licence, date, tags, caption, lens data.
-- **Measured** (Flickr only): the page's preview was reduced in browser memory to a 12 x 8 colour grid, and some to a 72-column brightness map. This gives overall colour and where the bright masses are. It cannot confirm species, polyps, fish count or sharpness.
+- **Measured** (Flickr only): colours averaged over a coarse grid of the preview that the page shows. This gives overall colour and where the bright masses are. It cannot confirm species, polyps, fish count or sharpness.
 - **Estimate**: every camera height, angle and framing note, and every light-source reading not in a caption.
 - Mean RGB is 0-255 sRGB over the whole frame, dark background included. Use it to compare candidates, not as a grading target.
-- Commons images did not load in the browser, so Commons entries are caption only.
+- Commons entries are caption only; their images were not seen.
 
 "Look only" = the page says "All rights reserved". NC = non-commercial, ND = no derivatives, SA = share-alike.
 

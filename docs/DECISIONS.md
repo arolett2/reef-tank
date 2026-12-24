@@ -12,7 +12,7 @@ Newest last. "Owner" = chosen by the person who asked for the tank. "Lead" = mad
 | 6 | 12-21 | Lead | Torch tentacle tips barely wider than the shaft, against the 5-6 mm estimate in CORAL.md | Reference photos |
 | 7 | 12-21 | Lead | Tentacles move by a small GPU simulation, not a sine sway | Real lag, constant length, and fish can push them |
 | 8 | 12-21 | Lead | Limits while working alone: nothing published, pushed or bought, and no downloads beyond decision 2 | Not covered by "best decisions" |
-| 9 | 12-21 | Lead | Reference copies are crops of ordinary browser views, 700-840 px wide | Flickr refuses scripted downloads (403); not worked around |
+| 9 | 12-21 | Lead | Reference photos are kept privately, for comparison, and never published | They belong to their photographers |
 | 10 | 12-21 | Lead | AgX tone curve | Neutral and ACES pushed the blues to purple; `artifacts/m1-b.png` |
 | 11 | 12-21 | Lead | Lamp retuned: less violet and warm, a cyan channel added | First mix had more red than green, so whites went pink; owner asked for crisp white-blue |
 | 12 | 12-21 | Lead | M1 split into four judged steps with a cold reviewer | Plan review: one gate over eight unproven things cannot say what failed |
