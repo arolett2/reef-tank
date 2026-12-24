@@ -13,6 +13,10 @@ const shots = +option('shots', 12);
 const seconds = +option('for', 24);
 const feedAt = option('feed', null);
 const light = option('light', null);
+if (light !== null && !(light in LIGHTS)) {
+  console.error(`film: there is no light "${light}". Known: ${Object.keys(LIGHTS).join(', ')}.`);
+  process.exit(1);
+}
 
 /** In the page: from now on, note after every frame how each fish moved. Kept in window.__log. */
 function recordFish() {
@@ -146,7 +150,7 @@ try {
   await waitForTank(page, 5, 60000);
   await showView(page, option('view', 'wide'));
   await page.evaluate(recordFish);
-  if (light) await page.getByRole('button', { name: LIGHTS[light].label, exact: true }).click();
+  if (light !== null) await page.getByRole('button', { name: LIGHTS[light].label, exact: true }).click();
   await takeShots(page);
   printLog(await page.evaluate(readLog));
   const pictures = Array.from({ length: shots }, (_, i) => pictureFile(i));

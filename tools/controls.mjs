@@ -23,6 +23,7 @@ const readState = (page) =>
       x: reef.lean.eye.x,
       now: { ...reef.lights.now },
       ramp: !!reef.lights.ramp,
+      night: reef.fish.mind.night,
       frames: reef.frames,
     };
   });
@@ -64,14 +65,16 @@ async function checkSpots(page) {
 }
 
 async function checkLights(page) {
-  // The page starts with the first light, so that one comes last.
+  // The home reef starts with the first light, so that one comes last.
   const [first, ...others] = Object.values(LIGHTS);
-  for (const { label, setting } of [...others, first]) {
+  for (const { label, night, setting } of [...others, first]) {
     // the buttons fade when idle, so move the mouse first
     await page.mouse.move(640, 300);
     await page.mouse.move(640, 320);
     await page.waitForTimeout(900);
-    await page.click(`text=${label}`);
+    const button = page.getByRole('button', { name: label, exact: true });
+    await button.click();
+    check(`${label} is the pressed button`, (await button.getAttribute('aria-pressed')) === 'true');
     await page.waitForTimeout(8000);
     const state = await readState(page);
     check(
@@ -79,6 +82,7 @@ async function checkLights(page) {
       !state.ramp && Math.abs(state.now.level - setting.level) < 0.01,
       `level ${state.now.level}`,
     );
+    check(`${label} tells the fish whether it is night`, state.night === night, `night ${state.night}`);
   }
 }
 
