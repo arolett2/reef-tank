@@ -194,11 +194,11 @@ export class Mind {
       const solid = field.at(point);
       if (solid.distance < room) point = add(point, solid.normal, room - solid.distance);
     }
-    const { width, depth, water } = this.world.size;
+    const { width, depth, water: surface } = this.world.size;
     const margin = fish.species.body.wall * 0.6 + fish.length * 0.3;
     return [
       clamp(point[0], -width / 2 + margin, width / 2 - margin),
-      clamp(point[1], SAND_DEPTH + 0.02 + fish.length * 0.2, water - 0.03 - fish.length * 0.2),
+      clamp(point[1], SAND_DEPTH + 0.02 + fish.length * 0.2, surface - 0.03 - fish.length * 0.2),
       clamp(point[2], -depth + margin, -margin),
     ];
   }

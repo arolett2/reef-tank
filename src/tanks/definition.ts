@@ -15,7 +15,8 @@ export interface TankDefinition {
   lamp: LampSetup;
   /**
    * Which way the water drifts along the tank: 1 to the right, -1 to the left. Tentacles and soft corals
-   * lean with it, and a school faces it. A pump that hangs alone on a side pane pushes the water away from it.
+   * lean with it, and a school faces it. A pump that hangs alone on a side pane pushes the water away
+   * from it.
    */
   current: 1 | -1;
   /** Order matters: a later rock may lie on an earlier one. */

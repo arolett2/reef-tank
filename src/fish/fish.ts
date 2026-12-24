@@ -151,7 +151,7 @@ export class Fish {
     );
   }
 
-  /** One of these angles is the rhythm of its pecks, so a grazing fish wanders a little differently at every patch. */
+  /** One of the angles is the rhythm of its pecks: a grazing fish wanders differently at every patch. */
   private wanderPhase(channel: number) {
     const index = channel % this.wanderPhases.length;
     return index === GRAZING_RHYTHM ? this.grazing.rhythm : this.wanderPhases[index];

@@ -40,7 +40,7 @@ export function roam(mind: Mind, fish: Fish) {
   else graze(mind, fish);
 }
 
-/** Only the time for the whole is set here: with none left for its first part, each activity begins at once. */
+/** Sets the time for the whole activity. With none left for its first part, that begins at once. */
 function chooseActivity(mind: Mind, fish: Fish) {
   const { grazing } = fish;
   const choice = fish.random();
