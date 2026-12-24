@@ -109,6 +109,25 @@ function isUnderWater({ width, depth, water }: TankSize, [x, y, z, radius]: Ball
 /** A view may look past the middle of its coral by this much, in metres: a colony is some 10 cm wide. */
 const VIEW_MISS = 0.06;
 
+/**
+ * The species that a view is named after: `mussa` in 'mussa' and in 'mussa-close'. The key of a species may
+ * have hyphens of its own, so the longest that fits counts.
+ */
+function coralNamedIn(view: string, species: string[]) {
+  const fitting = species.filter((key) => view === key || view.startsWith(`${key}-`));
+  return fitting.sort((a, b) => b.length - a.length).at(0);
+}
+
+test('the name of a view tells the coral it shows, hyphens or not', () => {
+  const species = ['green', 'green-lobo', 'mussa'];
+  expect(coralNamedIn('mussa-close', species)).toBe('mussa');
+  expect(coralNamedIn('green-lobo', species)).toBe('green-lobo');
+  expect(coralNamedIn('green-lobo-close', species)).toBe('green-lobo');
+  expect(coralNamedIn('green-close', species)).toBe('green');
+  expect(coralNamedIn('corner', species)).toBeUndefined();
+  expect(coralNamedIn('mussaurus', species)).toBeUndefined();
+});
+
 describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) => {
   const { width, depth, height } = tank.size;
   const savedReef: SavedReef | undefined = savedReefs[`./solids/${tankId}.json`];
@@ -182,8 +201,8 @@ describe.each(Object.entries<TankDefinition>(TANKS))('tank %s', (tankId, tank) =
     const fromAbove = ([x, , z]: readonly number[]) => new THREE.Vector3(x, 0, z);
     const { spots } = built.planted;
     for (const [name, { eye, target }] of Object.entries(tank.views)) {
-      const [species] = name.split('-');
-      if (!(species in CORALS)) continue;
+      const species = coralNamedIn(name, Object.keys(CORALS));
+      if (!species) continue;
       const towards = fromAbove(target).sub(fromAbove(eye)).normalize();
       const lineOfSight = new THREE.Ray(fromAbove(eye), towards);
       const misses = spots
