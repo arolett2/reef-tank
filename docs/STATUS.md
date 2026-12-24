@@ -33,7 +33,8 @@ On a 4K screen close-ups ran at 30 frames a second in an early version. Since th
 - `npm run check`: types and formatting
 - `node tools/controls.mjs`: mouse, wheel, keys and buttons in a real browser
 - `node tools/pack-check.mjs`: the packed models match the originals
-- The tour: all nine steps open without errors in the home reef, and the first one in the small tank. Its single controls were not all tried on this version
+- The tour: all nine steps open without errors in both tanks. Its single controls were not all tried on this version
+- `node tools/soak.mjs --minutes 6`: every button in every light, no growing memory, 47 to 59 frames a second at 1280 x 720
 
 ## Never tested
 
