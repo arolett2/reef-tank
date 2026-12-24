@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "A home reef aquarium that runs live in the browser, drawn with Three.js and WebGPU",
+  "license": "MIT",
   "homepage": "https://arolett2.github.io/reef-tank/",
   "repository": {
     "type": "git",

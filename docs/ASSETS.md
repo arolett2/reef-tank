@@ -17,7 +17,7 @@ A model is built by a Blender script in `assets/<name>/` and written to `public/
 | `fish` | `assets/fish2/`, with a library in `assets/fish/` | Modelled from nothing | None |
 | `hardware` | `assets/hardware/` | Modelled from nothing | None |
 
-Each `assets/<name>/SOURCE.md` names the specimen, its record at the museum, the steps and the known faults. `assets/downloads.json` lists the files the scripts read, with their addresses; `tools/fetch.py` downloads them. For the project's own work no licence has been chosen yet.
+Each `assets/<name>/SOURCE.md` names the specimen, its record at the museum, the steps and the known faults. `assets/downloads.json` lists the files the scripts read, with their addresses; `tools/fetch.py` downloads them. The project's own work, models included, is under the [MIT licence](../LICENSE).
 
 The program itself also contains other people's code: three.js, the decoder of meshoptimizer and a few smaller parts. Their licences are in [`public/third-party-licences.txt`](../public/third-party-licences.txt), which every build copies. After an update, `tests/licences.test.ts` says whether the texts of three.js, meshoptimizer, MaterialX and Vite, or the version of Earcut, have changed. The Earcut text and the list of smaller parts at the end of the file must be checked by hand.
 
