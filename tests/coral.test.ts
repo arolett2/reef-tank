@@ -17,12 +17,15 @@ import { homeReef } from '../src/tanks/home-reef';
 const files = import.meta.glob('../public/assets/**');
 const texts = import.meta.glob<string>('../public/assets/**/*.json', { query: '?raw', import: 'default' });
 
-/** Every file the corals ask for, in order. */
+/** Every file the corals ask for during one test, in order. */
 const asked: string[] = [];
+/** The same for all tests so far. */
+const everAsked = new Set<string>();
 
 /** Notes the address, and fails as the browser would if there is no such file. */
 function ask(url: string) {
   asked.push(url);
+  everAsked.add(url);
   if (!(`../public/${url}` in files)) throw new Error(`${url} is missing`);
 }
 
@@ -87,13 +90,22 @@ describe.each(Object.entries<CoralSpecies>(CORALS))('%s', (_key, species) => {
     const model = await species.load(context);
     const first = await model.plant(seatAt(-0.1), 1, flatRock);
     const second = await model.plant(seatAt(0.2), 1, flatRock);
-    expect(asked.length).toBeGreaterThan(0);
+    // Nothing is asked for if an earlier species uses the same folder.
     expect(asked).toEqual([...new Set(asked)]);
     expect(first.object).not.toBe(second.object);
     expect(second.object.position.x - first.object.position.x).toBeCloseTo(0.3, 9);
     expect(second.centre.x - first.centre.x).toBeCloseTo(0.3, 6);
     expect(second.solids).toHaveLength(first.solids.length);
   });
+});
+
+test('every coral with a folder of its own name takes its files from there', () => {
+  const isUsed = (key: string) => [...everAsked].some((url) => url.startsWith(`assets/${key}/`));
+  const hasFolder = (key: string) =>
+    Object.keys(files).some((path) => path.startsWith(`../public/assets/${key}/`));
+  const withFolder = Object.keys(CORALS).filter(hasFolder);
+  expect(withFolder).toContain('torch');
+  expect(withFolder.filter((key) => !isUsed(key))).toEqual([]);
 });
 
 test('a new colour of a coral shares the files of the first', async () => {
