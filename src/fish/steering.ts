@@ -163,7 +163,7 @@ export class Steering {
     if (time > this.detourUntil || isRound) this.detour = null;
     if (this.detour) return this.detour;
 
-    // into bed it goes straight, also where it finds the gap too narrow at other times
+    // The way into its bed may be narrower than the gaps it swims through at other times.
     if (fish.intent.toBed === 'nook' || mind.fieldFor(fish).open(fish.position, goal, this.passage))
       return goal;
     const way = this.findDetour(mind, goal);

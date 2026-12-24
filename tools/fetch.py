@@ -27,7 +27,10 @@ def sha256(path):
 
 
 def check(path, name, expected_bytes, expected_checksum):
-    """Stop unless this is the file the lists describe. Returns its checksum; None is expected of a new file."""
+    """Stop unless this is the file the lists describe. Returns its checksum.
+
+    `expected_checksum` is None for a file that the lock does not know yet: then only the size is checked.
+    """
     size = path.stat().st_size
     if size != expected_bytes:
         raise SystemExit(f'{name}: got {size} bytes, expected {expected_bytes}')
