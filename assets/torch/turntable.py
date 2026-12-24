@@ -261,7 +261,7 @@ def shot(view, mode, size=640, tents=True, out=None):
         o.data.materials.append(m)
     sc.view_settings.view_transform = 'Raw' if mode in ('attr', 'ao') else 'AgX'
     sc.view_settings.look = 'None' if mode in ('attr', 'ao') else 'AgX - Medium High Contrast'
-    f = BUILD / 'shot.png'
+    f = pathlib.Path(bpy.app.tempdir) / 'shot.png'
     sc.render.filepath = str(f)
     bpy.ops.render.render(write_still=True)
     return read_image(f)
