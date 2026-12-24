@@ -38,7 +38,11 @@ const TENTACLES = 12;
 const DRAWN_WITHIN = 0.62;
 /** Most polyps drawn at once on one coral. */
 const CAP = 3200;
-/** Width of a polyp in metres. Where it covers fewer pixels than this it is only shimmer. */
+/**
+ * Width of a polyp in metres on a coral at scale 1. Where that covers fewer pixels than this, polyps are
+ * only shimmer. A smaller coral has smaller ones, but shows them from just as far: from there its bare
+ * skin looks worse than tiny polyps do.
+ */
 const POLYP_WIDTH = 0.0012;
 const FEWEST_PIXELS = 9;
 /** Polyps lie flat on the skin, so they show hardly beyond the coral's outline (see NearView). */

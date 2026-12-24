@@ -449,28 +449,83 @@ Your own model needs the vertex data described in [ASSETS.md](ASSETS.md). Until 
 
 ## How to add a coral
 
-1. Put the model in `public/assets/<folder>/`; [ASSETS.md](ASSETS.md) lists the files. A new colour of an existing coral can use the existing folder.
-2. Add one file in `src/coral/species/`:
-
-   ```ts
-   // src/coral/species/green-lobo.ts
-   import { stony } from '../stony';
-   import type { CoralSpecies } from './species';
-
-   export const greenLobo: CoralSpecies = {
-     name: 'Green lobo',
-     close: 0.16,
-     sandDrift: 0.007, // it stands on sand
-     load: stony('mussa', {
-       body: [0.05, 0.2, 0.06], edge: [0.1, 0.3, 0.1],
-       valley: [0.2, 0.05, 0.05], tissue: [0.08, 0.4, 0.1],
-       glowBody: ['green', 0.4],
-     }),
-   };
-   ```
-
+1. Put the model in `public/assets/<folder>/`; [ASSETS.md](ASSETS.md) lists the files. A new colour of an existing coral uses the existing folder, and nothing is loaded twice.
+2. Add one file in `src/coral/species/`, as below.
 3. Add it to the list in `src/coral/species/index.ts`, and a place for it in a tank.
-4. Look at it from close up. If it floats, raise `sink`. If it stands at an odd angle, lower `lean`.
+4. Look at it from close up, in all three lights. If it floats, raise `sink`. If it stands at an odd angle, lower `lean`.
+5. Save the reef for the fish tests, as in step 3 of [How to add a tank](#how-to-add-a-tank): fish steer round the new coral.
+
+### A stony coral
+
+It has a skeleton and hardly moves. Its colour does not come from a picture: you give one for each kind of place on it.
+
+```ts
+// src/coral/species/green-lobo.ts
+import { stony } from '../stony';
+import type { CoralSpecies } from './species';
+
+export const greenLobo: CoralSpecies = {
+  name: 'Green lobo',
+  close: 0.16,
+  sandDrift: 0.007, // it stands on sand
+  load: stony('mussa', {
+    body: [0.05, 0.2, 0.06],
+    edge: [0.1, 0.3, 0.1],
+    valley: [0.2, 0.05, 0.05],
+    tissue: [0.08, 0.4, 0.1],
+    glowBody: ['green', 0.4],
+  }),
+};
+```
+
+Colours are linear red, green and blue from 0 to 1, not the values of a colour picker: a screen value of 50% is about 0.21 here. `new THREE.Color('#5a8f3c').toArray()` in the console converts one.
+
+| Field | What it does |
+|---|---|
+| `body`, `edge`, `valley` | Colour of the skin: in general, at growing tips and thin rims, and in pits and mouths |
+| `tissue` | Colour of light that has passed through the flesh; usually `body`, but stronger |
+| `glowBody`, `glowEdge`, `glowValley` | A pigment that shines in blue light, and how strongly: 0.1 is a hint, 1 is bright. The pigments are `cyan`, `green`, `gold`, `orange` and `red`, in `src/render/reef-light.ts` |
+| `polyp` | Small polyps, drawn close up: their colour, glow and shape. They stand where the table `polyps` of the model says |
+| `cups: true` | Plants modelled cups on the skin. Needs `cups.json` and `cups.bin`, which only `hyacinthus` and `secale` have |
+| `pit` | From which depth on, 0 to 1, the valley colour starts and is complete |
+| `crust` | What grows on its dead foot: `'algae'`, or `'rock'` to run into the rock below |
+| `wine` | How far the darkest polyps go towards wine red, 0 to 1 |
+| `detail`, `rough`, `scatter` | Strength of the fine pattern, roughness of the skin, and light that wanders between its parts |
+
+### A soft coral
+
+It has no skeleton: it sways and closes at night. Its colours are a function, because every species has its own pattern of mouth, disc and rim. This one is another colour of the zoanthids:
+
+```ts
+// src/coral/species/blue-zoanthid.ts
+import { mix, vec3 } from 'three/tsl';
+import { pigment } from '../../render/living-material';
+import { soft } from '../soft';
+import type { CoralSpecies } from './species';
+
+export const blueZoanthid: CoralSpecies = {
+  name: 'Blue zoanthids',
+  close: 0.13,
+  load: soft('zoanthid', {
+    colours: (lights, { r }) => {
+      const color = mix(vec3(0.3, 0.35, 0.1), vec3(0.02, 0.1, 0.35), r); // mouth, rim
+      return { color, glow: pigment(lights, 'cyan').mul(r), tissue: color.mul(1.6) };
+    },
+    sway: 0.022,
+    shutsAtNight: { least: 0.65, varies: 0.35 },
+    drape: true,
+  }),
+};
+```
+
+| Field | What it does |
+|---|---|
+| `colours` | Gives the `color` of the skin, its `glow`, and the colour of light that has passed through it (`tissue`). It may use `r` (0 at the mouth, 1 at the rim), `who` (a random number for each polyp), `detail` (the fine pattern, around 0) and `own` (all four numbers of `color_1`, see [ASSETS.md](ASSETS.md)) |
+| `sway` | How far the water carries its loosest parts, in metres for a current of 1 m/s |
+| `shutsAtNight` | How far it closes, 0 to 1: every polyp by `least`, some by up to `varies` more |
+| `drape: true` | Lays it over the rock like a mat. Leave it out for a coral that stands on a foot |
+
+### Good to know
 
 Six of the corals have feet made for the rock they stand on. If you move one, move its rock by the same amount, as `nano.ts` does, or check it from close up.
 
