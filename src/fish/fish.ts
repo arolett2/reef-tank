@@ -30,6 +30,8 @@ interface Intent {
   through: boolean;
   /** Forward speed while holding still, to peck at rock; 0 for none. */
   lunge: number;
+  /** Where on the way to its bed in the rock `at` is, for a fish that goes there; see `Bed`. */
+  toBed: keyof Bed | null;
 }
 
 /** Number of the wander phase that the rhythm of a grazing fish stands in for. */
@@ -61,6 +63,7 @@ export class Fish {
     roll: 0,
     through: false,
     lunge: 0,
+    toBed: null,
   };
 
   /** This fish's own random numbers, from 0 to 1. */
@@ -191,6 +194,7 @@ export class Fish {
       roll: 0,
       through: false,
       lunge: 0,
+      toBed: null,
       ...options,
     };
   }

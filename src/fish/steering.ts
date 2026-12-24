@@ -98,7 +98,7 @@ export class Steering {
     const { length, intent } = fish;
     const { time } = mind;
     // easing into bed is slow on purpose
-    const easingIntoBed = intent.at === fish.bed.nook;
+    const easingIntoBed = intent.toBed === 'nook';
     if (dist(fish.position, this.headwayAt) > 0.3 * length || intent.urgency > 1 || easingIntoBed) {
       this.headwayAt = [...fish.position];
       this.headwayTime = time;
@@ -163,8 +163,9 @@ export class Steering {
     if (time > this.detourUntil || isRound) this.detour = null;
     if (this.detour) return this.detour;
 
-    const isGoingToBed = goal === fish.bed.nook;
-    if (isGoingToBed || mind.fieldFor(fish).open(fish.position, goal, this.passage)) return goal;
+    // into bed it goes straight, also where it finds the gap too narrow at other times
+    if (fish.intent.toBed === 'nook' || mind.fieldFor(fish).open(fish.position, goal, this.passage))
+      return goal;
     const way = this.findDetour(mind, goal);
     this.detour = way ?? mind.somewhere(fish, this.elbowRoom);
     this.detourUntil = time + (way ? 4 : 1.2);
@@ -238,7 +239,7 @@ export class Steering {
   private steepest(steepness: number): number {
     const { fish } = this;
     const { body } = fish.species;
-    const toBed = fish.intent.at === fish.bed.nook || fish.intent.at === fish.bed.door;
+    const { toBed } = fish.intent;
     // steep only when the goal is right above or below
     const extra = (toBed ? body.bedExtra : body.steepExtra) * smooth(0.65, 0.95, steepness);
     return body.pitch * (toBed ? body.bedTilt : 1) * (1 + extra);

@@ -27,7 +27,8 @@ export function flee(mind: Mind, fish: Fish): boolean {
     // a school is its own refuge
     if (fish.secondsLeft > 0 && !fish.school) {
       fish.cover = fish.livesInCoral ? 1 : 0;
-      fish.go(fish.place, 1.5, { urgency: dist(fish.position, fish.place) > fish.length ? 0.7 : 0 });
+      const urgency = dist(fish.position, fish.place) > fish.length ? 0.7 : 0;
+      fish.go(fish.place, 1.5, { urgency, toBed: fish.species.habits.home === 'rock' ? 'nook' : null });
       return true;
     }
     fish.begin({ name: 'start' }, 0);

@@ -65,9 +65,10 @@ function restInNook(mind: Mind, fish: Fish) {
   const { yaw, roll } = fish.ongoing('sleep') ?? lieDown(fish);
   const { nook, door } = fish.bed;
   const speed = fish.species.body.cruise * 0.8;
-  if (fish.asleep) fish.go(nook, speed, { face: yaw, roll });
-  else if (mind.fieldFor(fish).open(fish.position, nook, fish.radius * 0.9)) fish.go(nook, speed);
-  else fish.go(door, speed, { through: true });
+  if (fish.asleep) fish.go(nook, speed, { face: yaw, roll, toBed: 'nook' });
+  else if (mind.fieldFor(fish).open(fish.position, nook, fish.radius * 0.9))
+    fish.go(nook, speed, { toBed: 'nook' });
+  else fish.go(door, speed, { through: true, toBed: 'door' });
 }
 
 /** Lie another way than before. */
