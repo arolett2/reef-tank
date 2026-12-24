@@ -182,7 +182,7 @@
     [
       'final',
       'Finished',
-      'Smooth edges, soft crevices, a lens that focuses, and a film-like response to light. This is what the page shows you, about 60 times a second if all goes well.',
+      'Smooth edges, soft crevices, a lens that focuses, and a film-like response to light. This is what the page shows you, about 60 times a second on the Mac it was made on.',
     ],
   ];
   const peel = $('peel'),
@@ -847,7 +847,7 @@
     text(g, '1 mm', W - 24 - S / 2, 38, WHITE, 'center', 13);
   });
 
-  // ---- tentacles, src/coral/torch.ts and src/life-flow.ts, flattened to x and y
+  // ---- tentacles, src/coral/tentacle-motion.ts and src/life-flow.ts, flattened to x and y
   {
     const K = 14,
       DT = 1 / 60,
@@ -1008,7 +1008,7 @@
     s.cv.addEventListener('pointerleave', () => (mouse = null));
   }
 
-  // ---- steering, steerTravel() and avoid() in src/fish/fish.ts, flattened to the plan view
+  // ---- steering, steerTravel() and avoid() in src/fish/steering.ts, flattened to the plan view
   {
     const TL = 0.14,
       RAD = Math.PI / 180,
@@ -1268,7 +1268,7 @@
     });
   }
 
-  // ---- swimming spine, bendSpine() in src/fish/body.ts (clownfish: wave 0.95, curl 1.3)
+  // ---- swimming spine, swimmingWave() and bendSpine() in src/fish/drawing/swim.ts (clownfish: wave 0.95, curl 1.3)
   {
     const A = [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.28, 0.36, 0.45, 0.55, 0.65, 0.75, 0.85, 0.92, 1],
       HW = [
@@ -1362,7 +1362,7 @@
     );
   }
 
-  // ---- what is drawn at which distance, src/coral/polyps.ts, cups.ts, stony.ts
+  // ---- what is drawn at which distance, src/coral/polyps.ts, cups.ts, colony.ts
   {
     const s = stage('d-lod', (g, W, H) => {
       const d = num('lo-d'),
@@ -1370,7 +1370,7 @@
         k = 2 * Math.tan((num('lo-f') * Math.PI) / 360),
         limit = Math.min(0.62, (0.0012 * h) / (k * 9)),
         big = Math.min(0.62, (0.0014 * h) / (k * 20)),
-        near = 0.11 + 0.75,
+        near = 0.15 + 0.75,
         x0 = 14,
         x1 = W - 14,
         X = (v) => mix(x0, x1, clamp(v / 1.2)),
