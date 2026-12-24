@@ -2,21 +2,21 @@
 
 A home reef aquarium that runs live in your browser, drawn with [Three.js](https://threejs.org) and WebGPU.
 
+![The whole tank: rock, nine corals and ten fish](docs/pictures/wide.jpg)
+
 **[Open the tank](https://arolett2.github.io/reef-tank/)** · **[Take it apart, step by step](https://arolett2.github.io/reef-tank/#behind-the-scenes)** · **[Read how it works](https://arolett2.github.io/reef-tank/explainer/)**
 
-Needs a desktop browser with WebGPU; it is built for and tested in Chrome. The first visit downloads about 41 MB before the first picture and another 94 MB of close-up detail afterwards.
-
-![The whole tank: rock, nine corals and ten fish](docs/explainer/img/wide.jpg)
+It needs a desktop browser with WebGPU. It was built for Chrome and tested only there. The first visit downloads 41 MB before the first picture, and another 94 MB of close-up detail afterwards.
 
 ## What you can do
 
 - **Watch it.** A clownfish pair lives in the torch coral, a yellow tang grazes the rock, and seven chromis school in open water. Each fish decides for itself what to do.
 - **Lean in.** Click a coral or a fish, or scroll, and the camera moves up to the glass.
-- **Change the light.** Day, evening blue and moonlight. Coral polyps fold away at night.
+- **Change the light.** Day, evening blue and moonlight. At night the zoanthids and mushrooms draw in, the small polyps of the stony corals open wide, and the fish go to bed.
 - **Feed the fish.**
 - **Go behind the scenes.** Nine steps take the running tank apart: triangles, paint, light, living coral, fish, water and the finishing steps, with switches and sliders for each.
 
-![The table Acropora up close, covered in tiny cups](docs/explainer/img/cups.jpg)
+![The table Acropora up close, covered in tiny cups](docs/pictures/cups.jpg)
 
 ## Run it yourself
 
@@ -34,46 +34,64 @@ Then open <http://localhost:5340>.
 | Command | What it does |
 |---|---|
 | `npm run dev` | Runs the tank with the original, unpacked models |
-| `npm test` | Tests for the fish, tank, controls and tentacles |
+| `npm test` | Tests the fish, corals, tanks, controls, tour and import rules, without a graphics card |
 | `npm run check` | Type check and formatting check |
 | `npm run build` | Finished site in `dist/`. Needs `ffmpeg` with AV1 support, on your `PATH` or named in `FFMPEG` |
 
 [`tools/`](tools/README.md) holds the scripts that take pictures, time frames and compare builds.
 
+## Make it yours
+
+A tank is a list of rocks, corals, fish and pumps in one file, and every fish and coral has a file of its own. Heights are never typed in: each piece is lowered onto what is below it.
+
+The repository holds two tanks. The second is a small one with a pair of clownfish: <http://localhost:5340/?tank=nano>. Copying its file, [`nano.ts`](src/tanks/nano.ts), is the easiest way to start your own.
+
+- [Add a tank](docs/ARCHITECTURE.md#how-to-add-a-tank)
+- [Add a fish](docs/ARCHITECTURE.md#how-to-add-a-fish)
+- [Add a coral](docs/ARCHITECTURE.md#how-to-add-a-coral)
+- [Add equipment](docs/ARCHITECTURE.md#how-to-add-equipment)
+- [Add a step that finishes the picture](docs/ARCHITECTURE.md#how-to-add-a-picture-step)
+- [Add a step to the tour](docs/ARCHITECTURE.md#how-to-add-a-tour-step)
+
 ## How it is put together
+
+Start with [`src/main.ts`](src/main.ts), about 50 lines, and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 | Folder | What is in it |
 |---|---|
-| [`src/render`](src/render) | Light, water, glass, living tissue and the steps that finish the picture |
-| [`src/scene`](src/scene) | The rock and coral layout, sand, tank and equipment |
-| [`src/coral`](src/coral) | Stony corals, fleshy corals, polyps and the torch coral's moving tentacles |
-| [`src/fish`](src/fish) | How the fish think and swim, and how they are drawn |
+| [`src/tanks`](src/tanks) | The tanks, as data |
+| [`src/fish`](src/fish) | How the fish think and swim, one file per species, and how they are drawn |
+| [`src/coral`](src/coral) | Stony corals, soft corals and the torch coral, and one file per species |
+| [`src/scene`](src/scene) | Rock, sand, glass, mirrors, lamp, room and equipment |
+| [`src/render`](src/render) | Light, water, living tissue and the steps that finish the picture |
+| [`src/app`](src/app) | Builds a tank from its definition and runs it |
 | [`src/backstage`](src/backstage) | The behind-the-scenes tour |
-| [`assets`](assets) | Blender scripts that build every model, with a `SOURCE.md` beside each |
+| [`tests`](tests) | The tests |
+| [`tools`](tools) | Scripts that take pictures, measure and pack |
 | [`public/assets`](public/assets) | The finished models |
-| [`docs`](docs) | [Plan](docs/PLAN.md), [status](docs/STATUS.md), [decisions](docs/DECISIONS.md), research notes and the explainer |
+| [`assets`](assets) | Blender scripts that build the models, with a `SOURCE.md` beside each |
+| [`docs`](docs) | [Architecture](docs/ARCHITECTURE.md), [models](docs/ASSETS.md), [status](docs/STATUS.md), [decisions](docs/DECISIONS.md), the [first plan](docs/PLAN.md), research notes and the explainer |
 
-To rearrange the reef, edit the three short lists in [`src/scene/layout.ts`](src/scene/layout.ts). Corals find the height of the rock by themselves. Six of them have feet modelled for the exact rock they stand on, so if you move those, look at them up close.
-
-The Blender scripts were formatted automatically and are dense; they are kept so that every model can be traced and rebuilt.
+The Blender scripts are long and dense. They are kept so that every model can be traced and rebuilt.
 
 ## What is not perfect
 
-- Beside photographs of real tanks it still loses: the fish, above all the tang, look a little like plastic, and the light is too even.
-- It is heavy. The target was 60 frames a second at 2560 × 1440 on an Apple M5 Pro.
+- Beside photographs of real tanks it still loses. The fish, above all the tang, look a little like plastic, and the light is too even.
+- It is heavy. It aims at 60 frames a second at 2560 × 1440 on an Apple M5 Pro, the only computer it was tested on.
 - It is not made for phones.
 
-[STATUS.md](docs/STATUS.md) lists what was tested and what was not.
+[STATUS.md](docs/STATUS.md) lists the other limits, what was measured, and what was never tested.
 
 ## How it was made
 
 One person directed it and Claude, working in [Claude Code](https://claude.com/claude-code), wrote it, including the Blender scripts. **[PROMPTS.md](PROMPTS.md)** has the prompts.
 
-## Sources and licence
+## Where the models come from
 
 - Six corals and parts of the rock and sand start from 3D scans by the [Smithsonian Institution](https://3d.si.edu), released under CC0.
-- Rock and sand surfaces use textures from [Poly Haven](https://polyhaven.com), also CC0.
-- The fish, torch coral, zoanthids, mushrooms and equipment were modelled from nothing.
-- The exact files are listed in [docs/m0/DOWNLOADS.md](docs/m0/DOWNLOADS.md).
+- Rock, sand and the stalks of the torch coral use textures from [Poly Haven](https://polyhaven.com), also CC0.
+- The fish, zoanthids, mushrooms and equipment were modelled from nothing, and so was the shape of the torch coral.
 
-No licence has been chosen for this project's own code and models yet, so the usual copyright applies to them. The CC0 sources stay free for anyone to use.
+[ASSETS.md](docs/ASSETS.md#where-each-model-comes-from) lists the origin of every model.
+
+No licence has been chosen for this project's own code and models yet, so nobody has permission to reuse them beyond what GitHub's terms allow. The CC0 sources stay free for anyone to use.
