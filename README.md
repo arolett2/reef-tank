@@ -6,7 +6,7 @@ A home reef aquarium that runs live in your browser, drawn with [Three.js](https
 
 **[Open the tank](https://arolett2.github.io/reef-tank/)** · **[Take it apart, step by step](https://arolett2.github.io/reef-tank/#behind-the-scenes)** · **[Read how it works](https://arolett2.github.io/reef-tank/explainer/)**
 
-It needs a desktop browser with WebGPU. It was built for Chrome and tested only there. The first visit downloads 12 MB before the first picture. Another 123 MB of full pictures and close-up detail follow while you watch.
+It needs a desktop browser with WebGPU. It was built for Chrome and tested only there. The first visit downloads 10 MB before the first picture. Another 115 MB of full pictures and close-up detail follow while you watch.
 
 ## What you can do
 

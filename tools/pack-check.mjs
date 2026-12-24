@@ -1,8 +1,9 @@
 // Unpacks every model and table of the finished build and compares it with its original.
 //   node tools/pack-check.mjs [dist folder]
 // Of each mesh some 4,000 triangles are compared, of each table every number. Prints the largest error of
-// each vertex attribute and table. Fails if triangles are missing, if a number is further off than its
-// kept bits allow (see packed-format.mjs), or if one that should be exact is not.
+// each vertex attribute and table; for normals and tangents that is an angle in degrees. Fails if triangles
+// are missing, if a number is further off than its kept bits allow (see packed-format.mjs), or if one that
+// should be exact is not.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -10,6 +11,7 @@ import {
   ATTRIBUTE_BITS,
   binOf,
   COMPONENTS,
+  DIRECTIONS,
   listFiles,
   readGlb,
   tablesAmong,
@@ -20,6 +22,7 @@ const originals = 'public/assets';
 const packedRoot = join(process.argv[2] ?? 'dist', 'assets');
 
 /** glTF's numbers for types. */
+const SHORT = 5122;
 const ARRAY_TYPES = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 
 /**
@@ -28,6 +31,8 @@ const ARRAY_TYPES = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 51
 const CELLS_PER_UNIT = 1e4;
 /** Corners further apart than this do not match. */
 const MAX_CORNER_ERROR = 5e-5;
+/** Directions may turn by this many degrees. */
+const MAX_TURN = 0.06;
 /** At most about this many triangles are checked in each mesh, evenly spread. */
 const SAMPLES = 4000;
 /** Texture coordinates count this much against metres when corners are compared. */
@@ -66,6 +71,13 @@ function openGlb(file) {
     const components = COMPONENTS[accessor.type];
     const ArrayType = ARRAY_TYPES[accessor.componentType];
     const data = viewData(gltf.bufferViews[accessor.bufferView]);
+    if (accessor.componentType === SHORT) {
+      const shorts = new Int16Array(data.buffer); // four for each vertex, also where only three count
+      const values = new Float32Array(accessor.count * components);
+      for (let i = 0; i < accessor.count; i++)
+        for (let k = 0; k < components; k++) values[i * components + k] = shorts[i * 4 + k] / 32767;
+      return { components, values };
+    }
     return { components, values: new ArrayType(data.buffer, 0, accessor.count * components) };
   };
   return { gltf, get };
@@ -128,6 +140,13 @@ function findOriginal(original, packed, triangle, grid) {
   return best.triangle < 0 || best.error > MAX_CORNER_ERROR ? null : best;
 }
 
+/** Angle between two directions, in degrees. Counts as half a turn if the fourth numbers differ in sign. */
+function turnBetween([ax, ay, az, aw = 1], [bx, by, bz, bw = 1]) {
+  if (aw * bw <= 0) return 180;
+  const cross = Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
+  return (Math.atan2(cross, ax * bx + ay * by + az * bz) * 180) / Math.PI;
+}
+
 /** Largest error of each attribute over all models, and the file it is in. */
 const worst = {};
 
@@ -148,6 +167,15 @@ function compareCorners(file, name, original, packed, corners) {
   const { components, values, largest } = original;
   worst[name] ??= { error: 0, file };
   let wrong = 0;
+  if (DIRECTIONS.includes(name)) {
+    const at = (list, i) => list.subarray(i * components, (i + 1) * components);
+    for (const [from, to] of corners) {
+      const error = turnBetween(at(values, from), at(packed.values, to));
+      if (!(error <= MAX_TURN)) wrong++;
+      if (!(error <= worst[name].error)) worst[name] = { error, file };
+    }
+    return wrong;
+  }
   for (const [from, to] of corners)
     for (let k = 0; k < components; k++) {
       const value = values[from * components + k];

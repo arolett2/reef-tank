@@ -6,8 +6,14 @@ import { join } from 'node:path';
 /** glTF's names for the number of components in an element. */
 export const COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 
-/** Bits kept of each float attribute of a model. Attributes not listed are kept exactly. */
-export const ATTRIBUTE_BITS = { POSITION: 17, TEXCOORD_0: 17, NORMAL: 12, TANGENT: 12 };
+/** Bits kept of each float attribute of a model. Attributes not listed here or below are kept exactly. */
+export const ATTRIBUTE_BITS = { POSITION: 17, TEXCOORD_0: 17 };
+/**
+ * Attributes that say which way something points. Their length is always 1, so two numbers of this many
+ * bits hold all of it: a place on an octahedron, unfolded into a square. The w of a tangent is 1 or -1.
+ */
+export const DIRECTIONS = ['NORMAL', 'TANGENT'];
+export const DIRECTION_BITS = 12;
 /** The same for the tables: only where the cups stand is rounded. */
 export const TABLE_BITS = { cups: 17 };
 

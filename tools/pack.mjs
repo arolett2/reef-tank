@@ -1,7 +1,7 @@
 // Makes the finished build small enough to send. `npm run build` does this by itself.
 //   node tools/pack.mjs [dist folder]
 // Shapes: meshopt. Whole numbers and colours are kept exactly, positions and uvs to 1 part in 65,000,
-// normals to about 0.03 degrees.
+// normals and tangents to 0.06 degrees.
 // Pictures: AVIF at their full size (see pack-pictures.mjs). Needs an ffmpeg with libaom-av1 (see
 // ffmpeg.mjs).
 // public/ is never touched: the dev server and the tests use the original files.
@@ -14,6 +14,8 @@ import {
   ATTRIBUTE_BITS,
   binOf,
   COMPONENTS,
+  DIRECTION_BITS,
+  DIRECTIONS,
   listFiles,
   readGlb,
   tablesAmong,
@@ -29,6 +31,7 @@ const MIN_AWAITED_BYTES = 40000;
 
 // glTF's numbers for types, and the two chunk names of a GLB file
 const COMPONENT_BYTES = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 };
+const SHORT = 5122;
 const FLOAT = 5126;
 const TRIANGLES = 4;
 const CHUNK_JSON = 0x4e4f534a;
@@ -70,10 +73,21 @@ function roundFloats(floats, name, count, stride, bits) {
 }
 
 /**
+ * Rounds directions of length 1 to DIRECTION_BITS. When unpacked, each is four 16-bit numbers, in which
+ * 32767 stands for 1; the fourth of a normal means nothing.
+ */
+function roundDirections(floats, count) {
+  const components = floats.length / count;
+  const fours = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) fours.set(floats.subarray(i * components, (i + 1) * components), i * 4);
+  return MeshoptEncoder.encodeFilterOct(fours, count, 8, DIRECTION_BITS);
+}
+
+/**
  * Packs one primitive's indices and attributes into `packed`, and drops the vertices no triangle
  * uses.
  */
-function packPrimitive(file, primitive, accessors, viewBytes, packed) {
+function packPrimitive(file, primitive, accessors, viewBytes, packed, extensions) {
   const indexAccessor = accessors[primitive.indices];
   const indexCount = indexAccessor.count;
   const indexBytes = COMPONENT_BYTES[indexAccessor.componentType];
@@ -104,6 +118,24 @@ function packPrimitive(file, primitive, accessors, viewBytes, packed) {
     for (let i = 0; i < accessor.count; i++)
       if (inUse[i]) to.set(from.subarray(i * stride, (i + 1) * stride), remap[i] * stride);
 
+    accessor.count = count;
+    if (DIRECTIONS.includes(name)) {
+      if (accessor.componentType !== FLOAT) throw new Error(`${file}: ${name} is not made of floats`);
+      packed.set(accessor.bufferView, {
+        data: MeshoptEncoder.encodeVertexBuffer(
+          roundDirections(new Float32Array(to.buffer), count),
+          count,
+          8,
+        ),
+        count,
+        stride: 8,
+        mode: 'ATTRIBUTES',
+        filter: 'OCTAHEDRAL',
+      });
+      Object.assign(accessor, { componentType: SHORT, normalized: true });
+      extensions.add('KHR_mesh_quantization');
+      continue;
+    }
     const bits = accessor.componentType === FLOAT && ATTRIBUTE_BITS[name];
     const values = bits ? roundFloats(new Float32Array(to.buffer), name, count, stride, bits) : to;
     packed.set(accessor.bufferView, {
@@ -113,12 +145,11 @@ function packPrimitive(file, primitive, accessors, viewBytes, packed) {
       mode: 'ATTRIBUTES',
       ...(bits ? { filter: 'EXPONENTIAL' } : {}),
     });
-    accessor.count = count;
   }
 }
 
 /** Packs every plain triangle mesh. Anything shared, sparse or interleaved is left as it is. */
-function packShapes(file, gltf, views, viewBytes, packed) {
+function packShapes(file, gltf, views, viewBytes, packed, extensions) {
   const accessors = gltf.accessors ?? [];
   const primitives = gltf.meshes.flatMap((mesh) => mesh.primitives);
   const viewUses = new Map();
@@ -144,7 +175,7 @@ function packShapes(file, gltf, views, viewBytes, packed) {
       accessorsOf(primitive).some(isUnusual)
     )
       console.warn('pack: left alone', file);
-    else packPrimitive(file, primitive, accessors, viewBytes, packed);
+    else packPrimitive(file, primitive, accessors, viewBytes, packed, extensions);
   }
 }
 
@@ -311,7 +342,7 @@ async function packModel(file) {
   const viewBytes = bytesOfViews(views, bin);
   const packed = new Map(); // buffer view number -> its packed shape or picture
   const extensions = new Set(gltf.extensionsUsed ?? []);
-  packShapes(file, gltf, views, viewBytes, packed);
+  packShapes(file, gltf, views, viewBytes, packed, extensions);
   if (!FOLDERS_WITH_ROUGHNESS.includes(basename(dirname(file)))) dropRoughness(file, gltf, viewBytes);
   await packPictures(file, gltf, viewBytes, packed, extensions, !closeUps.has(file));
   const { chunks, length } = layOutViews(gltf, views, viewBytes, packed, extensions);

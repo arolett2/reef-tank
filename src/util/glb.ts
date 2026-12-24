@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { later } from './detail';
+import { unpackDirections } from './directions';
 import { fetchFile } from './fetch-file';
 import { changePicture, sharpenLater } from './picture';
 
@@ -37,6 +38,7 @@ export async function loadScene(url: string) {
   const folder = url.slice(0, url.lastIndexOf('/') + 1);
   try {
     const model = await loader.parseAsync(await (await fetchFile(url)).arrayBuffer(), folder);
+    for (const { geometry } of meshesOf(model.scene)) unpackDirections(geometry);
     await sharpen(model, folder);
     return model.scene;
   } catch (cause) {
