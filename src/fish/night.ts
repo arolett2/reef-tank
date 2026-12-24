@@ -94,6 +94,7 @@ export function findBed(mind: Mind, fish: Fish): Bed {
       return dist(nook, host.at) < fromHost ? null : { nook, door: nook };
     },
     ({ nook }) => scoreNook(mind, fish, nook),
+    // its door takes the longest to find, so it is only looked for if the nook is a good one
     (bed) => {
       const door = findDoor(mind, fish, bed.nook);
       if (door) bed.door = door;
