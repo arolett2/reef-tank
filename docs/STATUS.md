@@ -29,7 +29,7 @@ On a 4K screen close-ups ran at 30 frames a second in an early version. Since th
 
 ## Tested
 
-- `npm test`: 233 tests pass
+- `npm test`: 234 tests pass
 - `npm run check`: types and formatting
 - `node tools/controls.mjs`: mouse, wheel, keys and buttons in a real browser
 - `node tools/pack-check.mjs`: the packed models match the originals
