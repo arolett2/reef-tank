@@ -17,4 +17,5 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - run: npx vite build --base ./
       - run: node docs/explainer/build.mjs

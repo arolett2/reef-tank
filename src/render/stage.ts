@@ -86,7 +86,7 @@ class Switched extends Node {
   ) {
     super(type);
   }
-  setup() {
+  override setup() {
     return kit.in ? this.live : this.plain;
   }
 }

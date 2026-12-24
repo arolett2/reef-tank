@@ -110,7 +110,7 @@ function addToIndirect(model: THREE.LightingModel, tissue: Tissue) {
  * never painted-on brightness.
  */
 export class LivingMaterial extends InTank(THREE.MeshPhysicalNodeMaterial) {
-  static get type() {
+  static override get type() {
     return 'LivingMaterial';
   }
   /** Tells the tour that this is something alive. */
@@ -139,16 +139,16 @@ export class LivingMaterial extends InTank(THREE.MeshPhysicalNodeMaterial) {
   hintNode: ShaderNode = null;
   bumpy = false;
   private ownShadow: ShadowFilter | null = null;
-  get receivedShadowNode() {
+  override get receivedShadowNode() {
     const own = this.ownShadow;
     return kit.in
       ? (shadow: ShaderNode) => (own ? own(shadow) : shadow).sub(1).mul(on('shadow')).add(1)
       : own;
   }
-  set receivedShadowNode(filter: ShadowFilter | null) {
+  override set receivedShadowNode(filter: ShadowFilter | null) {
     this.ownShadow = filter;
   }
-  setupDiffuseColor(builder: any) {
+  override setupDiffuseColor(builder: any) {
     super.setupDiffuseColor(builder);
     if (!kit.in) return;
     const colour = (diffuseColor as ShaderNode).rgb;
@@ -168,7 +168,7 @@ export class LivingMaterial extends InTank(THREE.MeshPhysicalNodeMaterial) {
       );
     });
   }
-  setupNormal() {
+  override setupNormal() {
     const full: ShaderNode = super.setupNormal();
     const bumpy = this.bumpy;
     if (!kit.in) return full;
@@ -189,7 +189,7 @@ export class LivingMaterial extends InTank(THREE.MeshPhysicalNodeMaterial) {
       return normal;
     })();
   }
-  setupLightingModel() {
+  override setupLightingModel() {
     const model = super.setupLightingModel();
     const glow = this.glowNode;
     const flesh = this.tissueNode;

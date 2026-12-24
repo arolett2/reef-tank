@@ -7,7 +7,7 @@ import { bestOf } from '../choose';
 import { THINK_STEP } from '../clock';
 import type { Fish } from '../fish';
 import type { Mind } from '../mind';
-import { RAD, TAU, add, clamp, dist, dot, len, sub, unit, yawOf } from '../vec';
+import { RAD, TAU, add, clamp, dist, dot, sub, unit, yawOf } from '../vec';
 
 /** What a grazing fish keeps in mind from one activity to the next, also over a meal, a fright or a night. */
 export interface GrazingMemory {

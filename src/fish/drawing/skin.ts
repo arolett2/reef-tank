@@ -57,11 +57,11 @@ interface Platelets {
  * water hardly reflects).
  */
 class FishMaterial extends LivingMaterial {
-  static get type() {
+  static override get type() {
     return 'FishMaterial';
   }
   platelets: Platelets | null = null;
-  setupLightingModel() {
+  override setupLightingModel() {
     const model = super.setupLightingModel();
     if (this.platelets) {
       shineInLamps(model, this.platelets);

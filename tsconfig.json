@@ -6,6 +6,11 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["@webgpu/types", "vite/client"],
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
     "skipLibCheck": true,
     "noEmit": true,
     "resolveJsonModule": true
