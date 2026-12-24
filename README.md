@@ -50,6 +50,7 @@ The repository holds two tanks. The second is a small one with a pair of clownfi
 - [Add a fish](docs/ARCHITECTURE.md#how-to-add-a-fish)
 - [Add a coral](docs/ARCHITECTURE.md#how-to-add-a-coral)
 - [Add equipment](docs/ARCHITECTURE.md#how-to-add-equipment)
+- [Add a light](docs/ARCHITECTURE.md#how-to-add-a-light)
 - [Add a step that finishes the picture](docs/ARCHITECTURE.md#how-to-add-a-picture-step)
 - [Add a step to the tour](docs/ARCHITECTURE.md#how-to-add-a-tour-step)
 

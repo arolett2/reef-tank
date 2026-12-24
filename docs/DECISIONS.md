@@ -71,3 +71,4 @@ Newest last. "Owner" = chosen by the person who asked for the tank. "Lead" = mad
 | 65 | 12-23 | Lead | Tried and undone: more shading in the tang's colour | By day the body turned mustard, and in evening light and moonlight brown |
 | 66 | 12-23 | Lead | Tried and undone: growth on the back glass | Strong, it looked like confetti; weak, it could not be seen from the front and looked like smudges close up |
 | 67 | 12-23 | Lead | Tried and undone: polyps on scaled corals measured at the coral's scale | The birdsnest coral lost its polyps close up and looked like bare plastic. `src/coral/polyps.ts` says why it is as it is |
+| 68 | 12-23 | Lead | A light is one entry in a list, `src/render/lights.ts`: its label, whether it is night, and its lamp setting. The buttons, the tour and the tools read the list | A new light was spread over five files, and a forgotten button went unnoticed. All three stand in one file, unlike the species, because each is only a few numbers |

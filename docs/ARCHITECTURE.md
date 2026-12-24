@@ -23,6 +23,7 @@ There is no plugin system, no event bus and no base class for things in the tank
 | Layer | A number on a mesh that says which cameras see it. In the tour, something it can take out of the picture |
 | Full and light model | Two versions of one shape: detailed for close up, simple for afar and for mirrors |
 | Solids | Balls that stand in for rock, coral and pumps, so fish can steer round them |
+| Light | What the lamps are set to, such as the evening light, and whether it is night then |
 | Colony | One coral standing in the tank |
 | Host | The coral the clownfish live in |
 
@@ -40,7 +41,9 @@ src/
                        gestures.ts: drag, zoom and click, for both cameras
   render/              light, water, glass, living tissue, and the steps that finish the picture
     pipeline.ts          the passes and steps from scene to finished picture
-    water.ts             waves, lamps and the ripple light; reef-light.ts holds the lamp settings
+    lights.ts            the list of lights: day, evening, moonlight
+    water.ts             waves, lamps and the ripple light
+    reef-light.ts        what each colour channel of a lamp does, and the pigments of corals
     glass.ts             bends what is seen through the front pane
     living-material.ts   skin and flesh: glow, and light that gets through
     stage.ts             the switches with which the tour takes the picture apart
@@ -162,7 +165,7 @@ There is no `dispose()`. One tank lives as long as its page, and another tank is
 ```ts
 export interface TankDefinition {
   size: TankSize;
-  start: Hour; // 'day', 'evening' or 'moon'
+  start: LightId; // the light to start with: 'day', 'evening' or 'moon'
   lamp: LampSetup;
   /** Which way the water drifts along the tank: 1 to the right, -1 to the left. */
   current: 1 | -1;
@@ -179,7 +182,7 @@ export interface TankDefinition {
 }
 ```
 
-Each folder defines its own share, such as `RockPlace` in `scene/aquascape.ts`. The names of species are checked: a wrong one does not compile. Heights are never given for rocks and corals. Each piece is lowered onto what is below it.
+Each folder defines its own share, such as `RockPlace` in `scene/aquascape.ts`. The names of species and lights are checked: a wrong one does not compile. Heights are never given for rocks and corals. Each piece is lowered onto what is below it.
 
 ### A fish: `fish/species/species.ts`
 
@@ -200,6 +203,10 @@ A `CoralSpecies` has a name, the distance from which you look at it, and `load`.
 
 A planted `Colony` is a scene part with a centre and a radius. One with tentacles also has a `host`: fish push its tentacles aside and can live in it.
 
+### A light: `render/lights.ts`
+
+A `Light` has a label, a `night` of 0 or 1, and a `setting`: how strong each colour of the lamp is, and how the eye gets used to it. The buttons, the tour, the address and the tools read the list. The lamps can fade from any light to any other, because a fade only moves the numbers of one setting to those of the next.
+
 ### A step that finishes the picture: `render/pipeline.ts`
 
 A `PictureStep` takes the image and returns a changed one. If it names a `layer`, the tour can switch it off. The normal tank and the tour walk the same list. The passes before it (depth and motion, crevice shade, edge smoothing) feed each other and stay as plain code.
@@ -210,7 +217,7 @@ A `PictureStep` takes the image and returns a changed one. If it names a `layer`
 
 1. Read the clock. Slow motion and stills are made here; the parts only see the time and the step.
 2. Move the camera, or let the tour move it.
-3. Move the light and the time of day towards what was asked for, and set the water's clock. It keeps the time of the frame before as well: the shaders of soft corals, polyps and tentacles need both to say how far they moved, and in a still the two are equal.
+3. Move the lamps, and the night, towards the light that was asked for, and set the water's clock. It keeps the time of the frame before as well: the shaders of soft corals, polyps and tentacles need both to say how far they moved, and in a still the two are equal.
 4. Call `update(frame)` on every part, fish before corals: the fish push the host's tentacles aside in the same frame.
 5. Call `seenFrom(camera)` on every part.
 6. Draw the ripple light, then the picture.
@@ -260,16 +267,62 @@ The time, the current and the night are uniforms at the top of their files. That
 3. Add `{ species: 'anthias', lengths: { count: 5, from: 0.06, to: 0.08 } }` to a tank.
 4. Run `npm test`. One test lets the fish of every tank in the list live for ten minutes.
 
-If your fish does something no other fish does, add that activity to `src/fish/activity.ts`, with the numbers it needs. TypeScript then asks for the words that the tour shows for it, in `src/backstage/words.ts`.
-
 Your own model needs the vertex data described in [ASSETS.md](ASSETS.md). Until it exists, borrow the shape of another fish by naming that fish's model, as above.
+
+### Something no other fish does
+
+This lets the anthias turn on the spot now and then:
+
+1. Add the activity to the list in `src/fish/activity.ts`, with the numbers that only it needs:
+
+   ```ts
+   // Anthias: species/anthias.ts.
+   | { name: 'twirl'; side: Side }
+   ```
+
+2. TypeScript now asks for the words that the tour shows for it. Add `twirl: 'twirling',` to `DOING` in `src/backstage/words.ts`.
+3. Put this at the end of `anthias.ts`, and write `day: hangAndTwirl` instead of `day: hang`:
+
+   ```ts
+   /** A day in the school, with a twirl on the spot now and then. */
+   function hangAndTwirl(mind: Mind, fish: Fish) {
+     if (fish.secondsLeft <= 0 && fish.random() < 0.2) {
+       fish.place = [...fish.position];
+       fish.begin({ name: 'twirl', side: fish.random() < 0.5 ? 1 : -1 }, fish.range(2, 4));
+     }
+     const twirl = fish.ongoing('twirl');
+     if (twirl) fish.go(fish.place, 0.5, { face: fish.yaw + twirl.side });
+     else hang(mind, fish);
+   }
+   ```
+
+   It needs two more imports: `import type { Fish } from '../fish';` and `import type { Mind } from '../mind';`.
+
+The simulation calls `day` 20 times a second, unless the fish is fleeing, sleeping or eating. These four do the work:
+
+| Part of the fish | What it does |
+|---|---|
+| `begin(activity, seconds)` | Starts an activity that lasts this long |
+| `secondsLeft` | Runs down by itself. At 0 it is time to choose what comes next |
+| `ongoing(name)` | The current activity with its numbers, if it is this one and has time left; otherwise null |
+| `go(place, speed, options)` | Says where to be, in metres, and how fast to get there, in body lengths per second. `face` is the way to look on arrival, in radians. Steering finds the way round rock and other fish |
+
+Always use `fish.random()`, never `Math.random()`: then the same tank lives the same life every time, and a fault can be seen twice.
 
 ## How to add a coral
 
 1. Put the model in `public/assets/<folder>/`; [ASSETS.md](ASSETS.md) lists the files. A new colour of an existing coral uses the existing folder, and nothing is loaded twice.
 2. Add one file in `src/coral/species/`, as below.
 3. Add it to the list in `src/coral/species/index.ts`, and a place for it in a tank.
-4. Look at it from close up, in all three lights. If it floats, raise `sink`. If it stands at an odd angle, lower `lean`.
+4. Look at it from close up, in every light, with `npm run dev` running:
+
+   ```bash
+   node tools/sheet.mjs --views s9@30
+   ```
+
+   `s0` is the host, `s1` the first entry of `corals`, and so on; the fish come after the last coral. So `s9` is a coral added at the end of the home reef's list. `@30` is the angle of the lens in degrees: a smaller one shows less, but larger. For another tank, add its name: `--views s1@30 --tank nano`. The pictures are in `artifacts/`.
+
+   If the coral floats, raise `sink`. If it stands at an odd angle, lower `lean`.
 5. Save the reef for the fish tests, as in step 3 of [How to add a tank](#how-to-add-a-tank): fish steer round the new coral. `npm test` fails until you do.
 
 ### A stony coral
@@ -373,7 +426,7 @@ All equipment has the same slightly shiny surface. A part that turns must be a m
 ## How to add a tank
 
 1. Copy `src/tanks/nano.ts`, change it, and add it to the list in `src/tanks/index.ts`.
-2. Open `http://localhost:5340/?tank=<name>`.
+2. Open `http://localhost:5340/?tank=<name>`. `node tools/sheet.mjs --views wide,s0@30 --tank <name>` shows the whole tank and its host coral in every light, side by side. The other corals are `s1`, `s2` and so on, as in [How to add a coral](#how-to-add-a-coral).
 3. Save the shape of its reef for the fish tests, with `npm run dev` running: `node tools/fish-track.mjs 10 --save --tank <name>`. Repeat this whenever you move a rock, a coral or a pump; a test reminds you.
 4. Run `npm test`. It checks that every rock and coral is under water and inside the glass, that the host can hold fish, and that ten minutes of fish life stay in the water.
 
@@ -387,6 +440,41 @@ Lights, glass, mirrors, sand, camera limits and fish all follow from `size`. The
 - The ripple light is computed for water up to about 0.6 m deep.
 - Rocks come in five shapes and have no scale.
 - The tour works in every tank, but its words describe the home reef. A step about a coral that is not there shows the whole tank instead.
+
+## How to add a light
+
+Add one entry to `LIGHTS` in `src/render/lights.ts`. This is a warm, low sun:
+
+```ts
+sunset: {
+  label: 'Sunset',
+  night: 0,
+  setting: {
+    violet: 0.02,
+    royal: 0.1,
+    blue: 0.12,
+    cyan: 0.04,
+    white: 0.3,
+    warm: 0.4,
+    level: 0.5,
+    glow: 1.3,
+    eyeR: 1.3,
+    eyeG: 1.3,
+    eyeB: 1.3,
+  },
+},
+```
+
+That is all. The page has a button for it, in the place it has in the list, and so has the tour. TypeScript names any field you forget. Look at it with `?light=sunset`, or beside the others with `node tools/sheet.mjs --views wide`. A tank starts with it if its definition says `start: 'sunset'`. Then run `npm test`, which fades from every light to every other.
+
+| Field | What it does |
+|---|---|
+| `label` | The text on the button |
+| `night` | 1 sends the fish to bed, closes the soft corals and opens the polyps of the stony ones; 0 is day |
+| `violet`, `royal`, `blue`, `cyan`, `white`, `warm` | How strong each colour channel of the lamp is. Together they give the colour of the light. Violet to cyan also make corals glow; `warm` hardly does |
+| `level` | Brightness of the whole lamp; 1 is full day |
+| `glow` | How much the glow of corals stands out: 1 by day, about 3 in deep blue light |
+| `eyeR`, `eyeG`, `eyeB` | How the eye gets used to the light: what the finished picture is multiplied by, in red, green and blue. Raise all three for a dim light, or the picture is dark. In blue light, lower blue against the others, or everything looks blue |
 
 ## How to add a picture step
 
@@ -418,7 +506,7 @@ Add one entry to `finishing` in `src/render/pipeline.ts`, where it belongs in th
 | Is it slower than before? | `node tools/compare-speed.mjs` |
 | Is it still fast enough? | `node tools/gate.mjs` |
 
-[tools/README.md](../tools/README.md) says what each tool needs. The address can ask for a tank, an hour, a view or a still moment, such as `?tank=nano&light=evening&t=3`; the full list is at the top of `src/app/options.ts`.
+[tools/README.md](../tools/README.md) says what each tool needs. The address can ask for a tank, a light, a view or a still moment, such as `?tank=nano&light=evening&t=3`; the full list is at the top of `src/app/options.ts`.
 
 The trace is swum in a tank of its own, `tests/frozen-world.json`, so you can rearrange and restock the real ones freely. If you change fish behaviour on purpose, record the trace again (the same command with `-u`) and say so in the commit. The trace is compared only on the kind of computer it was recorded on, because the last digits of sines differ between processors.
 
