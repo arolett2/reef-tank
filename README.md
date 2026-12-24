@@ -96,3 +96,5 @@ One person directed it and Claude, working in [Claude Code](https://claude.com/c
 [ASSETS.md](docs/ASSETS.md#where-each-model-comes-from) lists the origin of every model.
 
 No licence has been chosen for this project's own code and models yet, so nobody has permission to reuse them beyond what GitHub's terms allow. The CC0 sources stay free for anyone to use.
+
+The program contains code from three.js, meshoptimizer and a few smaller projects; their licences are in [`public/third-party-licences.txt`](public/third-party-licences.txt), and every build carries a copy.
