@@ -471,7 +471,7 @@ That is all. The page has a button for it, in the place it has in the list, and 
 |---|---|
 | `label` | The text on the button |
 | `night` | 1 sends the fish to bed, closes the soft corals and opens the polyps of the stony ones; 0 is day |
-| `violet`, `royal`, `blue`, `cyan`, `white`, `warm` | How strong each colour channel of the lamp is. Together they give the colour of the light. Violet to cyan also make corals glow; `warm` hardly does |
+| `violet`, `royal`, `blue`, `cyan`, `white`, `warm` | How strong each colour channel of the lamp is. Together they give the colour of the light. They also make corals glow: violet, royal and blue mostly the cyan pigments, the others mostly the green to red ones |
 | `level` | Brightness of the whole lamp; 1 is full day |
 | `glow` | How much the glow of corals stands out: 1 by day, about 3 in deep blue light |
 | `eyeR`, `eyeG`, `eyeB` | How the eye gets used to the light: what the finished picture is multiplied by, in red, green and blue. Raise all three for a dim light, or the picture is dark. In blue light, lower blue against the others, or everything looks blue |
