@@ -8,8 +8,8 @@
 
 | | Triangles | Vertices | Textures (embedded) |
 |---|---|---|---|
-| `mushroom.glb` | 243,268 | 125,355 | detail 2048, normal 4096 |
-| `mushroom-mid.glb` | 30,150 | 16,445 | both 1024 |
+| `mushroom.glb` | 252,823 | 130,950 | detail 2048, normal 4096 |
+| `mushroom-mid.glb` | 34,543 | 18,919 | both 1024 |
 
 Size 122 x 114 mm wide, 41 mm high. y = 0 is about the rock; feet reach to y = -8.6 mm to sink in.
 
@@ -36,7 +36,7 @@ The foot is modelled on the very rock or sand the coral stands on, so its place 
 
 ## Known faults
 
-- About 90 of 243,268 triangles disagree with their smooth normal.
+- 97 of 252,823 triangles disagree with their smooth normal.
 - Seen from straight above its own mouth, the deepest rim notch is 8-29% of the radius (over 15% on five discs): these are discs bending over their neighbours, not necked arms.
 - Fold radius is limited by filtering the waves, not measured.
 - Undersides share one texture square.

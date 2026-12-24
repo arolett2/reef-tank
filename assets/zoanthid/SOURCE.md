@@ -8,8 +8,8 @@
 
 | | Triangles | Vertices | Textures (embedded) |
 |---|---|---|---|
-| `zoanthid.glb` | 249,326 | 171,384 | detail 2048, normal 4096 |
-| `zoanthid-mid.glb` | 31,906 | 28,707 | both 1024 |
+| `zoanthid.glb` | 250,944 | 174,893 | detail 2048, normal 4096 |
+| `zoanthid-mid.glb` | 32,145 | 29,853 | both 1024 |
 
 Size 106 x 107 mm wide, 41 mm high. Disc diameter without lashes: median 12.1 mm, 5.6 (young) to 14.0. y = 0 is the average rock surface. 10 disc textures, each polyp with its own turn and mirroring.
 
@@ -50,6 +50,6 @@ The foot is modelled on the very rock or sand the coral stands on, so its place 
 
 - Lashes have about 70 triangles each: outlines and tips look slightly angular when the frame is under about 15 mm wide.
 - 138 of 2,455 lash paths still touch another disc or lash; at the worst a short crease shows where they meet.
-- About 700 of 249,326 triangles disagree with their smooth normal (1,790 of 31,906 in the mid level, which is not for close viewing).
+- 766 of 250,944 triangles disagree with their smooth normal (2,022 of 32,145 in the mid level, which is not for close viewing).
 - A bare strip of mat shows at the back left, beside the shut polyps, and the mat's flank is bare.
 - No `close` shape key: opening is fixed in the mesh.
