@@ -1,6 +1,6 @@
 # Decisions
 
-Newest last. "Owner" = chosen by the person who asked for the tank. "Lead" = made by Claude, who had been told "please make your best decisions"; any of these can be overruled. Pictures named under `artifacts/` were working files and are not in this repository.
+Newest last. "Owner" = chosen by the person who asked for the tank. "Lead" = made by Claude, who had been told "please make your best decisions"; any of these can be overruled. A row that no longer holds says what changed it. Pictures named under `artifacts/` were working files and are not in this repository.
 
 | # | Date | By | Decision | Why |
 |---|---|---|---|---|
@@ -30,7 +30,7 @@ Newest last. "Owner" = chosen by the person who asked for the tank. "Lead" = mad
 | 24 | 12-22 | Lead | Torch tentacles drawn 20% thinner, flesh darker towards the root | Reference photos show fingers about ten times longer than wide |
 | 25 | 12-22 | Lead | Opening view moved closer, so the tank fills 90% of the width | It is what the tank photo does; the dark room was wasted space |
 | 26 | 12-22 | Lead | Frame-rate and long-run tests wait while other work has the GPU | It uses 100% of the GPU, so readings would mean nothing |
-| 27 | 12-22 | Lead | Ripple light on the upright back pane cut by 88%; shadows there softened | Cold review: long diagonal streaks no tank photo shows |
+| 27 | 12-22 | Lead | Ripple light on the upright back pane cut by 88%; shadows there softened. **Changed on 12-23:** cut by 96%, because streaks were still visible | Cold review: long diagonal streaks no tank photo shows |
 | 28 | 12-22 | Lead | Every coral cup takes its tip colour and shade from the skin under it (`colony.py -- <name> --tint`) | Green chips on lilac tips |
 | 29 | 12-22 | Lead | Own second pass for lens blur (`lens-blur.ts`): average, not brightest sample | The stock one turned blurred rock into round cells |
 | 30 | 12-22 | Lead | Blue is taken out of strong yellows after the AgX curve | AgX turned the yellow tang cream |
@@ -41,14 +41,14 @@ Newest last. "Owner" = chosen by the person who asked for the tank. "Lead" = mad
 | 35 | 12-22 | Lead | A fish that cannot reach its bed in 25 s picks another | With one test seed a chromis circled all night |
 | 36 | 12-22 | Lead | Sand heaped up to 6 mm against the rocks, with chips and shells around them | Reviewers: rocks stood on the sand along a clean cut line |
 | 37 | 12-22 | Lead | Plain blue side panes, seen only by the mirrors | The water surface mirrored the brown room outside the tank |
-| 38 | 12-22 | Lead | **M1 review round 3, the last: no-go** next to real photos (coral 4.5-7, tank 5-6.5, fish 4-6.5). In 6 blind pairs against round 2 the newer picture won all 6: 1 by a lot, 4 clearly, 1 slightly. Look tuning stops here; the owner's own verdict is what passes M1 | Rule set in 32. Top remaining faults: plastic-looking fish, above all the tang; torch too opaque; empty water and dull surface; light too even; corals cut off at the sand. `artifacts/m1-review3` |
+| 38 | 12-22 | Lead | **M1 review round 3, the last: no-go** next to real photos (coral 4.5-7, tank 5-6.5, fish 4-6.5). In 6 blind pairs against round 2 the newer picture won all 6: 1 by a lot, 4 clearly, 1 slightly. Look tuning stops here; the owner's own verdict is what passes M1 | Rule set in 32. Top remaining faults: plastic-looking fish, above all the tang; torch too opaque; empty water and dull surface; light too even; corals cut off at the sand (better since 61). `artifacts/m1-review3` |
 | 39 | 12-22 | Lead | Went on with M2-M5 despite the no-go | The goal is M0 to M5, and the plan calls these reviews advice |
 | 40 | 12-22 | Lead | Clownfish and tang fins are solid; chromis fins are see-through only within about 40 cm of the lens and just darker beyond | The dot pattern behind the transparency showed as a jagged patch and a mesh. Found by round 3, fixed after it, so not in its pictures. `artifacts/final` |
-| 41 | 12-22 | Lead | The 1,500 drifting specks in `shell.ts` have never been drawn; found while writing the explainer, fix tested in the browser only, **source left as it is** | `InTank` replaces the method that gives a sprite its size. The two-line repair is the explainer's last exercise, for the owner to make. If they would rather not, apply it: `docs/explainer/page.src.html`, "Fix a real bug" |
+| 41 | 12-22 | Lead | **Changed by 59.** The 1,500 drifting specks in `shell.ts` have never been drawn; found while writing the explainer, fix tested in the browser only, **source left as it is** | `InTank` replaces the method that gives a sprite its size. The repair was left as an exercise in the explainer |
 | 42 | 12-22 | Lead | Explainer lives in `docs/explainer`; its build stops if a quoted line no longer matches the source | A teaching page must not drift from the code. Checked by four reviewers, 50 findings answered |
 | 43 | 12-22 | Lead | Never draw more pixels than 2560 x 1440 holds; the browser stretches the rest (`src/render/density.ts`). `?sharp` and `?t=` stills draw them all | On a 4K screen close-ups fell to 30 fps; with the cap no frame was late. Slightly softer up close |
 | 44 | 12-22 | Lead | The build packs its files (`tools/pack.mjs`: meshopt shapes, 8-bit AVIF pictures at full size) and close-up models load after the first picture (`src/util/detail.ts`) | 275 MB was too slow to load, and the owner asked for no visible loss. 10-bit AVIF was dropped: Chrome rounds it down and every colour shifts. `public/` keeps the originals |
-| 45 | 12-22 | Lead | Graphics programs are collected in a first tour of all views and built side by side (`main.ts`), using three's private `_pipelines` | First visit took 20 s longer than later ones, on any device. Check this spot when three.js is updated |
+| 45 | 12-22 | Lead | Graphics programs are collected in a first tour of all views and built side by side (`src/app/prepare.ts`), using three's private `_pipelines` (`src/render/three-private.ts`) | First visit took 20 s longer than later ones, on any device. Check this spot when three.js is updated |
 | 46 | 12-22 | Lead | Roughness and shade pictures of rock and sand are not sent | No shader reads them; found by review |
 | 47 | 12-23 | Lead | Files are asked for relative to the page (`assets/…`, vite `--base ./`) | The tank also runs as an artifact, which has no site root of its own |
 | 48 | 12-23 | Lead | "Behind the scenes" tour inside the tank (`src/backstage`): nine steps on the live scene, not a separate page of pictures | Owner asked to see how it is built and learn. Switches are uniforms in the real materials (`src/render/stage.ts`), so what is shown is the real thing |
@@ -57,3 +57,17 @@ Newest last. "Owner" = chosen by the person who asked for the tank. "Lead" = mad
 | 51 | 12-23 | Owner | Public repository, with the tank playable on GitHub Pages | Asked for; private addresses and computer names were taken out of the files and the history first |
 | 52 | 12-23 | Lead | Code formatted with Prettier and Ruff, long files split, names spelled out | A public repository should be readable. Checked to change nothing: same graphics programs, same fish movements to the last digit |
 | 53 | 12-23 | Lead | The site is served from a `gh-pages` branch holding the tested build | Visitors get exactly the files that were checked, and pictures are not packed again on another machine |
+| 54 | 12-23 | Lead | A tank is data: one file in `src/tanks/` lists its size, lamps, rocks, corals, fish and equipment. A second, small tank proves it | The owner asked for something that can be extended. Before, the layout and the size were spread over the code |
+| 55 | 12-23 | Lead | One file per species, for fish and corals, and a list of each. No other code asks for a species by name | Adding a species should not mean changing the simulation or the shaders |
+| 56 | 12-23 | Lead | The recorded fish movements (`tests/fish-trace.json`) are swum in a frozen tank of their own, `tests/frozen-world.json` | Otherwise every change of the real reef would look like a change of behaviour |
+| 57 | 12-23 | Lead | The simple stand-in fish are removed. A missing model is an error that names the file | They hid real faults. A new fish borrows the model of another until it has its own |
+| 58 | 12-23 | Lead | `?lineup` and `?clay` are removed | No tool used them, and both needed special cases in the code. The tour shows the bare shapes |
+| 59 | 12-23 | Lead | The drifting specks are drawn now, 4.5 to a litre of water | Ends 41. The repair was left as an exercise, but a reference should not hold a known fault |
+| 60 | 12-23 | Lead | Mouths open and gill covers swell a little | A mouth that never moves makes a fish look like a model of one |
+| 61 | 12-23 | Lead | The sand follows the true outline of rock and coral, is heaped against the meat coral and darkens near every foot | Corals met the sand in a clean line, a fault named in 38 |
+| 62 | 12-23 | Lead | Moonlight no longer lights the room as brightly as day does. A trace of light is left on the glass edges and the cabinet | The room ignored how bright the lamp was. In full darkness the tank seemed to float |
+| 63 | 12-23 | Lead | Fins are lit in the same way as bodies | In blue light the tang's fins were bright green beside a darker body |
+| 64 | 12-23 | Lead | Fish steer round pumps and the return nozzle | They could swim through them |
+| 65 | 12-23 | Lead | Tried and undone: more shading in the tang's colour | By day the body turned mustard, and in evening light and moonlight brown |
+| 66 | 12-23 | Lead | Tried and undone: growth on the back glass | Strong, it looked like confetti; weak, it could not be seen from the front and looked like smudges close up |
+| 67 | 12-23 | Lead | Tried and undone: polyps on scaled corals measured at the coral's scale | The birdsnest coral lost its polyps close up and looked like bare plastic. `src/coral/polyps.ts` says why it is as it is |

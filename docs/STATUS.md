@@ -1,35 +1,66 @@
 # Status, 2026-12-23
 
-| Milestone | State |
+The tank works from end to end. Beside photographs of real tanks it does not pass for one: three rounds of review by fresh reviewers all ended in **not yet**. The last scores out of 10 were 4.5 to 7 for coral, 5 to 6.5 for the tank and 4 to 6.5 for the fish. They were given on 12-22; the pictures have changed since and were not scored again.
+
+| Part | State |
 |---|---|
-| M0 research and plan review | Done: [`docs/m0`](m0), 17 review findings answered |
-| M1 one corner beside photos | Three review rounds by fresh reviewers. Each was clearly better than the last, but all ended in **not yet** beside real photos. Last scores out of 10: coral 4.5 to 7, tank 5 to 6.5, fish 4 to 6.5 |
-| M2 whole tank | Built: rock, sand, glass, water, equipment. Frame-rate target met, see below |
-| M3 fish | Clownfish pair, yellow tang, 7 chromis; feeding and following a fish both work. The tang is the weakest: flat, one yellow |
-| M4 reef and light | Eight corals and the torch coral placed. Day, evening blue and moonlight work; polyps fold at night |
-| M5 review and stability | Controls, tests and the finished build pass. **Still open: the 20-minute run** |
-| Extras | [Explainer](explainer), and the behind-the-scenes tour (`src/backstage`) |
+| Tanks | Two: the home reef (120 x 50 x 60 cm) and a small one (60 x 45 x 45 cm, `?tank=nano`) |
+| Coral | Eight species and the torch coral, whose tentacles make room for fish |
+| Fish | Clownfish pair, yellow tang, seven chromis. They feed, flee, sleep, and steer round rock, coral and pumps |
+| Light | Day, evening blue, moonlight. At night the soft corals draw in and the stony corals open their polyps |
+| Learning | The [explainer](explainer) and the behind-the-scenes tour, nine steps (`src/backstage`) |
 
-## What was tested
+## Measured
 
-All on one computer: an Apple M5 Pro, in Chrome or Playwright's Chromium.
+All on 12-23, on one computer, an Apple M5 Pro, in Chromium without a window, with the packed build. Other work was running at the same time, so the times are rougher than they look.
 
-- `npm test`: 40 pass
-- `node tools/controls.mjs`: the real mouse, wheel and keys; all pass
-- `node tools/gate.mjs`, a scripted camera move at 2560 x 1440 with nothing else using the graphics card, two runs: half the frames under 15.8 ms, 95% under 17.4, 99% under 19.4. The target was 95% under 20. Measured on 12-22; not repeated since
-- On a 4K screen close-ups ran at 30 frames a second, so drawing is capped at 1440p worth of pixels (decision 43). After that no frame took over 30 ms
-- First visit at 100 Mbit: 8.7 s to the first picture, all detail about 8 s later. Later visits take 3 to 4 s
+| What | Result |
+|---|---|
+| Download before the first picture | 41.0 MB |
+| Download in all, with close-up detail | 134.9 MB |
+| Size of the built site | 138 MB, and 7 MB more for the explainer |
+| First visit at 100 Mbit a second | 9.6 s to the first picture, 17 s until all detail is there |
+| Frame time at 2560 x 1440, one coral close up (`tools/compare-speed.mjs`) | About 18 ms, 1.5% longer than in the version before the code was reorganised. Two runs of that older version differed by 0.6% |
+| Scripted camera move at 2560 x 1440, 16 s (`tools/gate.mjs`) | Goal: 95% of the frames within 20 ms. Three runs: 18.0 and 18.6 ms, and 31.9 ms, which misses it. The older version varied more in the same minutes: 19.2 and 91.7 ms |
+
+The camera move should be measured again on a computer that is doing nothing else.
+
+On a 4K screen close-ups ran at 30 frames a second in an early version. Since then no more pixels are drawn than 2560 x 1440 holds, and the browser stretches the rest (decision 43).
+
+## Tested
+
+- `npm test`: 233 tests pass
+- `npm run check`: types and formatting
+- `node tools/controls.mjs`: mouse, wheel, keys and buttons in a real browser
 - `node tools/pack-check.mjs`: the packed models match the originals
-- The tour: all nine steps and their controls run without errors at 1440 x 810; opening it, three steps and the layout were checked at 390 x 844
+- The tour: all nine steps open without errors in the home reef, and the first one in the small tank. Its single controls were not all tried on this version
 
-## What was not tested
+## Never tested
 
-- `node tools/soak.mjs --minutes 20`: only tried for 1.5 minutes
-- A real phone, or any graphics card other than the M5 Pro
-- Browsers other than Chrome
+- A 20-minute run of this version (`node tools/soak.mjs --minutes 20`). Leaks or stalls that take minutes to show would not have been seen
+- A real phone or a touch screen
+- Windows, or any graphics card other than the M5 Pro's
+- Firefox and Safari
+- The models of the tang and the chromis against photographs of real ones
 
-## Known faults
+## Limits of the picture
 
-- The drifting specks are never drawn, which is part of why the water looks empty. The two-line repair is the last exercise in the explainer (decision 41)
-- After leaving the tour, the tank runs about 7% slower until the page is reloaded (decision 49)
-- Beside photographs: fish skin and fins look like plastic, above all the tang; the torch tentacles let too little light through; the water surface is dull; the light is too even; corals meet the sand in a clean line
+Choices, because the cure costs too much or was likely to look worse:
+
+- The water surface is dull when seen from below
+- There are no shafts of light in the water
+- The front glass is perfectly clean
+- The tentacles of the torch coral let too little light through
+
+Shortcomings:
+
+- Fish skin and fins look a little like plastic, above all on the tang, which is flat and of one yellow
+- The light is too even
+- Mouths and gills move, but only a little
+
+## Other limits
+
+- After you leave the tour the tank runs about 7% slower until the page is loaded again (decision 49)
+- The small tank has the words of the home reef in its tour
+- Six corals have feet made for the rock they stand on; elsewhere the foot may not fit ([ARCHITECTURE.md](ARCHITECTURE.md#good-to-know))
+- Some shaders lean on the insides of three.js 0.187. An update has to go through the list in `src/render/three-private.ts`

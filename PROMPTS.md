@@ -60,6 +60,16 @@ This became the tour behind the "Behind the scenes" button.
 
 > Make sure it's safe to share publicly.
 
+> Make sure this is a great clean reference implementation that is extensible before we publish it.
+
+> Not an ad hoc mess: you will be judged on code quality, architecture, extensibility and realism.
+
+The code was reorganised so that a tank is data and every fish and coral has a file of its own; a second, small tank shows that it works. Fresh agents reviewed it twice, and their findings were repaired.
+
+> Show me the before and after pictures when ready.
+
+Every change to the picture was judged on such pairs. Some were kept, such as specks in the water and sand that meets the reef. Others looked worse and were undone; [docs/DECISIONS.md](docs/DECISIONS.md) names both, from number 59 on.
+
 ## What the short prompts leave out
 
 The prompts are short because the working habits were already agreed:
