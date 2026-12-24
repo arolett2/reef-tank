@@ -1,8 +1,8 @@
 // What a step of the tour is made of: its text, where it looks from, and its controls. words.ts holds the
 // steps themselves, widgets.ts turns the controls into buttons and sliders, actions.ts makes them work.
 import type { CoralId } from '../coral/species';
-import type { WorkingPicture } from '../render/pipeline';
 import type { LightId } from '../render/lights';
+import type { WorkingPicture } from '../render/pipeline';
 import type { Layer } from '../render/stage';
 
 /** How to lean in on a coral when the usual way is too far off. */

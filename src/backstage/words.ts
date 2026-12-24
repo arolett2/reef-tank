@@ -2,7 +2,7 @@
 // actions.ts, under the same id.
 import type { CoralId } from '../coral/species';
 import type { ActivityName } from '../fish/activity';
-import { LIGHT_CHOICES } from '../render/lights';
+import { LIGHT_CHOICES, LIGHTS } from '../render/lights';
 import { BUILD } from './build-up';
 import type { CloseUp, Step } from './step';
 
@@ -168,7 +168,7 @@ export const STEPS: Step[] = [
         start: 'day',
       },
     ],
-    look: 'Choose Evening blue, wait a few seconds, then flip Glow. In blue light, the glow does most of the work.',
+    look: `Choose ${LIGHTS.evening.label}, wait a few seconds, then flip Glow. In blue light, the glow does most of the work.`,
     code: [
       ['src/render/water.ts', 'waves, ripples and lamps'],
       ['src/render/living-material.ts', 'glow and light through flesh'],
