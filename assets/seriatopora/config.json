@@ -61,10 +61,10 @@
   "close_mm": 34
  },
  "source": {
-  "usnm": "not recorded in this project",
+  "usnm": "346",
   "licence": "CC0-1.0",
-  "taxon": "Seriatopora",
-  "record": "https://3d-api.si.edu/content/document/3d_package:4313ff92-0816-476e-aa74-46f296f10074/p0-Part-100k-4096.glb"
+  "taxon": "Seriatopora hystrix",
+  "record": "http://n2t.net/ark:/65665/3f8a294a9-4a57-4ee9-b04b-f97cd1122201"
  },
  "stamp": {
   "h": 0.1,

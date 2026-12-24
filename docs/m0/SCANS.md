@@ -188,6 +188,14 @@ Four maps: 30,490,817 bytes.
 
 At 2 m across 4096 pixels, one texel is about 0.5 mm (calculated). That suits the wide view. Close-ups of the sand need real grains or a detail texture on top.
 
+## Added later: the birdsnest coral
+
+Used in the tank in place of Pocillopora. The same Smithsonian API lists its package as CC0.
+
+| Scan | USNM | Bytes | Media licence |
+|---|---|---:|---|
+| [Seriatopora hystrix](https://3d-api.si.edu/content/document/3d_package:4313ff92-0816-476e-aa74-46f296f10074/p0-Part-100k-4096.glb) | 346 | 6,477,848 | CC0, [record](http://n2t.net/ark:/65665/3f8a294a9-4a57-4ee9-b04b-f97cd1122201) |
+
 ## Before downloading
 
 1. Look at scans 1, 4 and 6 in the viewer: `https://3d-api.si.edu/voyager/3d_package:<uuid>` (the uuid is in each URL above).

@@ -1,6 +1,6 @@
 # seriatopora
 
-**Source:** Seriatopora, Smithsonian NMNH, USNM not recorded in this project. File `assets/src-cache/p0-Part-100k-4096.glb`. Record: https://3d-api.si.edu/content/document/3d_package:4313ff92-0816-476e-aa74-46f296f10074/p0-Part-100k-4096.glb
+**Source:** Seriatopora hystrix, Smithsonian NMNH, USNM 346. File `assets/src-cache/p0-Part-100k-4096.glb`. Record: http://n2t.net/ark:/65665/3f8a294a9-4a57-4ee9-b04b-f97cd1122201
 **Licence:** CC0 1.0 for the 3D media (see docs/m0/SCANS.md and DOWNLOADS.md).
 
 **Rebuild:** `Blender -b --factory-startup --python-exit-code 1 -P assets/common/coral_prep.py -- seriatopora`, then the same with `assets/common/turntable.py`, then `assets/common/check.py`. Settings are in `config.json`; measured results in `report.json`.
