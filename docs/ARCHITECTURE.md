@@ -436,6 +436,8 @@ The time, the current and the night are uniforms at the top of their files. That
 3. Add `{ species: 'anthias', lengths: { count: 5, from: 0.06, to: 0.08 } }` to a tank.
 4. Run `npm test`. The fish tests run every tank in the list.
 
+If your fish does something no other fish does, add that activity to `src/fish/activity.ts`, with the numbers it needs. TypeScript then asks for the words that the tour shows for it, in `src/backstage/words.ts`.
+
 Your own model needs the vertex data described in [ASSETS.md](ASSETS.md). Until it exists, borrow the shape of another fish by naming that fish's model, as above.
 
 ## How to add a coral
@@ -515,6 +517,6 @@ Add one entry to `finishing` in `src/render/pipeline.ts`, where it belongs in th
 | Is it slower than before? | `node tools/compare-speed.mjs` |
 | Is it still fast enough? | `node tools/gate.mjs` |
 
-If you change fish behaviour on purpose, record the trace again and say so in the commit. The trace is compared only on the kind of computer it was recorded on, because the last digits of sines differ between processors.
+The trace is swum in a tank of its own, `tests/frozen-world.json`, so you can rearrange and restock the real ones freely. If you change fish behaviour on purpose, record the trace again and say so in the commit. The trace is compared only on the kind of computer it was recorded on, because the last digits of sines differ between processors.
 
 `window.__reef` in the console holds the running tank. `tools/`, the tour and the explainer's exercises depend on its members, which are listed and typed in `src/app/debug.ts`.
