@@ -325,7 +325,10 @@ def mulc(a, b):
     x = new('ShaderNodeVectorMath')
     x.operation = 'MULTIPLY'
     lk(a, x.inputs[0])
-    lk(b, x.inputs[1])
+    if isinstance(b, tuple):
+        x.inputs[1].default_value = b
+    else:
+        lk(b, x.inputs[1])
     return x.outputs[0]
 
 
