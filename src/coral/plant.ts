@@ -1,5 +1,4 @@
-// Plants the corals of a tank: loads every species once, then seats the colonies on the finished
-// rock.
+// Plants the corals of a tank: loads every species once, and seats the colonies on the finished rock.
 import * as THREE from 'three/webgpu';
 import type { Reef } from '../scene/aquascape';
 import type { Frame, Spot, TankContext } from '../scene/part';
@@ -24,21 +23,24 @@ const spotOf = ({ species, name, close }: CoralPlace, { centre, radius }: Colony
   close: close ?? CORALS[species].close,
 });
 
+/** The species of a tank, ready to plant. */
+type CoralModels = ReadonlyMap<CoralId, CoralModel>;
+
+/** Loads every species that stands in one of `places`. */
+export async function loadCorals(context: TankContext, places: readonly CoralPlace[]): Promise<CoralModels> {
+  const ids = [...new Set(places.map(({ species }) => species))];
+  return new Map(await Promise.all(ids.map(async (id) => [id, await CORALS[id].load(context)] as const)));
+}
+
 /**
  * Plants all corals on the reef. `colonies` and `spots` are in the order of `places`; the colonies
  * are planted in that order too, because each one's sand is there for the next.
  */
-export async function plantCorals(context: TankContext, reef: Reef, places: readonly CoralPlace[]) {
-  const loading = new Map<CoralId, Promise<CoralModel>>();
-  for (const { species } of places)
-    if (!loading.has(species)) loading.set(species, CORALS[species].load(context));
-  await Promise.all(loading.values());
-
+export async function plantCorals(models: CoralModels, reef: Reef, places: readonly CoralPlace[]) {
   const object = new THREE.Group();
   const colonies: Colony[] = [];
   for (const place of places) {
-    const model = await loading.get(place.species)!;
-    const colony = await plantOne(model, reef, place);
+    const colony = await plantOne(models.get(place.species)!, reef, place);
     object.add(colony.object);
     colonies.push(colony);
   }

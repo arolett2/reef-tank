@@ -7,7 +7,8 @@ import type { LivingMaterial } from '../render/living-material';
 import type { Seat } from '../scene/aquascape';
 import type { Ball } from '../scene/part';
 import { toTank, twoModels } from '../scene/two-models';
-import { loadBlob } from '../util/blob';
+import { loadBlobLater, type TableReader } from '../util/blob';
+import type { Arriving } from '../util/detail';
 import { loadPair, type Pair } from '../util/glb';
 import { oncePerName } from '../util/once-per-name';
 
@@ -24,8 +25,8 @@ interface ColonyMeta {
 interface ColonyFiles {
   model: Pair;
   spheres: Ball[];
-  /** Gives one of the tables of numbers that belong to the model. */
-  table(name: string): Float32Array;
+  /** Has the tables of numbers that belong to the model fetched. */
+  tables(): Arriving<TableReader>;
   /** Where colonies made from them stand, so that the nearest coral gets its full model first. */
   places: THREE.Vector3[];
 }
@@ -36,17 +37,26 @@ interface ColonyMaterials {
   far: LivingMaterial;
 }
 
+const placesByFolder = new Map<string, THREE.Vector3[]>();
+
+/** Where the colonies made from this folder stand; filled as they are planted. */
+export function placesOf(folder: string) {
+  const places = placesByFolder.get(folder) ?? [];
+  placesByFolder.set(folder, places);
+  return places;
+}
+
 /** Loads assets/<folder>: the light model now, the full one later. Species of one folder share it all. */
 export const loadColonyFiles = oncePerName(readColonyFiles);
 
 async function readColonyFiles(folder: string, renderer: THREE.WebGPURenderer): Promise<ColonyFiles> {
   const base = `assets/${folder}/${folder}`;
-  const places: THREE.Vector3[] = [];
-  const [model, { meta, array }] = await Promise.all([
+  const places = placesOf(folder);
+  const [model, { meta, tables }] = await Promise.all([
     loadPair(base, renderer, places),
-    loadBlob<ColonyMeta>(base),
+    loadBlobLater<ColonyMeta>(base, places),
   ]);
-  return { model, spheres: meta.spheres, table: array, places };
+  return { model, spheres: meta.spheres, tables, places };
 }
 
 /**

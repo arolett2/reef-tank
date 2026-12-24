@@ -3,7 +3,7 @@
 import { CLOSE_FOV, eyeFor } from '../controls';
 import { collectPrograms, gpuDevice, newFrame } from '../render/three-private';
 import type { Tank } from './build-tank';
-import { showMessage } from './loading-message';
+import { showMessage, showProgress } from './loading-message';
 import type { Post, Views } from './views';
 
 /** How near the eye comes to each spot, in metres in front of the glass. */
@@ -37,9 +37,14 @@ export function buildPreparation(tank: Tank, post: Post, { lean, place }: Views)
   // round only collects them (what is not ready is not drawn), and they are built side by side.
   return async (message: string) => {
     const before = { eye: lean.eye.toArray(), target: lean.target.toArray(), fov: lean.fov };
-    const programs = await collectPrograms(renderer, visitAll);
     showMessage(message);
-    await Promise.all(programs);
+    const programs = await collectPrograms(renderer, visitAll);
+    let built = 0;
+    const count = () => {
+      built++;
+      if (message) showProgress(message, built / programs.length);
+    };
+    await Promise.all(programs.map((program) => program.then(count)));
     await visitAll();
     await gpuDevice(renderer).queue.onSubmittedWorkDone();
     place(before);

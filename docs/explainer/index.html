@@ -107,7 +107,7 @@
 <text x="620" y="378" text-anchor="middle" class="t">render/pipeline.ts</text><text x="620" y="397" text-anchor="middle">many passes, one picture</text>
 <text x="838" y="208" text-anchor="middle" class="t">Screen</text><text x="838" y="230" text-anchor="middle">one frame</text>
 <text x="365" y="394" text-anchor="middle" class="t">controls.ts</text><text x="365" y="414" text-anchor="middle">mouse, wheel, keys</text><text x="373" y="340" class="d">where you look</text>
-</svg></div><figcaption><code>main.ts</code> is about 50 lines and only puts things together. It knows no fish, no coral and no tank by name. The parts mostly do not know each other either, so you can study one at a time. On a narrow screen, drag the drawing sideways.</figcaption></figure>
+</svg></div><figcaption><code>app/start.ts</code> is about 50 lines and only puts things together. It knows no fish, no coral and no tank by name. The parts mostly do not know each other either, so you can study one at a time. On a narrow screen, drag the drawing sideways.</figcaption></figure>
 <p>Four rules give the code this shape. They are the most useful thing to take away from this repository, because they work in any project that has to grow.</p>
 <h3>Rule 1: a tank is data</h3>
 <p>One file says how big the glass is and what stands and swims in it. It gives facts, not instructions. Here is most of the small tank that you get with <code>?tank=nano</code>:</p>
@@ -151,7 +151,7 @@
 <div class="note"><p><strong>What you will not find.</strong> There is no plugin system, no event bus and no base class for things in the tank. The lists are plain objects. A reader can follow every call with “go to definition”.</p></div>
 <h3>Which file to open</h3>
 <table class="stack"><thead><tr><th>Open this</th><th>Lines, about</th><th>To learn or change</th></tr></thead><tbody>
-<tr><td><code>src/main.ts</code></td><td>50</td><td>Start-up, step by step. Read it first</td></tr>
+<tr><td><code>src/app/start.ts</code></td><td>50</td><td>Start-up, step by step. Read it first</td></tr>
 <tr><td><code>src/app/build-tank.ts</code></td><td>100</td><td>From a definition to a tank</td></tr>
 <tr><td><code>src/app/loop.ts</code></td><td>120</td><td>The order of work in each frame</td></tr>
 <tr><td><code>src/tanks/home-reef.ts</code></td><td>60</td><td>Which rock, coral and fish the large tank has, and its camera views</td></tr>
@@ -176,8 +176,8 @@
 <section id="boot"><div class="w">
 <div class="h"><h2>From blank page to full tank</h2><p>What <code>start()</code> does before you see anything.</p></div>
 <div class="b">
-<p><code>start()</code> is nearly all of <code>main.ts</code>. Each line hands one job to a file in <code>src/app</code> or <code>src/render</code>. These are its main lines.</p>
-<figure class="code"><figcaption><b>Start-up, in the order it runs</b><span>src/main.ts, lines 17 to 29</span></figcaption><div><pre tabindex="0"><code><b>const</b> options = readOptions(location.search); <s>1</s>
+<p>First <code>main.ts</code>, a few kilobytes, draws a sketch of the tank from its definition, with water that rises as the files arrive. Then it fetches the program and calls <code>start()</code>, which is nearly all of <code>app/start.ts</code>. Each line hands one job to a file in <code>src/app</code> or <code>src/render</code>. These are its main lines.</p>
+<figure class="code"><figcaption><b>Start-up, in the order it runs</b><span>src/app/start.ts, lines 17 to 29</span></figcaption><div><pre tabindex="0"><code><b>const</b> options = readOptions(location.search); <s>1</s>
 …
 <b>const</b> renderer = <b>await</b> createRenderer(options); <s>2</s>
 <b>const</b> tank = <b>await</b> buildTank(renderer, options); <s>3</s>
@@ -187,14 +187,15 @@
 …
 <b>const</b> loop = buildLoop(tank, post, views, options); <s>6</s></code></pre><ol><li>What the address bar asks for: which tank, which light, what to leave out. Open the page with <code>?off=mirrors</code> to go without mirrors.</li><li>The object that gives work to the GPU. <code>await</code> means wait here until it is ready.</li><li>Everything you see, from the tank's definition. The next quote looks inside.</li><li>The chain of passes that turns all this into a picture.</li><li>The camera, and the controls that move it.</li><li>What happens in every frame. It does not run yet.</li></ol></div></figure>
 <p>Inside <code>buildTank</code> the order matters, because each part stands on the one before.</p>
-<figure class="code"><figcaption><b>From a definition to a tank</b><span>src/app/build-tank.ts, lines 52 to 67</span></figcaption><div><pre tabindex="0"><code><b>const</b> lights = <b>new</b> ReefLights(definition.size, definition.lamp); <s>1</s>
+<figure class="code"><figcaption><b>From a definition to a tank</b><span>src/app/build-tank.ts, lines 55 to 76</span></figcaption><div><pre tabindex="0"><code><b>const</b> lights = <b>new</b> ReefLights(definition.size, definition.lamp); <s>1</s>
 …
 <b>const</b> shell = buildShell(context, definition.lamp, { mirrors: !off.has(<q>'mirrors'</q>) }); <s>2</s>
-<b>const</b> reef = <b>await</b> buildReef(context, definition.rocks); <s>3</s>
-<b>const</b> planted = <b>await</b> plantCorals(context, reef, [definition.host, ...definition.corals]); <s>4</s>
 …
-<b>const</b> hardware = <b>await</b> buildHardware(context, definition.equipment); <s>5</s>
-<b>const</b> solids = [...reef.solids, ...planted.solids, ...hardware.solids]; <s>6</s></code></pre><ol><li>Lamps come first. Every material built later needs to know about them. <code>definition</code> is the tank file from Rule 1.</li><li>Glass, water surface, back wall, room.</li><li>Sand and rock.</li><li>Nobody types in a height. For each coral, <code>seat</code> in <code>aquascape.ts</code> drops nine test rays onto the finished rock to find the height and slope there, so the coral follows its rock.</li><li>Pumps and other equipment.</li><li>Rule 3 at work: every part hands over its balls, and the fish get one list of things to steer round. Fish are built last.</li></ol></div></figure>
+<b>const</b> [reef, coralModels, hardware, fishModels] = <b>await</b> Promise.all([ <s>3</s>
+…
+<b>const</b> planted = <b>await</b> plantCorals(coralModels, reef, coralPlaces); <s>4</s>
+…
+<b>const</b> solids = [...reef.solids, ...planted.solids, ...hardware.solids]; <s>5</s></code></pre><ol><li>Lamps come first. Every material built later needs to know about them. <code>definition</code> is the tank file from Rule 1.</li><li>Glass, water surface, back wall, room.</li><li>Sand and rock, corals, pumps and fish are asked for all at once, so no file waits for another.</li><li>Nobody types in a height. For each coral, <code>seat</code> in <code>aquascape.ts</code> drops nine test rays onto the finished rock to find the height and slope there, so the coral follows its rock.</li><li>Rule 3 at work: every part hands over its balls, and the fish get one list of things to steer round. Fish are built last.</li></ol></div></figure>
 <h3>The trick behind the loading screen</h3>
 <p>The first time the GPU draws a new kind of object, it must prepare a program for it, and that causes a visible hitch. So before showing you anything, <code>app/prepare.ts</code> visits every coral and fish, 19 stops in all, draws each once behind the loading message, then returns to the opening view. You wait once, at the start, and leaning in never stalls.</p>
 </div></div></section>
@@ -235,10 +236,10 @@ post.render(); <s>9</s></code></pre><ol><li>How much time has gone by. <code>sec
 <figure class="win" id="d-caustic"><h4>Ripples gathering light</h4><canvas data-h="380" role="img" aria-label="Side view: rays from a lamp bend at a wavy surface and bunch together on the sand"></canvas><div class="ctl"><label for="ca-r"><span>Ripple strength <output id="ca-r-o" data-u="">1</output></span><input type="range" id="ca-r" min="0" max="2" step="0.05" value="1"></label><label for="ca-d"><span>Water depth <output id="ca-d-o" data-u=" m">0.3 m</output></span><input type="range" id="ca-d" min="0.05" max="0.5" step="0.01" value="0.3"></label><label class="chk" for="ca-play"><input type="checkbox" id="ca-play" checked>Let time run</label></div><figcaption>A flat slice using the app's own rules: 22 waves of 3 to 29 cm, and light that travels 1.339 times slower in water than in air, which is what makes it bend. That number is the <b>refractive index</b>. Where each ray lands is worked out exactly, but the drawing is stretched and the waves are far too tall, so that you can see them. Set ripples to 0 and the light turns even.</figcaption></figure>
 <h3>The surface is 22 waves added together</h3>
 <p>Each has its own length, direction and slope. Its speed follows from its length, using gravity and surface tension as in real water. So long waves outrun short ones in the right proportion; with invented speeds, water looks like jelly. The code then plays them all at three quarters of true speed, which looks calmer.</p>
-<figure class="code"><figcaption><b>How wave speed depends on length</b><span>src/render/water.ts, line 101</span></figcaption><div><pre tabindex="0"><code>frequency: Math.sqrt(GRAVITY * k + SURFACE_TENSION * k ** <u>3</u>), <s>1</s></code></pre><ol><li>How fast a wave cycles. <code>k</code> is large for short waves. The first part is gravity, the second surface tension, which only matters for tiny ripples.</li></ol></div></figure>
+<figure class="code"><figcaption><b>How wave speed depends on length</b><span>src/render/water.ts, line 99</span></figcaption><div><pre tabindex="0"><code>frequency: Math.sqrt(GRAVITY * k + SURFACE_TENSION * k ** <u>3</u>), <s>1</s></code></pre><ol><li>How fast a wave cycles. <code>k</code> is large for short waves. The first part is gravity, the second surface tension, which only matters for tiny ripples.</li></ol></div></figure>
 <h3>How the lines are found without tracing rays</h3>
 <p>Lay a fine net on the water. For each corner, work out where its ray lands on the bed. Then draw the net <em>as it lands</em>. Where a square of net has shrunk, the same light falls on less sand, so it is brighter by exactly that ratio.</p>
-<figure class="code"><figcaption><b>Brightness from the shrinking of a net</b><span>src/render/water.ts, lines 355 to 369</span></figcaption><div><pre tabindex="0"><code><b>const</b> moved = drift(refract(rayFrom(lampAt.add(leds.element(led).xy)), normal, eta)) <s>1</s>
+<figure class="code"><figcaption><b>Brightness from the shrinking of a net</b><span>src/render/water.ts, lines 353 to 367</span></figcaption><div><pre tabindex="0"><code><b>const</b> moved = drift(refract(rayFrom(lampAt.add(leds.element(led).xy)), normal, eta)) <s>1</s>
   .sub(drift(refract(rayFrom(lampAt), flat, eta))) <s>2</s>
 …
 <b>const</b> gain = pixelArea(flatAt).div(pixelArea(bentAt).max(<u>1e-9</u>)).min(<u>24</u>).toVar(); <s>3</s></code></pre><ol><li>Where the ray lands after bending at the tilted, wavy surface…</li><li>…minus where it would land if the water were flat.</li><li>Net square before, divided by net square after. That ratio is the brightness, limited to 24 times.</li></ol></div></figure>
@@ -308,7 +309,7 @@ red: { em: [<u>2.12</u>, <u>0.22</u>, <u>0.05</u>], ex: [<u>0.1</u>, <u>0.12</u>
 <tr><td>Green</td><td>Growing tip or edge</td><td>Pale or coloured tips</td></tr>
 <tr><td>Blue</td><td>Pit or valley</td><td>Green valleys of the brain coral</td></tr>
 <tr><td>Alpha (not shown)</td><td>How open to the sky</td><td>Darkening deep between branches</td></tr></tbody></table>
-<figure class="code"><figcaption><b>A colour slot that holds no colour</b><span>src/util/glb.ts, lines 55 to 58</span></figcaption><div><pre tabindex="0"><code><b>if</b> (geo.hasAttribute(<q>'color'</q>)) {
+<figure class="code"><figcaption><b>A colour slot that holds no colour</b><span>src/util/glb.ts, lines 81 to 84</span></figcaption><div><pre tabindex="0"><code><b>if</b> (geo.hasAttribute(<q>'color'</q>)) {
   geo.setAttribute(<q>'mask'</q>, geo.getAttribute(<q>'color'</q>)); <s>1</s>
   geo.deleteAttribute(<q>'color'</q>);
 }</code></pre><ol><li>Rename it. If the name stayed “color”, Three.js would helpfully paint the coral with the measurements.</li></ol></div></figure>
@@ -444,7 +445,7 @@ far.layers.set(full ? MIRRORS : EVERYONE); <s>3</s></code></pre><ol><li>Near eno
 <h3>Getting it onto the screen</h3>
 <p>The model files add up to 278 MB, too much to send to another device. Three things fix that.</p>
 <ul><li><strong>Packing.</strong> <code>npm run build</code> runs <code>tools/pack.mjs</code>, which squeezes shapes and pictures to about half with no difference you can see.</li>
-<li><strong>Close-ups come later.</strong> The first view never shows the close-up models, so <code>src/util/detail.ts</code> fetches them once the tank is on screen. Until one arrives, its close-up version wears the light model's shape and pictures. Only 41 MB is needed to start.</li>
+<li><strong>Close-ups come later.</strong> The first view never shows the close-up models, so <code>src/util/detail.ts</code> fetches them once the tank is on screen. Until one arrives, its close-up version wears the light model's shape and pictures. The larger pictures of the light models come later too: small stand-ins hold their place for a few seconds. Only 12 MB is needed to start.</li>
 <li><strong>Shaders built side by side.</strong> The first time a browser opens the page, it must turn about 170 shaders into programs for its graphics chip. One after another that took 20 seconds. <code>app/prepare.ts</code> now visits every view once just to collect them, then builds them all together: about 3 seconds.</li></ul>
 <h3>How the work is kept down</h3>
 <figure class="win" id="d-lod"><h4>What gets drawn as you lean in</h4><canvas data-h="230" role="img" aria-label="Bars showing the distances at which each level of coral detail is drawn"></canvas><div class="out" id="lod-out"></div><div class="ctl"><label for="lo-d"><span>Distance to the coral <output id="lo-d-o" data-u=" m">0.3 m</output></span><input type="range" id="lo-d" min="0.05" max="1.2" step="0.01" value="0.3"></label><label for="lo-f"><span>Lens angle <output id="lo-f-o" data-u="°">30°</output></span><input type="range" id="lo-f" min="10" max="40" step="1" value="30"></label><label for="lo-h"><span>Screen height <output id="lo-h-o" data-u=" px">1440 px</output></span><input type="range" id="lo-h" min="720" max="2160" step="60" value="1440"></label></div><figcaption>The app's own cut-offs for the table Acropora. Narrow the lens and the polyp and detailed-cup bars stretch, because their rule is size on screen. The simple cups and the two colony models use a fixed distance, so they stay put.</figcaption></figure>

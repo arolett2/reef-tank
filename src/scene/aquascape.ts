@@ -105,7 +105,7 @@ type SurfaceProbe = ReturnType<typeof surfaceProbe>;
 
 /** A tiling height picture of fine grain, for the surface of the rocks. */
 async function loadGrainPicture() {
-  const grain = await loadPicture('assets/sand/sand-height.jpg');
+  const grain = await loadPicture('assets/sand/sand-height.jpg', [140, 140, 140]);
   grain.wrapS = THREE.RepeatWrapping;
   grain.wrapT = THREE.RepeatWrapping;
   grain.anisotropy = 8;
@@ -147,21 +147,21 @@ function placeRock(
  * and `solids` are the rocks as balls for the fish to steer round.
  */
 export async function buildReef({ size, lights, renderer }: TankContext, places: readonly RockPlace[]) {
+  const [sand, grain, ballsOf, ...pairs] = await Promise.all([
+    buildSand(size),
+    loadGrainPicture(),
+    loadRockBalls(),
+    ...places.map(({ id, x, z }) =>
+      loadPair(`assets/rock/rock-${id}`, renderer, [new THREE.Vector3(x, 0.15, z)]),
+    ),
+  ]);
   const object = new THREE.Group();
-  const sand = await buildSand(size);
   const bed: THREE.Mesh[] = [...sand.beds, ...sand.grains];
   object.add(...bed);
   const ground: THREE.Mesh[] = [...sand.beds];
   const surface = surfaceProbe(ground, size);
   const solids: Ball[] = [];
 
-  const grain = await loadGrainPicture();
-  const ballsOf = await loadRockBalls();
-  const pairs = await Promise.all(
-    places.map(({ id, x, z }) =>
-      loadPair(`assets/rock/rock-${id}`, renderer, [new THREE.Vector3(x, 0.15, z)]),
-    ),
-  );
   const rocks = places.map((place, i) => {
     const { model, far } = placeRock(place, pairs[i], lights, grain, surface);
     object.add(model.object);

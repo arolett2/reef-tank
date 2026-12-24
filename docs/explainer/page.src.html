@@ -107,7 +107,7 @@
 <text x="620" y="378" text-anchor="middle" class="t">render/pipeline.ts</text><text x="620" y="397" text-anchor="middle">many passes, one picture</text>
 <text x="838" y="208" text-anchor="middle" class="t">Screen</text><text x="838" y="230" text-anchor="middle">one frame</text>
 <text x="365" y="394" text-anchor="middle" class="t">controls.ts</text><text x="365" y="414" text-anchor="middle">mouse, wheel, keys</text><text x="373" y="340" class="d">where you look</text>
-</svg></div><figcaption><code>main.ts</code> is about 50 lines and only puts things together. It knows no fish, no coral and no tank by name. The parts mostly do not know each other either, so you can study one at a time. On a narrow screen, drag the drawing sideways.</figcaption></figure>
+</svg></div><figcaption><code>app/start.ts</code> is about 50 lines and only puts things together. It knows no fish, no coral and no tank by name. The parts mostly do not know each other either, so you can study one at a time. On a narrow screen, drag the drawing sideways.</figcaption></figure>
 <p>Four rules give the code this shape. They are the most useful thing to take away from this repository, because they work in any project that has to grow.</p>
 <h3>Rule 1: a tank is data</h3>
 <p>One file says how big the glass is and what stands and swims in it. It gives facts, not instructions. Here is most of the small tank that you get with <code>?tank=nano</code>:</p>
@@ -157,7 +157,7 @@ export interface ScenePart {
 <div class="note"><p><strong>What you will not find.</strong> There is no plugin system, no event bus and no base class for things in the tank. The lists are plain objects. A reader can follow every call with “go to definition”.</p></div>
 <h3>Which file to open</h3>
 <table class="stack"><thead><tr><th>Open this</th><th>Lines, about</th><th>To learn or change</th></tr></thead><tbody>
-<tr><td><code>src/main.ts</code></td><td>50</td><td>Start-up, step by step. Read it first</td></tr>
+<tr><td><code>src/app/start.ts</code></td><td>50</td><td>Start-up, step by step. Read it first</td></tr>
 <tr><td><code>src/app/build-tank.ts</code></td><td>100</td><td>From a definition to a tank</td></tr>
 <tr><td><code>src/app/loop.ts</code></td><td>120</td><td>The order of work in each frame</td></tr>
 <tr><td><code>src/tanks/home-reef.ts</code></td><td>60</td><td>Which rock, coral and fish the large tank has, and its camera views</td></tr>
@@ -182,8 +182,8 @@ export interface ScenePart {
 <section id="boot"><div class="w">
 <div class="h"><h2>From blank page to full tank</h2><p>What <code>start()</code> does before you see anything.</p></div>
 <div class="b">
-<p><code>start()</code> is nearly all of <code>main.ts</code>. Each line hands one job to a file in <code>src/app</code> or <code>src/render</code>. These are its main lines.</p>
-<x-code file="src/main.ts" cap="Start-up, in the order it runs">
+<p>First <code>main.ts</code>, a few kilobytes, draws a sketch of the tank from its definition, with water that rises as the files arrive. Then it fetches the program and calls <code>start()</code>, which is nearly all of <code>app/start.ts</code>. Each line hands one job to a file in <code>src/app</code> or <code>src/render</code>. These are its main lines.</p>
+<x-code file="src/app/start.ts" cap="Start-up, in the order it runs">
 const options = readOptions(location.search); ¦ What the address bar asks for: which tank, which light, what to leave out. Open the page with <code>?off=mirrors</code> to go without mirrors.
 …
 const renderer = await createRenderer(options); ¦ The object that gives work to the GPU. <code>await</code> means wait here until it is ready.
@@ -199,10 +199,11 @@ const loop = buildLoop(tank, post, views, options); ¦ What happens in every fra
 const lights = new ReefLights(definition.size, definition.lamp); ¦ Lamps come first. Every material built later needs to know about them. <code>definition</code> is the tank file from Rule 1.
 …
 const shell = buildShell(context, definition.lamp, { mirrors: !off.has('mirrors') }); ¦ Glass, water surface, back wall, room.
-const reef = await buildReef(context, definition.rocks); ¦ Sand and rock.
-const planted = await plantCorals(context, reef, [definition.host, ...definition.corals]); ¦ Nobody types in a height. For each coral, <code>seat</code> in <code>aquascape.ts</code> drops nine test rays onto the finished rock to find the height and slope there, so the coral follows its rock.
 …
-const hardware = await buildHardware(context, definition.equipment); ¦ Pumps and other equipment.
+const [reef, coralModels, hardware, fishModels] = await Promise.all([ ¦ Sand and rock, corals, pumps and fish are asked for all at once, so no file waits for another.
+…
+const planted = await plantCorals(coralModels, reef, coralPlaces); ¦ Nobody types in a height. For each coral, <code>seat</code> in <code>aquascape.ts</code> drops nine test rays onto the finished rock to find the height and slope there, so the coral follows its rock.
+…
 const solids = [...reef.solids, ...planted.solids, ...hardware.solids]; ¦ Rule 3 at work: every part hands over its balls, and the fish get one list of things to steer round. Fish are built last.
 </x-code>
 <h3>The trick behind the loading screen</h3>
@@ -484,7 +485,7 @@ return vec4(shown.rg, max(shown.b.sub(yellow.mul(0.52)), 0), 1); ¦ A repair. Ag
 <h3>Getting it onto the screen</h3>
 <p>The model files add up to 278 MB, too much to send to another device. Three things fix that.</p>
 <ul><li><strong>Packing.</strong> <code>npm run build</code> runs <code>tools/pack.mjs</code>, which squeezes shapes and pictures to about half with no difference you can see.</li>
-<li><strong>Close-ups come later.</strong> The first view never shows the close-up models, so <code>src/util/detail.ts</code> fetches them once the tank is on screen. Until one arrives, its close-up version wears the light model's shape and pictures. Only 41 MB is needed to start.</li>
+<li><strong>Close-ups come later.</strong> The first view never shows the close-up models, so <code>src/util/detail.ts</code> fetches them once the tank is on screen. Until one arrives, its close-up version wears the light model's shape and pictures. The larger pictures of the light models come later too: small stand-ins hold their place for a few seconds. Only 12 MB is needed to start.</li>
 <li><strong>Shaders built side by side.</strong> The first time a browser opens the page, it must turn about 170 shaders into programs for its graphics chip. One after another that took 20 seconds. <code>app/prepare.ts</code> now visits every view once just to collect them, then builds them all together: about 3 seconds.</li></ul>
 <h3>How the work is kept down</h3>
 <figure class="win" id="d-lod"><h4>What gets drawn as you lean in</h4><canvas data-h="230" role="img" aria-label="Bars showing the distances at which each level of coral detail is drawn"></canvas><div class="out" id="lod-out"></div><div class="ctl">[[range lo-d|Distance to the coral|0.05|1.2|0.01|0.3| m]][[range lo-f|Lens angle|10|40|1|30|°]][[range lo-h|Screen height|720|2160|60|1440| px]]</div><figcaption>The app's own cut-offs for the table Acropora. Narrow the lens and the polyp and detailed-cup bars stretch, because their rule is size on screen. The simple cups and the two colony models use a fixed distance, so they stay put.</figcaption></figure>

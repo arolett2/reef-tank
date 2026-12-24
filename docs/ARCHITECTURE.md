@@ -7,7 +7,7 @@ This page is for someone who wants to change the tank or learn from it. You do n
 1. **A tank is data.** One file in `src/tanks/` says how big the glass is and what stands and swims in it.
 2. **A species is one file.** Each fish and each coral has its own file, plus one line in a list.
 3. **Everything in the water is a scene part.** All parts have the same small interface.
-4. **`main.ts` only puts things together.** It holds no knowledge about any fish, coral or tank.
+4. **`app/start.ts` only puts things together.** It holds no knowledge about any fish, coral or tank.
 5. **Imports go one way.** A test checks this.
 
 There is no plugin system, no event bus and no base class for things in the tank. The lists are plain objects, and TypeScript complains when an entry is incomplete.
@@ -33,7 +33,7 @@ These are the files to know. The small helpers beside them are left out.
 
 ```
 src/
-  main.ts              start here: reads the options, builds the tank, runs it (about 50 lines)
+  main.ts              start here: shows a sketch of the tank, then fetches and runs app/start.ts
   tank.ts              the size of a tank, and helpers for "this far from the glass"
   life-flow.ts         what living things feel, as shader code: the moving water, its clock, the night
   controls.ts          the visitor's camera
@@ -102,6 +102,8 @@ src/
     step.ts              the kinds of controls, and their ids
     index.ts             opens it, goes from step to step, closes it
   app/
+    start.ts             reads the options, builds the tank, runs it (about 50 lines)
+    tank-sketch.ts       the drawing a visitor sees while the tank loads
     options.ts           what the address asks for
     build-tank.ts        builds every part from a tank's definition
     loop.ts              what happens in one frame
@@ -129,6 +131,14 @@ A file may import from its own folder and from lower rows. It may not import fro
 One more rule: the fish simulation (`src/fish/*.ts` and `src/fish/lives/`) imports neither three.js nor `fish/drawing/`. From `fish/species/` it may only import types. So fish can be tested in seconds without a graphics card.
 
 `tests/architecture.test.ts` reads the imports, `import type` included, and fails if a rule is broken.
+
+## How it loads
+
+1. `main.ts` is a few kilobytes and draws a sketch of the tank from its definition: glass, sand, lamps, and water that rises as files arrive. It looks through the opening camera, so a new tank gets a sketch that fits without any extra file. `main.ts` must not import three.js, or the sketch would have to wait for it.
+2. Everything the opening view needs is asked for at once. `tools/pack.mjs` puts small stand-ins of the larger pictures into these models.
+3. `later(...)` in `util/detail.ts` puts everything else off. The full pictures come first, then the close-up models and the tables of cups and polyps, those nearest to the eye before the others. Each is put in place in a frame of its own.
+
+`npm run dev` skips the packing, so the first download is much larger there.
 
 ## The contracts
 

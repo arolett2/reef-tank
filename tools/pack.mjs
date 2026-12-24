@@ -9,7 +9,7 @@ import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:
 import { basename, dirname, extname, join } from 'node:path';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { requireFfmpeg } from './ffmpeg.mjs';
-import { packPicture, PICTURE_RECIPE } from './pack-pictures.mjs';
+import { packPicture, packStandIn, PICTURE_RECIPE } from './pack-pictures.mjs';
 import {
   ATTRIBUTE_BITS,
   binOf,
@@ -24,6 +24,8 @@ const root = join(process.argv[2] ?? 'dist', 'assets');
 
 /** Pictures inside a GLB smaller than this many bytes stay as they are. */
 const MIN_PICTURE_BYTES = 20000;
+/** From this size on, a visitor who waits for the first picture gets a stand-in. */
+const MIN_AWAITED_BYTES = 40000;
 
 // glTF's numbers for types, and the two chunk names of a GLB file
 const COMPONENT_BYTES = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 };
@@ -187,36 +189,52 @@ function dropRoughness(file, gltf, viewBytes) {
   }
 }
 
-/** Turns the model's pictures into AVIF, both those in files beside it and those inside it. */
-async function packPictures(file, gltf, viewBytes, packed, extensions) {
-  const converted = new Set();
+const ENDINGS = { 'image/avif': 'avif', 'image/jpeg': 'jpg', 'image/png': 'png' };
+
+/**
+ * Turns the model's pictures into AVIF, both those in files beside it and those inside it. A model that a
+ * visitor waits for (`isAwaited`) holds only small stand-ins of its larger pictures. The full ones become
+ * files beside it, named in `extras.full` of their texture; src/util/glb.ts fetches them later.
+ */
+async function packPictures(file, gltf, viewBytes, packed, extensions, isAwaited) {
+  const views = gltf.bufferViews;
+  const textures = gltf.textures ?? [];
+  const model = basename(file, '.glb');
+  /** Puts a picture inside the model. */
+  const embed = (image, data) => {
+    if (image.uri) {
+      delete image.uri;
+      image.bufferView = views.push({ buffer: 0 }) - 1;
+      viewBytes.push(data);
+    }
+    packed.set(image.bufferView, { image: data });
+  };
   await Promise.all(
     (gltf.images ?? []).map(async (image, i) => {
-      if (image.uri) {
-        const path = join(dirname(file), image.uri);
-        const avif = await packPicture(readFileSync(path));
-        if (!avif) return;
-        const name = image.uri.replace(/\.\w+$/, '.avif');
-        writeFileSync(join(dirname(file), name), avif);
-        obsolete.add(path);
-        image.uri = name;
+      const path = image.uri && join(dirname(file), image.uri);
+      const original = path ? readFileSync(path) : viewBytes[image.bufferView];
+      if (original.length <= MIN_PICTURE_BYTES) return;
+      const avif = await packPicture(original);
+      const picture = avif ?? original;
+      if (avif) image.mimeType = 'image/avif';
+      const own = textures.filter((texture) => texture.source === i);
+      const standIn = isAwaited && picture.length > MIN_AWAITED_BYTES ? await packStandIn(original) : null;
+      if (standIn) {
+        const full = `${model}-full-${i}.${ENDINGS[image.mimeType]}`;
+        writeFileSync(join(dirname(file), full), picture);
+        for (const texture of own) texture.extras = { ...texture.extras, full };
         image.mimeType = 'image/avif';
-        converted.add(i);
-      } else if (viewBytes[image.bufferView].length > MIN_PICTURE_BYTES) {
-        const avif = await packPicture(viewBytes[image.bufferView]);
-        if (!avif) return;
-        converted.add(i);
-        image.mimeType = 'image/avif';
-        packed.set(image.bufferView, { image: avif });
       }
+      if (path) obsolete.add(path);
+      embed(image, standIn ?? picture);
+      if (image.mimeType !== 'image/avif') return;
+      for (const texture of own) {
+        texture.extensions = { ...texture.extensions, EXT_texture_avif: { source: i } };
+        delete texture.source;
+      }
+      extensions.add('EXT_texture_avif');
     }),
   );
-  for (const texture of gltf.textures ?? [])
-    if (converted.has(texture.source)) {
-      texture.extensions = { ...texture.extensions, EXT_texture_avif: { source: texture.source } };
-      delete texture.source;
-      extensions.add('EXT_texture_avif');
-    }
 }
 
 /**
@@ -295,7 +313,7 @@ async function packModel(file) {
   const extensions = new Set(gltf.extensionsUsed ?? []);
   packShapes(file, gltf, views, viewBytes, packed);
   if (!FOLDERS_WITH_ROUGHNESS.includes(basename(dirname(file)))) dropRoughness(file, gltf, viewBytes);
-  await packPictures(file, gltf, viewBytes, packed, extensions);
+  await packPictures(file, gltf, viewBytes, packed, extensions, !closeUps.has(file));
   const { chunks, length } = layOutViews(gltf, views, viewBytes, packed, extensions);
   if (extensions.size) {
     gltf.extensionsUsed = [...extensions];
@@ -367,16 +385,16 @@ if (files.some((file) => extname(file) === '.avif')) {
   console.error('pack: this folder was only partly packed; run npm run build again');
   process.exit(1);
 }
+const closeUps = new Set(files.filter(isCloseUp));
 await Promise.all(files.filter((file) => file.endsWith('.glb')).map(packModel));
 tablesAmong(files).forEach(packTables);
 for (const file of obsolete) rmSync(file);
 writeFileSync(marker, JSON.stringify(PICTURE_RECIPE));
 
 const packedFiles = listFiles(root);
-const closeUps = packedFiles.filter(isCloseUp);
-const names = closeUps.map((file) => basename(file, '.glb')).join(', ');
+const names = [...closeUps].map((file) => basename(file, '.glb')).join(', ');
 console.log(
   `pack: ${sizeBefore.toFixed(0)} MB -> ${megabytes(packedFiles).toFixed(1)} MB ` +
     `in ${((Date.now() - startTime) / 1000).toFixed(0)} s; ` +
-    `${megabytes(closeUps).toFixed(1)} MB of it is close-up detail (${names})`,
+    `${megabytes([...closeUps]).toFixed(1)} MB of it is close-up detail (${names})`,
 );

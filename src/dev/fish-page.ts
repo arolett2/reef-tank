@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { LeanIn } from '../controls';
 import { CORALS } from '../coral/species';
-import { loadFish, type FishPart } from '../fish/drawing/load-fish';
+import { buildFish, loadFishModels, type FishPart } from '../fish/drawing/load-fish';
 import { stockFor } from '../fish/species';
 import { moveFlowTo } from '../life-flow';
 import { InTank, WATER_N } from '../render/glass';
@@ -90,9 +90,11 @@ async function buildAquarium(renderer: THREE.WebGPURenderer, params: URLSearchPa
   const torchModel = await CORALS.torch.load(context);
   const torch = await torchModel.plant({ at: TORCH_AT, turn: new THREE.Euler() }, 1, () => 0);
   if (!torch.host) throw new Error('Fish cannot live in this coral.');
-  const fish = await loadFish(context, {
+  const stock = stockFor(homeReef.fish);
+  const fish = buildFish(context, {
+    models: await loadFishModels(stock),
     current: homeReef.current,
-    stock: stockFor(homeReef.fish),
+    stock,
     solids: ROCKS,
     hosts: [torch.host],
   });

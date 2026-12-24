@@ -1,18 +1,44 @@
 // Loads the models: whole, or as a light version now and a full one later.
 import * as THREE from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { later } from './detail';
+import { fetchFile } from './fetch-file';
+import { changePicture, sharpenLater } from './picture';
 
 MeshoptDecoder.useWorkers?.(2); // unpacking happens beside the picture, not in its way
 
 /** Reads both the original models and the packed ones made by tools/pack.mjs. */
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
+/** All pictures the materials of a model use. */
+const texturesOf = (scene: THREE.Object3D) =>
+  meshesOf(scene).flatMap(({ material }) =>
+    Object.values(material).filter((value): value is THREE.Texture => value instanceof THREE.Texture),
+  );
+
+/**
+ * tools/pack.mjs puts small pictures in the models that a visitor waits for, and lays the full ones beside
+ * them. This has those fetched later.
+ */
+async function sharpen({ scene, parser }: GLTF, folder: string) {
+  const inFile: { extras?: { full?: string } }[] = parser.json.textures ?? [];
+  const used = texturesOf(scene);
+  for (const [index, { extras }] of inFile.entries()) {
+    if (!extras?.full) continue;
+    const { source }: THREE.Texture = await parser.getDependency('texture', index);
+    const same = used.filter((texture) => texture.source === source);
+    sharpenLater([...new Set(same)], folder + extras.full);
+  }
+}
+
 /** The scene inside a GLB. If it cannot be read, the error names the file. */
 export async function loadScene(url: string) {
+  const folder = url.slice(0, url.lastIndexOf('/') + 1);
   try {
-    return (await loader.loadAsync(url)).scene;
+    const model = await loader.parseAsync(await (await fetchFile(url)).arrayBuffer(), folder);
+    await sharpen(model, folder);
+    return model.scene;
   } catch (cause) {
     throw new Error(`${url} is missing or cannot be read`, { cause });
   }
@@ -87,40 +113,25 @@ export async function loadPair(
   places: readonly THREE.Vector3[],
 ): Promise<Pair> {
   const [mid] = await loadPieces(`${base}-mid.glb`);
-  const waiting: ((geometry: THREE.BufferGeometry) => void)[] = [];
   const copy = (picture: THREE.Texture | null) => {
     const twin = picture?.clone() ?? null;
     if (twin) twin.needsUpdate = true;
     return twin;
   };
   const close: Piece = { ...mid, map: copy(mid.map), normalMap: copy(mid.normalMap) };
-  later({
-    url: `${base}.glb`,
-    places,
-    load: async () => {
-      const [full] = await loadPieces(`${base}.glb`);
-      return () => {
-        // Pictures and shape change in the same frame: a rock's two versions lay their pictures out
-        // differently.
-        for (const kind of ['map', 'normalMap'] as const) {
-          const to = close[kind];
-          const from = full[kind];
-          if (!to || !from) continue;
-          to.dispose(); // a new size needs a new texture on the graphics card
-          to.source = from.source;
-          to.needsUpdate = true;
-          renderer.initTexture(to);
-        }
-        close.geometry = full.geometry;
-        for (const use of waiting) use(full.geometry);
-      };
-    },
+  const full = later(`${base}.glb`, places, async () => (await loadPieces(`${base}.glb`))[0]);
+  full.whenHere(({ map, normalMap, geometry }) => {
+    // Pictures and shape change in the same frame: a rock's two versions lay their pictures out
+    // differently.
+    for (const [to, from] of [
+      [close.map, map],
+      [close.normalMap, normalMap],
+    ]) {
+      if (!to || !from) continue;
+      changePicture(to, from);
+      renderer.initTexture(to);
+    }
+    close.geometry = geometry;
   });
-  return {
-    mid,
-    close,
-    whenFull: (use) => {
-      waiting.push(use);
-    },
-  };
+  return { mid, close, whenFull: (use) => full.whenHere(({ geometry }) => use(geometry)) };
 }

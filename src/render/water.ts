@@ -26,7 +26,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { tidy, type TankSize } from '../tank';
+import { LAMP_HEIGHT, tidy, type TankSize } from '../tank';
 import { randomShares } from '../util/random';
 import { WATER_N } from './glass';
 import { EVERYONE, VIEWER } from './layers';
@@ -35,8 +35,6 @@ import { resolveMix } from './reef-light';
 import { layer } from './stage';
 import { Fn, select, type ShaderNode } from './tsl';
 
-/** Lamp height above the water, metres. */
-export const LAMP_HEIGHT = 0.2;
 /** The same height as straight rays under water would have it. */
 const LAMP_APPARENT_HEIGHT = LAMP_HEIGHT * WATER_N;
 /** Width and height of each lamp's shadow picture, in pixels. */

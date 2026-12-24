@@ -247,7 +247,8 @@ async function loadBase(lights: ReefLights) {
       geometry,
       material: baseMaterial({ geometry, ...piece }, flesh, mask, lights),
     }));
-  return [...(await load('torch-disc', true)), ...(await load('torch-skeleton', false))];
+  const [disc, skeleton] = await Promise.all([load('torch-disc', true), load('torch-skeleton', false)]);
+  return [...disc, ...skeleton];
 }
 
 /** What a planted torch coral offers beyond any other colony. */

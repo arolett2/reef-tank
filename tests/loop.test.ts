@@ -5,7 +5,7 @@ import type { Options } from '../src/app/options';
 import type { Post, Views } from '../src/app/views';
 
 /** The line of text in the middle of the page. */
-const line = { textContent: '' };
+const line = { textContent: '', style: { setProperty() {}, removeProperty() {} } };
 
 /** As much of a running tank as the loop touches, and what the loop asked the renderer for. */
 async function run() {

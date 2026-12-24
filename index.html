@@ -26,13 +26,57 @@
         position: fixed;
         inset: 0;
         display: grid;
-        place-items: center;
+        place-content: center;
+        justify-items: center;
+        gap: 0.8rem;
         color: #9fb4c4;
         font: 15px/1.5 system-ui;
         padding: 2rem;
         text-align: center;
         background: #05070a;
+        z-index: 6;
+      }
+      /* the drawing of src/app/tank-sketch.ts, over the canvas until the tank is there */
+      #sketch {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        background: #05070a;
         z-index: 5;
+        transition: opacity 0.8s;
+      }
+      #sketch.gone {
+        opacity: 0;
+        pointer-events: none;
+      }
+      /* one unit is half the height of the window, as in the tank's camera */
+      #sketch svg {
+        position: absolute;
+        left: calc(50% - 50vh);
+        width: 100vh;
+        height: 100vh;
+        overflow: visible;
+      }
+      #sketch path {
+        transition: d 0.3s linear;
+      }
+      #sketch + #msg {
+        align-content: end;
+        gap: 0.4rem;
+        padding-bottom: 0.6rem;
+        text-shadow:
+          0 0 4px #000,
+          0 0 8px #000;
+        background: none;
+      }
+      /* how much is done, set by src/app/loading-message.ts */
+      #msg::after {
+        content: '';
+        width: 14rem;
+        height: 3px;
+        border-radius: 2px;
+        background: linear-gradient(#6cc3e8 0 0) 0 / calc(var(--done, 0) * 100%) no-repeat #ffffff30;
+        opacity: min(1, var(--done, 0) * 1000);
       }
       #msg:empty {
         display: none;

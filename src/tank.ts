@@ -26,6 +26,9 @@ export interface View {
 /** Mean depth of the sand model. Not a choice: the model is built with it. */
 export const SAND_DEPTH = 0.045;
 
+/** Height of the lamps above the water. */
+export const LAMP_HEIGHT = 0.2;
+
 /** Rounds to a thousandth of a millimetre, so that 0.55 - 0.22 is 0.33 and not 0.33000000000000007. */
 export const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6;
 

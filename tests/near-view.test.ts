@@ -5,6 +5,8 @@ import { storage, vec3 } from 'three/tsl';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { cupField, type Cups } from '../src/coral/cups';
 import { polypField } from '../src/coral/polyps';
+import type { TableReader } from '../src/util/blob';
+import type { Arriving } from '../src/util/detail';
 import type { ShaderNode } from '../src/render/tsl';
 
 // The cups bring the model loader along, which needs a browser. Nothing is loaded here.
@@ -44,12 +46,17 @@ function eyeAt(distance: number) {
 const drawn = (coral: THREE.Group) =>
   (coral.children as THREE.InstancedMesh[]).map((mesh) => (mesh.visible ? mesh.count : 0));
 
+/** Tables that have arrived. */
+const here = (tables: Record<string, Float32Array>): Arriving<TableReader> => ({
+  whenHere: (use) => use((name) => tables[name]),
+});
+
 /** Two polyps, one facing the eye and one turned away. */
 function growPolyps(coral: THREE.Group) {
   const towards = [0, 0, 0, 0.0006, 0, 0, 1, 0.3];
   const away = [0, 0, 0, 0.0006, 0, 0, -1, 0.6];
   const look = { color: vec3(1), glow: vec3(0), tissue: vec3(1) };
-  return polypField(new Float32Array([...towards, ...away]), coral, look);
+  return polypField(here({ polyps: new Float32Array([...towards, ...away]) }), coral, look);
 }
 
 /** One cup of the first kind, facing the eye. */
@@ -67,7 +74,7 @@ function growCup(coral: THREE.Group) {
     rows,
     count: 1,
     store: storage(new THREE.StorageBufferAttribute(rows, 4), 'vec4', 5) as ShaderNode,
-    polyps: new Float32Array(),
+    tables: here({}),
     skinY: 0.15,
     bend: { radialRadius: 1.9, axialRadius: 1.3 },
     normals: new THREE.Texture(),

@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, test, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import rockInfo from '../public/assets/rock/rock.json';
-import { plantCorals } from '../src/coral/plant';
+import { loadCorals, plantCorals } from '../src/coral/plant';
 import { CORALS } from '../src/coral/species';
 import { ReefLights } from '../src/render/water';
 import { buildReef } from '../src/scene/aquascape';
@@ -80,19 +80,23 @@ vi.mock('../src/util/fetch-file', () => ({
   fetchFile: async (url: string) => ({ json: () => describeFile(url) }),
 }));
 // The tables of cups, polyps and tentacles are not needed here: one empty row of each will do.
-vi.mock('../src/util/blob', () => ({
-  loadBlob: async (base: string) => ({
+vi.mock('../src/util/blob', () => {
+  const load = async (base: string) => ({
     meta: { ...(await describeFile(`${base}.json`)), tentacles: 1, points: 2 },
     array: () => new Float32Array(20),
-  }),
-}));
+    rowsIn: () => 1,
+    tables: () => ({ whenHere() {} }),
+  });
+  return { loadBlob: load, loadBlobLater: load };
+});
 
 /** Builds the rocks of a tank, plants its corals, the host first, and hangs its equipment. */
 async function buildTank({ size, lamp, rocks, host, corals, equipment }: TankDefinition) {
   const renderer = { compute() {} } as unknown as THREE.WebGPURenderer;
   const context: TankContext = { size, renderer, lights: new ReefLights(size, lamp), startTime: 0 };
   const reef = await buildReef(context, rocks);
-  const planted = await plantCorals(context, reef, [host, ...corals]);
+  const places = [host, ...corals];
+  const planted = await plantCorals(await loadCorals(context, places), reef, places);
   const hardware = await buildHardware(context, equipment);
   return { reef, planted, hardware };
 }

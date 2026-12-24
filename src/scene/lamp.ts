@@ -1,7 +1,8 @@
 // The lamp as a thing to look at: a slim aluminium bar with its emitters, hung on two thin rods. The
 // light it gives is in src/render/water.ts.
 import * as THREE from 'three/webgpu';
-import { LAMP_HEIGHT, type LampSetup } from '../render/water';
+import type { LampSetup } from '../render/water';
+import { LAMP_HEIGHT } from '../tank';
 import { tidy } from '../tank';
 import type { TankContext } from './part';
 import { dryMaterial, pieceAt } from './shell-piece';

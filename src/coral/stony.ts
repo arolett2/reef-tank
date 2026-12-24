@@ -21,6 +21,8 @@ import type { ShaderNode } from '../render/tsl';
 import type { ReefLights } from '../render/water';
 import type { Seat } from '../scene/aquascape';
 import type { TankContext } from '../scene/part';
+import type { TableReader } from '../util/blob';
+import type { Arriving } from '../util/detail';
 import type { Piece } from '../util/glb';
 import { loadColonyFiles, standColony } from './colony';
 import { cupField, loadCups, type Cups, type CupSkin } from './cups';
@@ -180,17 +182,16 @@ const polypLook = (polyp: NonNullable<Skin['polyp']>, lights: ReefLights): Polyp
 
 /** What is planted on the skin of one species for the near eye. */
 interface SmallThings {
-  /** Eight numbers for each polyp, see polyps.ts. */
-  polyps: Float32Array;
+  /** Has the table `polyps`, see polyps.ts. Null if the species shows none. */
+  tables: Arriving<TableReader> | null;
   /** Cup models, on branching corals. */
   cups: Cups | null;
 }
 
 /** Plants polyps and cups on one colony. */
-function plantSmallThings(source: SkinSource, { polyps, cups }: SmallThings, colony: THREE.Object3D) {
+function plantSmallThings(source: SkinSource, { tables, cups }: SmallThings, colony: THREE.Object3D) {
   const { skin, lights } = source;
-  const animals =
-    skin.polyp && polyps.length ? polypField(polyps, colony, polypLook(skin.polyp, lights)) : null;
+  const animals = skin.polyp && tables ? polypField(tables, colony, polypLook(skin.polyp, lights)) : null;
   const skeleton = cups
     ? cupField(cups, colony, (cup) => stonyMaterial(source, { map: null, normalMap: null }, cupMask(cup)))
     : null;
@@ -221,7 +222,8 @@ export const stony =
     mid.geometry.computeBoundingBox();
     const source: SkinSource = { skin, lights, high: mid.geometry.boundingBox!.max.y };
     const materials = { near: stonyMaterial(source, close), far: stonyMaterial(source, mid) };
-    const smallThings = { polyps: cups ? cups.polyps : files.table('polyps'), cups };
+    const tables = cups?.tables ?? (skin.polyp ? files.tables() : null);
+    const smallThings = { tables, cups };
 
     const plant = async (seat: Seat, scale: number): Promise<Colony> => {
       const colony = standColony(files, materials, seat, scale);

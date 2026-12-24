@@ -28,6 +28,8 @@ import { living } from '../render/living-material';
 import { VIEWER } from '../render/layers';
 import { stage, swap } from '../render/stage';
 import { Fn, type ShaderNode } from '../render/tsl';
+import type { TableReader } from '../util/blob';
+import type { Arriving } from '../util/detail';
 import { randomIntegers } from '../util/random';
 import { distanceAtPixels, NearView } from './near-view';
 
@@ -249,10 +251,11 @@ function changingRows() {
 
 /**
  * Polyps on one colony, drawn only close to the lens. They shrink into the skeleton with distance, so
- * nothing pops. Call `update` every frame while the coral is near.
+ * nothing pops. Call `update` every frame while the coral is near. Until the rows arrive, one polyp without
+ * size is drawn, so that the graphics program is built in time.
  */
-export function polypField(source: Float32Array, colony: THREE.Object3D, look: PolypLook) {
-  const rows = shuffled(source);
+export function polypField(tables: Arriving<TableReader>, colony: THREE.Object3D, look: PolypLook) {
+  let rows: Float32Array | null = null;
   const roots = changingRows();
   const axes = changingRows();
   const limit = uniform(DRAWN_WITHIN);
@@ -266,11 +269,15 @@ export function polypField(source: Float32Array, colony: THREE.Object3D, look: P
   mesh.layers.set(VIEWER);
   colony.add(mesh);
   const nearView = new NearView(colony);
+  tables.whenHere((table) => {
+    rows = shuffled(table('polyps'));
+    nearView.forget();
+  });
 
   /** Lists the polyps in view for drawing. `reach` is in the coral's space. */
   const list = (reach: number) => {
-    let shown = 0;
-    for (let at = 0; at < rows.length && shown < CAP; at += ROW) {
+    let shown = rows ? 0 : 1; // all numbers of this one are 0
+    for (let at = 0; rows && at < rows.length && shown < CAP; at += ROW) {
       if (nearView.distanceTo(rows, at, TURNED_AWAY) > reach) continue;
       roots.array.set(rows.subarray(at, at + 4), shown * 4);
       axes.array.set(rows.subarray(at + 4, at + 8), shown * 4);

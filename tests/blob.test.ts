@@ -1,7 +1,9 @@
 // Tables of numbers, as the asset scripts write them and as tools/pack.mjs compresses them.
 import { MeshoptEncoder } from 'meshoptimizer';
-import { afterEach, expect, test, vi } from 'vitest';
-import { loadBlob } from '../src/util/blob';
+import * as THREE from 'three/webgpu';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { loadBlob, loadBlobLater } from '../src/util/blob';
+import { bringDetail } from '../src/util/detail';
 
 const ROWS = new Float32Array([1, 2, 3, 4, 5, 6, 7, 8]);
 
@@ -13,6 +15,9 @@ function serve(info: object, bytes: Uint8Array<ArrayBuffer>) {
   };
   vi.stubGlobal('fetch', async (url: string) => files[url]?.() ?? new Response(null, { status: 404 }));
 }
+beforeEach(() => {
+  vi.stubGlobal('requestAnimationFrame', (call: () => void) => setTimeout(call));
+});
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -56,4 +61,17 @@ test('a table or file that is not there is named', async () => {
   const { array } = await loadBlob('assets/thing');
   expect(() => array('polyps')).toThrow('assets/thing: no "polyps"');
   await expect(loadBlob('assets/other')).rejects.toThrow('assets/other');
+});
+
+test('tables for later say how long they are at once, and fetch their numbers only when asked', async () => {
+  serve({ layout: { rows: { offset: 0, shape: [2, 4] } } }, new Uint8Array(ROWS.buffer));
+  const asked = vi.fn(fetch);
+  vi.stubGlobal('fetch', asked);
+  const { rowsIn, tables } = await loadBlobLater('assets/thing', []);
+  expect(rowsIn('rows')).toBe(2);
+  const use = vi.fn();
+  tables().whenHere((table) => use([...table('rows')]));
+  expect(asked).toHaveBeenCalledTimes(1);
+  expect(await bringDetail(new THREE.Vector3(), Promise.resolve())).toEqual([]);
+  expect(use).toHaveBeenCalledWith([...ROWS]);
 });

@@ -29,10 +29,11 @@ import {
 import { VIEWER } from '../render/layers';
 import { stage, swap } from '../render/stage';
 import { Fn, type ShaderNode } from '../render/tsl';
-import { loadBlob } from '../util/blob';
+import { loadBlobLater } from '../util/blob';
 import { loadPieces } from '../util/glb';
 import { oncePerName } from '../util/once-per-name';
 import { loadPicture } from '../util/picture';
+import { placesOf } from './colony';
 import { distanceAtPixels, NearView } from './near-view';
 
 /**
@@ -56,6 +57,8 @@ const FIRST_AXIAL = 4;
  *   19    occlusion of the skin x 255 (whole part) + half the cup's width factor (fraction)
  */
 const ROW = 20;
+/** The colour of a normal map where it changes nothing. */
+const FLAT = [128, 128, 255] as const;
 const VEC4S_PER_ROW = 5;
 
 /** How far from the lens cups are drawn, in metres. */
@@ -84,7 +87,7 @@ interface CupsMeta {
 async function loadCupModels() {
   const files = [...KINDS, ...KINDS.map((kind) => `${kind}-low`)];
   const [normals, ...pieces] = await Promise.all([
-    loadPicture('assets/corallite/corallite-normal.png'),
+    loadPicture('assets/corallite/corallite-normal.png', FLAT),
     ...files.map((file) => loadPieces(`assets/corallite/${file}.glb`)),
   ]);
   normals.flipY = false;
@@ -101,24 +104,29 @@ let cupModels: ReturnType<typeof loadCupModels> | null = null;
 
 /**
  * Cups of a branching coral as baked by assets/corallite/colony.py: every cup placed on the
- * real skin, its foot bent to fit.
+ * real skin, its foot bent to fit. Where they stand arrives later: until then all numbers are 0.
  */
 export const loadCups = oncePerName(async (folder: string) => {
   cupModels ??= loadCupModels();
-  const [{ meta, array }, { models, normals }] = await Promise.all([
-    loadBlob<CupsMeta>(`assets/${folder}/cups`),
+  const [{ meta, rowsIn, tables }, { models, normals }] = await Promise.all([
+    loadBlobLater<CupsMeta>(`assets/${folder}/cups`, placesOf(folder)),
     cupModels,
   ]);
-  const rows = array('cups');
-  const count = rows.length / ROW;
+  const count = rowsIn('cups');
+  const rows = new Float32Array(count * ROW);
   const store = new THREE.StorageBufferAttribute(rows, 4);
+  const arriving = tables();
+  arriving.whenHere((table) => {
+    rows.set(table('cups'));
+    store.needsUpdate = true;
+  });
   return {
     rows,
     count,
     /** The same rows on the graphics card. */
     store: storage(store, 'vec4', count * VEC4S_PER_ROW).toReadOnly() as ShaderNode,
-    /** The polyps that sit in the cups, see polyps.ts. */
-    polyps: array('polyps'),
+    /** Fills the rows, and has the table `polyps` for those that sit in the cups, see polyps.ts. */
+    tables: arriving,
     /** Height of the skin in the cup models, in mm. */
     skinY: meta.skinY * 1e3,
     bend: meta.conform,
@@ -274,11 +282,22 @@ export function cupField(cups: Cups, colony: THREE.Object3D, makeMaterial: CupMa
   const batches = cups.models.map((_, model) => cupBatch(cups, model, makeMaterial));
   for (const { mesh } of batches) colony.add(mesh);
   const nearView = new NearView(colony);
+  let isHere = false;
+  cups.tables.whenHere(() => {
+    isHere = true;
+    nearView.forget();
+  });
+
+  /** One cup without size in every batch. Drawing it has the graphics programs built in time. */
+  const standIn = () => {
+    for (const batch of batches) batch.picks.array[batch.shown++] = 0;
+  };
 
   /** Sorts the cups in view into the batches. Distances are in the coral's space. */
   const sort = (reach: number, fullWithin: number) => {
     for (const batch of batches) batch.shown = 0;
-    for (let i = 0; i < count; i++) {
+    if (!isHere) standIn();
+    for (let i = 0; isHere && i < count; i++) {
       const at = i * ROW;
       const distance = nearView.distanceTo(rows, at, TURNED_AWAY);
       if (distance > reach) continue;

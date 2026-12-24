@@ -18,8 +18,18 @@ import { loadModel, type FishModel } from './model';
 import { buildShoal } from './shoal';
 import { moveGrain } from './skin';
 
+/** The models of the fish by name. Species that share a model share its files. */
+type FishModels = ReadonlyMap<string, FishModel>;
+
+/** Loads every model that these fish need. */
+export async function loadFishModels(stock: readonly StockGroup[]): Promise<FishModels> {
+  const names = [...new Set(stock.map(({ species }) => species.model))];
+  return new Map(await Promise.all(names.map(async (name) => [name, await loadModel(name)] as const)));
+}
+
 /** What the fish live among, and who they are. */
 interface FishWorld {
+  models: FishModels;
   current: 1 | -1;
   stock: readonly StockGroup[];
   solids: readonly Ball[];
@@ -53,11 +63,11 @@ const CLOCK_SLACK = 0.1;
 const SETTLE_STEPS = 1500; // 25 s, so they are already spread out when the light comes on
 const BEDTIME_STEPS = 5400; // 90 s, enough to find their places when the tank opens at night
 
-/** Loads the models, lets the fish settle, and returns what the tank needs to show and disturb them. */
-export async function loadFish(
+/** Lets the fish settle, and returns what the tank needs to show and disturb them. */
+export function buildFish(
   { size, lights }: TankContext,
-  { current, stock, solids, hosts }: FishWorld,
-): Promise<FishPart> {
+  { models, current, stock, solids, hosts }: FishWorld,
+): FishPart {
   const [host, ...otherHosts] = hosts.map(crownOf);
   const mind = new Mind({ size, current, stock, solids, host, otherHosts }, SEED);
   const swimUnseen = (steps: number) => {
@@ -66,8 +76,7 @@ export async function loadFish(
   swimUnseen(SETTLE_STEPS);
 
   const groups = oneGroupPerSpecies(stock);
-  const models = await loadModels(groups);
-  const shoals = groups.map((group, i) => buildShoal(group, models[i], mind, lights));
+  const shoals = groups.map((group) => buildShoal(group, models.get(group.species.model)!, mind, lights));
   const flakes = buildFlakes(mind);
   const object = new THREE.Group();
   object.add(...shoals.map((shoal) => shoal.object), flakes.mesh);
@@ -105,15 +114,6 @@ const crownOf = ({ at, radius, top }: Host): SoftCrown => ({ at: at.toArray(), r
 const oneGroupPerSpecies = (stock: readonly StockGroup[]) => [
   ...new Map(stock.map((group) => [group.kind, group])).values(),
 ];
-
-/** The model of every group. Species that share a model share its files. */
-function loadModels(groups: readonly StockGroup[]): Promise<FishModel[]> {
-  const loading = new Map<string, Promise<FishModel>>();
-  for (const { species } of groups) {
-    if (!loading.has(species.model)) loading.set(species.model, loadModel(species.model));
-  }
-  return Promise.all(groups.map(({ species }) => loading.get(species.model)!));
-}
 
 /** One spot per fish that the camera can lean in on and follow. */
 function fishSpots(mind: Mind): Spot[] {

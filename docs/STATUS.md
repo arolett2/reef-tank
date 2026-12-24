@@ -16,9 +16,9 @@ All on 12-23, on one computer, an Apple M5 Pro, in Chromium without a window, wi
 
 | What | Result |
 |---|---|
-| Download before the first picture | 41.0 MB |
-| Download in all, with close-up detail | 134.9 MB |
-| Size of the built site | 138 MB, and 7 MB more for the explainer |
+| Download before the first picture | 12.4 MB (small tank 7.3 MB) |
+| Download in all, with close-up detail | 135.3 MB |
+| Size of the built site | 139 MB, and 7 MB more for the explainer |
 | First visit at 100 Mbit a second | 9.6 s to the first picture, 17 s until all detail is there |
 | Frame time at 2560 x 1440, one coral close up (`tools/compare-speed.mjs`) | About 18 ms, 1.5% longer than in the version before the code was reorganised. Two runs of that older version differed by 0.6% |
 | Scripted camera move at 2560 x 1440, 16 s (`tools/gate.mjs`) | Goal: 95% of the frames within 20 ms. Three runs: 18.0 and 18.6 ms, and 31.9 ms, which misses it. The older version varied more in the same minutes: 19.2 and 91.7 ms |
@@ -29,7 +29,7 @@ On a 4K screen close-ups ran at 30 frames a second in an early version. Since th
 
 ## Tested
 
-- `npm test`: 294 tests pass
+- `npm test`: 301 tests pass
 - `npm run check`: types and formatting
 - `node tools/controls.mjs`: mouse, wheel, keys and buttons in a real browser
 - `node tools/pack-check.mjs`: the packed models match the originals

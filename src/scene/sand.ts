@@ -120,9 +120,11 @@ function lipGrains(models: readonly Piece[], rows: readonly GrainRow[], stretch:
 /** Loads the sand and lays the bed, with loose grains along the front. */
 export async function buildSand(size: TankSize) {
   // Two pieces: the top, and the cut faces against the glass with their own layered texture.
-  const pieces = await loadPieces('assets/sand/sand.glb');
-  const grainModels = await loadPieces('assets/sand/sand-grains.glb');
-  const info: SandInfo = await (await fetchFile('assets/sand/sand.json')).json();
+  const [pieces, grainModels, info] = await Promise.all([
+    loadPieces('assets/sand/sand.glb'),
+    loadPieces('assets/sand/sand-grains.glb'),
+    fetchFile('assets/sand/sand.json').then((response) => response.json() as Promise<SandInfo>),
+  ]);
   const shapes = pieces.map((piece) => piece.geometry);
   const stretch = stretchTo(size, info.size);
   fitSand(shapes, stretch);

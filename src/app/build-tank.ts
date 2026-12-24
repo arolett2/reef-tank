@@ -1,8 +1,8 @@
 // Builds everything in the scene from a tank's definition.
 import * as THREE from 'three/webgpu';
-import { plantCorals } from '../coral/plant';
+import { loadCorals, plantCorals } from '../coral/plant';
 import type { Colony } from '../coral/species/species';
-import { loadFish, type FishPart } from '../fish/drawing/load-fish';
+import { buildFish, loadFishModels, type FishPart } from '../fish/drawing/load-fish';
 import { stockFor } from '../fish/species';
 import { flow, night } from '../life-flow';
 import { VIEWER } from '../render/layers';
@@ -46,7 +46,10 @@ function createCamera() {
   return camera;
 }
 
-/** The parts wait for each other: corals stand on the finished rock, and fish steer round everything. */
+/**
+ * All files are asked for at once, so that a visitor waits as short as the connection allows. The parts are
+ * then built one after another: corals stand on the finished rock, and fish steer round everything.
+ */
 export async function buildTank(renderer: THREE.WebGPURenderer, options: Options): Promise<Tank> {
   const { tank: definition, off, light, stillAt } = options;
   const lights = new ReefLights(definition.size, definition.lamp);
@@ -58,21 +61,28 @@ export async function buildTank(renderer: THREE.WebGPURenderer, options: Options
   const context: TankContext = { size: definition.size, renderer, lights, startTime: flow.time.value };
 
   const shell = buildShell(context, definition.lamp, { mirrors: !off.has('mirrors') });
-  const reef = await buildReef(context, definition.rocks);
-  const planted = await plantCorals(context, reef, [definition.host, ...definition.corals]);
+  const coralPlaces = [definition.host, ...definition.corals];
+  const stock = stockFor(definition.fish);
+  const [reef, coralModels, hardware, fishModels] = await Promise.all([
+    buildReef(context, definition.rocks),
+    loadCorals(context, coralPlaces),
+    buildHardware(context, definition.equipment),
+    off.has('fish') ? null : loadFishModels(stock),
+  ]);
+  const planted = await plantCorals(coralModels, reef, coralPlaces);
   const [host, ...corals] = planted.colonies;
   if (!host.host)
     throw new Error(`Fish cannot live in the host coral of this tank: ${definition.host.species}.`);
-  const hardware = await buildHardware(context, definition.equipment);
   const solids = [...reef.solids, ...planted.solids, ...hardware.solids];
-  const fish = off.has('fish')
-    ? null
-    : await loadFish(context, {
-        current: definition.current,
-        stock: stockFor(definition.fish),
-        solids,
-        hosts: [host.host, ...corals.flatMap((coral) => coral.host ?? [])],
-      });
+  const fish =
+    fishModels &&
+    buildFish(context, {
+      models: fishModels,
+      current: definition.current,
+      stock,
+      solids,
+      hosts: [host.host, ...corals.flatMap((coral) => coral.host ?? [])],
+    });
   fish?.setNight(LIGHTS[light].night);
 
   // Fish come before corals: they push tentacles aside in the same frame.
