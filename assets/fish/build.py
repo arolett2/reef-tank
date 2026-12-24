@@ -1,4 +1,5 @@
-"""blender -b --factory-startup --python-exit-code 1 -P assets/fish/build.py -- clownfish"""
+"""The builder behind assets/fish2/build_clownfish.py, which loads the species file first and then runs this.
+Do not run it by itself: it has no species file of its own, and it writes to public/assets/fish."""
 
 import sys, os, json, time, importlib, tempfile
 import numpy as np, bpy
@@ -10,6 +11,11 @@ sys.dont_write_bytecode = True
 import fishlib as fl
 
 name = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else 'clownfish'
+if 'species.' + name not in sys.modules:
+    sys.exit(
+        'assets/fish/build.py does not run by itself. '
+        'Clownfish: assets/fish2/build_clownfish.py. Tang and chromis: assets/fish2/build.py'
+    )
 sp = importlib.import_module('species.' + name)
 t0 = time.time()
 SL = sp.LENGTH / sp.TL_SL

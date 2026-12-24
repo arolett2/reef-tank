@@ -1,5 +1,5 @@
 """Fish builder: station table -> lofted body with a modelled head, rayed fins, eyes,
-baked 2048 textures and a GLB. Species-independent; see species/clownfish.py.
+baked 2048 textures and a GLB. Species-independent; see assets/fish2/species/clownfish.py.
 
 Working space is (s, v, w) in standard lengths: s from snout to tail, v up, w to the
 fish's RIGHT. out() converts to the contract's frame: nose +x, y up, metres.

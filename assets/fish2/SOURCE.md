@@ -7,7 +7,7 @@
 | `fishlib.py` | The clownfish library plus: rows spread by arc length on deep bodies, fin nicks and folds, shared head and paired-fin parts, a lower level |
 | `species/tang.py`, `species/chromis.py` | Stations, head shape, fin tables, painters |
 | `build.py` | `blender -b --factory-startup --python-exit-code 1 -P assets/fish2/build.py -- tang` (or `chromis`; add ` mid` for the lower level) |
-| `build_clownfish.py`, `species/clownfish.py` | The clownfish: `blender ... -P assets/fish2/build_clownfish.py`. Reads library and builder from `assets/fish/`, takes species file and eye from here. **Running `assets/fish/build.py` would bring back the old fish.** No mid level exists |
+| `build_clownfish.py`, `species/clownfish.py` | The clownfish: `blender ... -P assets/fish2/build_clownfish.py`. Reads library and builder from `assets/fish/`, takes species file and eye from here. `assets/fish/build.py` stops with a message when it is run by itself, and so does `build.py -- clownfish`. No mid level exists |
 | `render.py` | Same, `-- tang <tile folder> all 24` (CPU, 6 threads); writes `turntable-tang.png`. A view list and sample count are optional |
 | `check.py` | `python3 -I assets/fish2/check.py`: every GLB against `docs/ASSETS.md` |
 

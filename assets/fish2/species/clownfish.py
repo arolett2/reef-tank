@@ -1,5 +1,5 @@
 """Amphiprion ocellaris, adult female. Numbers from docs/m0/FISH.md sections 2-4.
-Built by build_clownfish.py. Started as a copy of assets/fish/species/clownfish.py; bars, fin edges and eye differ."""
+Built by build_clownfish.py."""
 
 import numpy as np
 from fishlib import *

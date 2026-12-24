@@ -1,19 +1,21 @@
-# Clownfish (*Amphiprion ocellaris*, female, 75 mm)
+# Library and builder of the clownfish (*Amphiprion ocellaris*, female, 75 mm)
+
+**To build the shipped clownfish**, run `blender -b --factory-startup --python-exit-code 1 -P assets/fish2/build_clownfish.py`. It takes the species file and the eye from `assets/fish2/` and the rest from here. Nothing in this folder makes a fish by itself.
 
 **Source.** Built from nothing by the scripts here. Measurements, ray counts, bar positions and colours: `docs/m0/FISH.md`. No scan, photo or downloaded texture is used, so no outside licence applies. Head profile, eye, face colour and the weight of the black fin edges were judged by eye against `reference/private/clowns-torch.png` (looked at only, never copied or sampled into a texture). The fish in it is about 150 px long, so close-up detail has no reference.
 
 | File | Does |
 |---|---|
-| `fishlib.py` | Any species: loft with a mouth-loop front, scales, rayed fins, eyes, normal bake, GLB writer |
-| `species/clownfish.py` | This species: stations, head shape, fin tables, painter |
-| `build.py` | `blender -b --factory-startup --python-exit-code 1 -P assets/fish/build.py -- clownfish` (about 35 s; prints a mesh audit per part) |
-| `render.py` | Same, `-- clownfish <tile folder>`; reads the shipped GLB, writes `turntable.png` (about 3 min). Optional view list and sample count after the folder. `--vertex-alpha` lights the fins from `COLOR_0` alpha alone, as the runtime does today; the default uses the per-texel mask |
+| `fishlib.py` | The library: loft with a mouth-loop front, scales, rayed fins, eyes, normal bake, GLB writer |
+| `build.py` | The steps from species file to GLB, run by `build_clownfish.py` (about 35 s; prints a mesh audit per part). Started directly, it stops with a message |
+| `../fish2/species/clownfish.py` | The species: stations, head shape, fin tables, painter |
+| `render.py` | `blender -b --factory-startup --python-exit-code 1 -P assets/fish/render.py -- clownfish <tile folder>`; reads the shipped GLB, writes `turntable.png` (about 3 min). Optional view list and sample count after the folder. `--vertex-alpha` lights the fins from `COLOR_0` alpha alone, as the runtime does today; the default uses the per-texel mask |
 
-**New species:** add `species/<name>.py` with the same names: `STATIONS MOUTH EYE SCALE MESH LENGTH TL_SL POWER MALE_SCALE FILL`, `head() micro() fins() paint_body() paint_fin() paint_eye()`. Fin names must stay dorsal, anal, caudal, pectoral, pelvic (texture layout).
+**New species:** start from `assets/fish2/`, whose `build.py` and library are the newer ones.
 
-**Output.** 29,568 triangles: body 10.1k, dorsal 4.2k, anal 2.1k, tail 3.4k, pectorals 5.8k together, pelvics 2.7k together, eyes 1.5k. Total length 74.98 mm. Rays: dorsal XI,15; anal II,12; pectoral 17; pelvic I,5; tail 17 (tail count is an estimate).
+**Output.** 29,696 triangles, and 1,024 in the cornea. Total length 74.98 mm. Rays: dorsal XI,15; anal II,12; pectoral 17; pelvic I,5; tail 17 (tail count is an estimate).
 
-**Departures from FISH.md.** The front stations (s 0 to .20) are higher and wider, most at the tip (about +60% at s .02, +15% at s .10, +3% at s .20), because the photo shows a blunt dome; eye 0.078 SL with pupil 0.57; mouth narrower and lower; black fin edges up to 0.034 SL on trailing edges (spec: 0.015 everywhere).
+**Departures from FISH.md.** The front stations (s 0 to .20) are higher and wider, most at the tip (about +60% at s .02, +15% at s .10, +3% at s .20), because the photo shows a blunt dome; eye 0.078 SL with pupil 0.64; mouth narrower and lower; black fin edges up to 0.034 SL on trailing edges (spec: 0.015 everywhere).
 
 **Notes for the runtime**
 - Origin is the middle of the total length, on the snout-to-tail axis. The fish's left is -z.
@@ -25,15 +27,14 @@
 - One material per GLB cannot hold a clear part, so the main mesh has an iris and a lens standing out through the pupil. The clear cornea dome is a separate optional file, `clownfish-cornea.glb` (1,024 triangles); it is not in the turntable.
 - Skin should reflect very little under water (relative IOR about 1.05).
 
+**The picture.** `turntable.png` shows the first version of this fish. The shipped one has another eye and smoother bar edges.
+
 **Known faults**
-- Eye: pupil, iris and rim are still concentric circles, and very close up it reads a little like glass set in a socket.
 - Sensory pores and nostrils look slightly drilled; the cheek between them is smooth.
 - The end of the body still shows as a faint curved step under the tail rays at close range.
 - The gill cover is a clear line at the throat and behind the pectoral, but fades to a soft crease where it crosses the head bar.
 - Corners of the tail and tips of the pelvics still show short straight segments when they fill the screen (triangle budget).
-- Bar outlines step along scale edges; a few steps look cut.
 - The pale edge of the tail looks grey until the renderer lets the background through.
-- 2 of 29,568 triangles face against their normals, at the top corner of the tail base, next to the fin root.
+- 23 of 29,696 triangles face against their normals.
 - No view here is lit straight from behind; `fins_backlit` is a low view with the light above.
-- The mouth does not open (no morph target) and there are no lower-detail versions.
-- Not tested bending or swimming, or in the runtime.
+- No morph target for the mouth: the runtime opens it, see `assets/fish2/SOURCE.md`. There is no lower-detail version.

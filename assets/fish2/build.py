@@ -11,6 +11,8 @@ import fishlib as fl
 
 name = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else 'tang'
 mid = 'mid' in sys.argv[-1:]
+if name == 'clownfish':
+    sys.exit('The clownfish has a builder of its own: assets/fish2/build_clownfish.py')
 sp = importlib.import_module('species.' + name)
 t0 = time.time()
 if mid:
