@@ -1,7 +1,7 @@
 // The tour's own camera, for walking round the outside of the tank.
 import * as THREE from 'three/webgpu';
 import { tidy, type TankSize } from '../tank';
-import { trackGestures } from '../util/gestures';
+import { isShortcut, trackGestures } from '../util/gestures';
 
 /** The camera's place on a sphere round the tank: angles in radians, distance in metres. */
 interface Place {
@@ -73,7 +73,7 @@ export class Orbit {
     addEventListener('keydown', (e) => {
       const step = KEY_STEPS[e.key];
       const inSlider = e.target instanceof HTMLInputElement;
-      if (this.isSteered() && step && !inSlider) {
+      if (this.isSteered() && step && !inSlider && !isShortcut(e)) {
         this.turn(...step);
         e.preventDefault();
       }

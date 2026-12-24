@@ -75,7 +75,9 @@ describe.each(Object.entries(TANKS))('standing in front of the tank "%s"', (_, t
   afterEach(() => {
     vi.unstubAllGlobals();
   });
-  const press = (key: string) => keyboard.dispatchEvent(Object.assign(new Event('keydown'), { key }));
+  /** Presses a key. Returns false if the page kept it from the browser. */
+  const press = (key: string, held = {}) =>
+    keyboard.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key, ...held }));
 
   it.each(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])(
     'the eye stays in front of the pane and the look inside, however long %s is held',
@@ -97,6 +99,17 @@ describe.each(Object.entries(TANKS))('standing in front of the tank "%s"', (_, t
       expect(lean.eye.distanceTo(home)).toBeGreaterThan(0.1);
     },
   );
+
+  it.each(['ctrlKey', 'altKey', 'metaKey'])('leaves keys pressed with %s to the browser', (held) => {
+    const { lean, wait } = stand(tank);
+    for (const key of ['+', '=', '-', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape']) {
+      expect(press(key, { [held]: true }), key).toBe(true);
+      wait(1);
+      expect(lean.eye.distanceTo(home), key).toBeLessThan(1e-6);
+      expect(press(key), `${key} alone`).toBe(false);
+      lean.jump(views.wide.eye, views.wide.target, views.wide.fov);
+    }
+  });
 
   it('the picture does not jump when a hand comes back after a rest', () => {
     const { camera, canvas, wait } = stand(tank);

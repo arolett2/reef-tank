@@ -1,6 +1,7 @@
 // The before/after line: left of it the tank is finished, right of it only the layers of this step.
 import { split } from '../render/stage';
 import { el } from '../util/dom';
+import { isShortcut } from '../util/gestures';
 
 /** How far one press of an arrow key moves the line, as a share of the width. */
 const KEY_STEP = 0.03;
@@ -43,7 +44,7 @@ export function buildWipe(canvas: HTMLElement) {
   };
   line.onkeydown = (e) => {
     const step = { ArrowLeft: -KEY_STEP, ArrowRight: KEY_STEP }[e.key];
-    if (step) {
+    if (step && !isShortcut(e)) {
       moveTo(split.value + step);
       e.preventDefault();
       e.stopPropagation();

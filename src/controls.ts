@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { WATER_N } from './render/glass';
 import type { Spot } from './scene/part';
 import { roomIn, type TankSize, type View } from './tank';
-import { trackGestures } from './util/gestures';
+import { isShortcut, trackGestures } from './util/gestures';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -120,7 +120,7 @@ export class LeanIn {
 
   private listenToKeys() {
     addEventListener('keydown', (e) => {
-      if (!this.enabled) return;
+      if (!this.enabled || isShortcut(e)) return;
       // While something with keys of its own has the focus, such as a slider, only Escape is ours.
       if (e.key !== 'Escape' && (e.target as HTMLElement)?.closest?.('[data-own-keys]')) return;
       const step = 0.05 * Math.max(this.wantEye.z, 0.25);

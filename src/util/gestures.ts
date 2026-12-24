@@ -1,5 +1,5 @@
 // What a mouse, a trackpad or fingers do on the canvas: drag, zoom, click. The visitor's camera and the
-// tour's camera both listen here and only decide what each gesture means for them.
+// tour's camera both listen here and only decide what each gesture means for them. Keys they hear themselves.
 
 export interface Gestures {
   /** False while someone else holds the camera: then nothing here is called. */
@@ -26,6 +26,12 @@ interface Point {
   y: number;
 }
 const placeOf = ({ clientX, clientY }: MouseEvent): Point => ({ x: clientX, y: clientY });
+
+/**
+ * Whether a key is pressed together with Ctrl, Alt or Command. Such a key belongs to the browser: it
+ * enlarges the page, for example, or goes back to the last one.
+ */
+export const isShortcut = ({ ctrlKey, altKey, metaKey }: KeyboardEvent) => ctrlKey || altKey || metaKey;
 
 export function trackGestures(element: HTMLElement, gestures: Gestures) {
   trackPointers(element, gestures);
