@@ -4,9 +4,6 @@ import type { Tank } from '../src/app/build-tank';
 import type { Options } from '../src/app/options';
 import type { Post, Views } from '../src/app/views';
 
-// The loop needs one small function of this file, not all the models and materials that come with it.
-vi.mock('../src/app/build-tank', () => ({ nightAt: () => 0 }));
-
 /** The line of text in the middle of the page. */
 const line = { textContent: '' };
 

@@ -16,8 +16,10 @@ const root = resolve(repo, process.argv[3] ?? 'dist');
 
 const CONTENT_TYPES = {
   '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript',
   '.json': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
   '.glb': 'model/gltf-binary',
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
@@ -54,7 +56,7 @@ async function answer(request, response) {
   if (request.headers['if-none-match'] === etag) return response.writeHead(304, headers).end();
 
   const headOnly = request.method === 'HEAD';
-  if (/\.(html|js|json)$/.test(file) && /\bbr\b/.test(request.headers['accept-encoding'] ?? '')) {
+  if (/\.(html|css|js|json|txt)$/.test(file) && /\bbr\b/.test(request.headers['accept-encoding'] ?? '')) {
     const data = await brotli(file, etag);
     response.writeHead(200, {
       ...headers,

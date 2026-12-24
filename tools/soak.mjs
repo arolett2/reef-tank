@@ -11,6 +11,7 @@ import {
   waitForControls,
   waitForTank,
 } from './browser.mjs';
+import { LIGHTS } from './lights.mjs';
 
 const minutes = Number(option('minutes', '20'));
 const [width, height] = sizeOption('size', '1280x720');
@@ -20,18 +21,8 @@ const TURN_MS = 30000; // one button press and one measurement each half minute
  * asks for, because this computer may be busy with other work.
  */
 const SLOWEST_FPS = 5;
-const BUTTONS = [
-  'Feed',
-  'Next',
-  'Evening blue',
-  'Next',
-  'Step back',
-  'Moonlight',
-  'Next',
-  'Feed',
-  'Day',
-  'Step back',
-];
+/** What the visitor presses, in turn: a round of feeding and looking in every light. */
+const BUTTONS = Object.values(LIGHTS).flatMap(({ label }) => [label, 'Feed', 'Next', 'Step back']);
 
 /** In the page: remember if the browser takes the GPU away. */
 function watchDevice() {
@@ -68,7 +59,7 @@ async function press(page, label) {
   await page.mouse.move(600, 300);
   await page.mouse.move(640, 330);
   await page.waitForTimeout(900);
-  const button = page.locator('#ui button', { hasText: label });
+  const button = page.locator('#ui').getByRole('button', { name: label, exact: true });
   if (!(await button.isVisible())) return false;
   await button.click();
   return true;

@@ -35,6 +35,8 @@ describe('share.mjs', () => {
       const address = await share(folder);
       expect((await fetch(`${address}/index.html`)).status).toBe(200);
       expect((await fetch(`${address}/`)).status).toBe(200);
+      // a browser ignores a style sheet that is sent as anything else
+      expect((await fetch(`${address}/style.css`)).headers.get('content-type')).toMatch('text/css');
       expect((await fetch(`${address}/..%2fARCHITECTURE.md`)).status).toBe(404);
     },
   );
