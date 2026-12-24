@@ -252,8 +252,6 @@ async function loadBase(lights: ReefLights) {
 
 /** What a planted torch coral offers beyond any other colony. */
 export interface TorchColony extends Colony {
-  /** The tentacles; the other parts hang under it. */
-  mesh: THREE.Mesh;
   /** What presses on the tentacles: xyz in the coral's own space, w radius, 0 if unused. */
   bodies: THREE.Vector4[];
   /** Runs the tentacles up to a moment, for pictures of it that are taken out of turn. */
@@ -300,7 +298,6 @@ export const tentacled =
         host: { at: above(home.height), radius: home.radius, top: at.y + home.top, part },
         tentacles: { chain: drawn.chain, points, count: tentacles },
         update: ({ renderer, time }: Frame) => update(renderer, time),
-        mesh,
         bodies,
         warm,
       };

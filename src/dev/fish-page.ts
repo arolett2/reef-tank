@@ -56,7 +56,7 @@ async function createRenderer() {
 
 /** Plain sand and round grey rocks. */
 function plainGround() {
-  const Material = InTank(THREE.MeshStandardNodeMaterial) as any;
+  const Material = InTank(THREE.MeshStandardNodeMaterial);
   const ground = new THREE.Group();
   const add = (
     shape: THREE.BufferGeometry,
@@ -84,7 +84,7 @@ async function buildAquarium(renderer: THREE.WebGPURenderer, params: URLSearchPa
   const lights = new ReefLights(size, lamp);
   lights.setMix(MIXES[(params.get('light') ?? 'day') as keyof typeof MIXES]);
   const context: TankContext = { size, renderer, lights, startTime: 0 };
-  (scene as any).fogNode = waterVeil(context);
+  scene.fogNode = waterVeil(context);
   setGlassOutline(size);
   const shell = buildShell(context, lamp, { mirrors: !params.has('nomirror') });
   const torchModel = await CORALS.torch.load(context);

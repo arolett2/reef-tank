@@ -19,27 +19,27 @@ import type { Colony } from '../coral/species/species';
 import type { Mind } from '../fish/mind';
 import { InTank, apparentWorld } from '../render/glass';
 import { EVERYONE, VIEWER } from '../render/layers';
+import type { LivingMaterial } from '../render/living-material';
 import { onlyHere } from '../render/stage';
-import { Fn } from '../render/tsl';
+import { Fn, type ShaderNode } from '../render/tsl';
 import type { TankDefinition } from '../tanks/definition';
-
-// three's types for shader nodes and node materials are incomplete, hence the "any"s in this file.
+import { meshesOf } from '../util/glb';
 
 /** Plain colours without lighting, bent by the water like everything else in the tank. */
-const LineMaterial = InTank(THREE.LineBasicNodeMaterial as any) as any;
-const FlatMaterial = InTank(THREE.MeshBasicNodeMaterial) as any;
+const LineMaterial = InTank(THREE.LineBasicNodeMaterial);
+const FlatMaterial = InTank(THREE.MeshBasicNodeMaterial);
 
 /**
  * Drawn a hair nearer the eye than the surface it lies on, which keeps lines from sinking in without
  * moving them on screen.
  */
-class Wire extends (FlatMaterial as any) {
-  static get type() {
+class Wire extends FlatMaterial {
+  static override get type() {
     return 'Wire';
   }
-  setupPositionView() {
+  override setupPositionView() {
     return cameraViewMatrix
-      .mul(vec4(apparentWorld((modelWorldMatrix as any).mul(positionLocal).xyz, cameraPosition), 1))
+      .mul(vec4(apparentWorld((modelWorldMatrix as ShaderNode).mul(positionLocal).xyz, cameraPosition), 1))
       .xyz.mul(0.9994);
   }
 }
@@ -57,28 +57,21 @@ const viewerOnly = <T extends THREE.Object3D>(object: T): T => {
  * time and follow their originals.
  */
 export function buildEdges(roots: () => THREE.Object3D[]) {
-  const pairs: { own: any; line: any }[] = [];
+  const pairs: { own: THREE.Mesh<THREE.BufferGeometry, LivingMaterial>; line: THREE.Mesh }[] = [];
   const strength = uniform(0.8);
   let made = false;
   let shown = false;
 
-  const findModels = () => {
-    const found: any[] = [];
-    for (const root of roots()) {
-      root.traverse((o: any) => {
-        if (o.isMesh && !o.isInstancedMesh && o.material.isLiving) found.push(o);
-      });
-    }
-    return found;
-  };
+  const isModel = (mesh: THREE.Mesh): mesh is THREE.Mesh<THREE.BufferGeometry, LivingMaterial> =>
+    (mesh.material as LivingMaterial).isLiving && !(mesh as THREE.InstancedMesh).isInstancedMesh;
   const make = () => {
     made = true;
-    for (const own of findModels()) {
-      const material: any = new (Wire as any)({ wireframe: true, transparent: true, depthWrite: false });
+    for (const own of roots().flatMap(meshesOf).filter(isModel)) {
+      const material = new Wire({ wireframe: true, transparent: true, depthWrite: false });
       material.fog = false;
       material.colorNode = vec4(0.02, 0.03, 0.06, onlyHere(strength));
       material.positionNode = own.material.positionNode;
-      const line: any = viewerOnly(new THREE.Mesh(own.geometry, material));
+      const line = viewerOnly(new THREE.Mesh(own.geometry, material));
       line.renderOrder = 5;
       own.add(line);
       pairs.push({ own, line });
@@ -118,13 +111,13 @@ export function buildChains(coral: Colony) {
   if (!coral.tentacles) return { show };
   const { chain, count: tentacles, points: beadsEach } = coral.tentacles;
 
-  const beadMaterial: any = new FlatMaterial();
+  const beadMaterial = new FlatMaterial();
   beadMaterial.fog = false;
   beadMaterial.colorNode = vec3(1.0, 0.36, 0.12);
   beadMaterial.positionNode = Fn(() =>
-    chain.element(int(instanceIndex)).xyz.add((positionGeometry as any).mul(0.00055)),
+    chain.element(int(instanceIndex)).xyz.add((positionGeometry as ShaderNode).mul(0.00055)),
   )();
-  const beads: any = viewerOnly(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), beadMaterial));
+  const beads = viewerOnly(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), beadMaterial));
   beads.count = tentacles * beadsEach;
   group.add(beads);
 
@@ -141,12 +134,10 @@ export function buildChains(coral: Colony) {
   links.setAttribute('link', new THREE.BufferAttribute(beadIds, 1));
   // three needs a position attribute, though the shader takes the real positions from the chain
   links.setAttribute('position', new THREE.BufferAttribute(new Float32Array(beadIds.length * 3), 3));
-  const linkMaterial: any = new LineMaterial();
+  const linkMaterial = new LineMaterial();
   linkMaterial.fog = false;
   linkMaterial.colorNode = vec3(1.0, 0.72, 0.45);
-  linkMaterial.positionNode = Fn(
-    () => chain.element(int((attribute as any)('link', 'float').add(0.5))).xyz,
-  )();
+  linkMaterial.positionNode = Fn(() => chain.element(int(attribute('link', 'float').add(0.5))).xyz)();
   group.add(viewerOnly(new THREE.LineSegments(links, linkMaterial)));
   return { show };
 }
@@ -176,7 +167,7 @@ export function buildFishMinds(scene: THREE.Scene, mind: Mind) {
 /** Everything the fish swim round, as wire balls: the solids, and the corals with tentacles. */
 function buildBalls(mind: Mind) {
   const solids = mind.rockAndHosts.balls;
-  const material: any = new FlatMaterial({ wireframe: true, transparent: true, depthWrite: false });
+  const material = new FlatMaterial({ wireframe: true, transparent: true, depthWrite: false });
   material.fog = false;
   material.colorNode = vec4(0.35, 0.75, 1, 0.16);
   const balls = viewerOnly(
@@ -196,7 +187,7 @@ function buildBalls(mind: Mind) {
 function buildGoals(mind: Mind) {
   const count = mind.fish.length;
   const dotGeometry = new THREE.IcosahedronGeometry(0.0045, 2);
-  const dotMaterial: any = new FlatMaterial();
+  const dotMaterial = new FlatMaterial();
   dotMaterial.fog = false;
   const dots = viewerOnly(new THREE.InstancedMesh(dotGeometry, dotMaterial, count));
 
@@ -214,7 +205,7 @@ function buildGoals(mind: Mind) {
     new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage),
   );
   lineGeometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-  const lineMaterial: any = new LineMaterial({ vertexColors: true });
+  const lineMaterial = new LineMaterial({ vertexColors: true });
   lineMaterial.fog = false;
   const lines = viewerOnly(new THREE.LineSegments(lineGeometry, lineMaterial));
 
@@ -256,10 +247,10 @@ export function buildSeat(scene: THREE.Scene, { size, views }: TankDefinition) {
   });
   const lineGeometry = new THREE.BufferGeometry();
   lineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  const lineMaterial: any = new THREE.LineBasicNodeMaterial({ transparent: true });
+  const lineMaterial = new THREE.LineBasicNodeMaterial({ transparent: true });
   lineMaterial.fog = false;
   lineMaterial.colorNode = vec4(1, 0.42, 0.14, 0.9);
-  const ballMaterial: any = new THREE.MeshBasicNodeMaterial();
+  const ballMaterial = new THREE.MeshBasicNodeMaterial();
   ballMaterial.fog = false;
   ballMaterial.colorNode = vec3(1, 0.42, 0.14);
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.022, 20, 14), ballMaterial);

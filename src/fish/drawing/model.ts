@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { Vec3 } from '../../tank';
 import { fetchFile } from '../../util/fetch-file';
-import { loadScene } from '../../util/glb';
+import { loadScene, meshesOf } from '../../util/glb';
 import { foldHeights, PART, restDirection } from './shape';
 
 /** The .json file beside each model, as far as it is used. Metres, in the model's own axes. */
@@ -63,11 +63,7 @@ export async function loadModel(name: string): Promise<FishModel> {
 
 /** The first mesh of a GLB, with the attribute `lift` added. */
 async function loadMesh(url: string): Promise<THREE.Mesh> {
-  const meshes: THREE.Mesh[] = [];
-  (await loadScene(url)).traverse((object) => {
-    if ((object as THREE.Mesh).isMesh) meshes.push(object as THREE.Mesh);
-  });
-  const [mesh] = meshes;
+  const [mesh] = meshesOf(await loadScene(url));
   if (!mesh) throw new Error(`${url}: no mesh`);
   const { geometry } = mesh;
   if (!geometry.hasAttribute('color')) throw new Error(`${url}: no vertex data`);

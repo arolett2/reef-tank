@@ -18,6 +18,15 @@ export async function loadScene(url: string) {
   }
 }
 
+/** All meshes in this object, itself included, from the top down. */
+export function meshesOf(root: THREE.Object3D) {
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((object) => {
+    if ((object as THREE.Mesh).isMesh) meshes.push(object as THREE.Mesh);
+  });
+  return meshes;
+}
+
 /**
  * One mesh of a model, with its pictures as plain, unconverted data. There is no roughness picture: only
  * fish have one, and they are loaded by src/fish/drawing/model.ts. All else is given its roughness as a
@@ -38,11 +47,10 @@ export async function loadPieces(url: string): Promise<Piece[]> {
   const scene = await loadScene(url);
   const pieces: Piece[] = [];
   scene.updateMatrixWorld(true);
-  scene.traverse((object: any) => {
-    if (!object.isMesh) return;
-    const { map, normalMap } = object.material;
-    const geo = object.geometry as THREE.BufferGeometry;
-    geo.applyMatrix4(object.matrixWorld);
+  for (const mesh of meshesOf(scene)) {
+    const { map, normalMap } = mesh.material as THREE.MeshStandardMaterial;
+    const geo = mesh.geometry;
+    geo.applyMatrix4(mesh.matrixWorld);
     // Under its own name three would multiply it into the base colour.
     if (geo.hasAttribute('color')) {
       geo.setAttribute('mask', geo.getAttribute('color'));
@@ -53,8 +61,8 @@ export async function loadPieces(url: string): Promise<Piece[]> {
       picture.anisotropy = 8;
       picture.colorSpace = THREE.NoColorSpace;
     }
-    pieces.push({ name: object.name, geometry: geo, map, normalMap });
-  });
+    pieces.push({ name: mesh.name, geometry: geo, map, normalMap });
+  }
   if (!pieces.length) throw new Error(`${url}: no mesh`);
   return pieces;
 }

@@ -78,7 +78,7 @@ function writeFlake(flake: Flake | undefined, time: number, now: THREE.Vector4, 
 }
 
 function flakeMaterial(rows: ShaderNode) {
-  const material: any = new (InTank(THREE.MeshStandardNodeMaterial) as any)({
+  const material = new (InTank(THREE.MeshStandardNodeMaterial))({
     roughness: 0.8,
     side: THREE.DoubleSide,
   });
