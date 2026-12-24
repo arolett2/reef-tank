@@ -1,6 +1,6 @@
 """blender -b --factory-startup --python-exit-code 1 -P assets/fish2/build_clownfish.py
-The clownfish has its own builder and library in assets/fish, which are read here. The species file (species/clownfish.py)
-and the eye, a smooth ball, come from this folder."""
+The clownfish has its own builder and library in assets/fish, which are read here. The species file
+(species/clownfish.py) and the eye, a smooth ball, come from this folder."""
 
 import sys, os, importlib.util, types
 

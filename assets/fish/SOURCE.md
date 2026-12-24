@@ -27,7 +27,7 @@
 - One material per GLB cannot hold a clear part, so the main mesh has an iris and a lens standing out through the pupil. The clear cornea dome is a separate optional file, `clownfish-cornea.glb` (1,024 triangles); it is not in the turntable.
 - Skin should reflect very little under water (relative IOR about 1.05).
 
-**The picture.** `turntable.png` shows the first version of this fish. The shipped one has another eye and smoother bar edges.
+**The picture.** `turntable.png` shows an earlier version of this fish. The shipped one has another eye and smoother bar edges.
 
 **Known faults**
 - Sensory pores and nostrils look slightly drilled; the cheek between them is smooth.
