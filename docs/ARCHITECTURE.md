@@ -478,7 +478,7 @@ export const greenLobo: CoralSpecies = {
 };
 ```
 
-Colours are linear red, green and blue from 0 to 1, not the values of a colour picker: a screen value of 50% is about 0.21 here. `new THREE.Color('#5a8f3c').toArray()` in the console converts one.
+Colours are linear red, green and blue from 0 to 1, not the values of a colour picker: a screen value of 50% is about 0.21 here. `new __reef.THREE.Color('#5a8f3c').toArray()` in the browser's console converts one.
 
 | Field | What it does |
 |---|---|
