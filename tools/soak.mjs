@@ -1,5 +1,5 @@
 // Leaves the tank running with a visitor who feeds, changes the light and leans in and out, and
-// watches for leaks, errors, stalls and lost fish.
+// watches for leaks, errors, stalls, missing buttons and lost fish.
 //   node tools/soak.mjs [--minutes 20] [--size 1280x720] [--q "tank=nano"] [--port 5340]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import {
@@ -15,6 +15,11 @@ import {
 const minutes = Number(option('minutes', '20'));
 const [width, height] = sizeOption('size', '1280x720');
 const TURN_MS = 30000; // one button press and one measurement each half minute
+/**
+ * Fewer frames a second than this, over a whole turn, count as a stall. It is far below what gate.mjs
+ * asks for, because this computer may be busy with other work.
+ */
+const SLOWEST_FPS = 5;
 const BUTTONS = [
   'Feed',
   'Next',
@@ -58,13 +63,15 @@ function measure() {
   };
 }
 
-/** Moves the mouse, so that the buttons show, and presses one if it is there. */
+/** Moves the mouse, so that the buttons show, and presses one. Returns false if it is not there. */
 async function press(page, label) {
   await page.mouse.move(600, 300);
   await page.mouse.move(640, 330);
   await page.waitForTimeout(900);
   const button = page.locator('#ui button', { hasText: label });
-  if (await button.isVisible()) await button.click();
+  if (!(await button.isVisible())) return false;
+  await button.click();
+  return true;
 }
 
 const browser = await launchBrowser(['--js-flags=--expose-gc', '--enable-precise-memory-info']);
@@ -77,19 +84,17 @@ async function soak(page, startTime) {
   let measuredAt = Date.now();
   for (let i = 0; i < (minutes * 60000) / TURN_MS; i++) {
     const label = BUTTONS[i % BUTTONS.length];
-    await press(page, label);
+    if (!(await press(page, label))) bad.push(`no button "${label}"`);
     await page.waitForTimeout(Math.max(TURN_MS - (Date.now() - measuredAt), 1000));
     const state = await page.evaluate(measure);
     const now = Date.now();
-    rows.push({
-      min: +((now - startTime) / 60000).toFixed(1),
-      did: label,
-      fps: +(((state.frames - frames) / (now - measuredAt)) * 1000).toFixed(1),
-      ...state,
-    });
+    const min = +((now - startTime) / 60000).toFixed(1);
+    const fps = +(((state.frames - frames) / (now - measuredAt)) * 1000).toFixed(1);
+    rows.push({ min, did: label, fps, ...state });
     frames = state.frames;
     measuredAt = now;
     console.log(JSON.stringify(rows.at(-1)));
+    if (fps < SLOWEST_FPS) bad.push(`stalled: ${fps} frames a second after ${min} minutes`);
     if (state.out) bad.push(`${state.out} fish outside the tank`);
     if (state.lost) {
       bad.push(`GPU lost: ${state.lost}`);
