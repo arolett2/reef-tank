@@ -16,6 +16,7 @@ import {
   launchBrowser,
   option,
   percentile,
+  pictureName,
   showView,
   sizeOption,
   waitForTank,
@@ -69,10 +70,7 @@ async function show(page, view) {
       .slice(1)
       .map((part) => part.split('_').map(Number));
     await showView(page, 'wide'); // holds the camera still
-    await page.evaluate(
-      ([eye, target, fov]) => window.__reef.lean.jump(eye, target, fov),
-      [eye, target, fov],
-    );
+    await page.evaluate((view) => window.__reef.place(view), { eye, target, fov });
     return;
   }
   const side = view.match(/^side(\d+)/);
@@ -138,7 +136,7 @@ try {
   await page.waitForTimeout(150);
   await page.evaluate(settleTentacles);
   for (const view of option('views', 'wide').split(',')) {
-    const file = `${out}/${view.replaceAll(':', '+')}`; // not every system allows a colon in a file name
+    const file = `${out}/${pictureName(view)}`;
     await show(page, view);
     await page.waitForTimeout(settleSeconds * 1000);
     await page.screenshot({ path: `${file}.png` });

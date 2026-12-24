@@ -37,6 +37,7 @@ export function buildViews({ definition, camera, renderer, spots }: Tank, post: 
     post.focus.range.value = distance * 0.55;
     post.focus.blur.value = (near ** 2 * MOST_BLUR * innerHeight * density()) / 1440;
   };
+  /** Goes to a view at once, and sets the lens for it. */
   const place = ({ eye, target, fov }: View) => {
     lean.jump(eye, target, fov);
     focusLens();

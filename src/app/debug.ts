@@ -13,7 +13,7 @@ import type { Post, Views } from './views';
 interface ReefDebug
   extends
     Pick<Tank, 'reef' | 'fish' | 'solids' | 'lights' | 'renderer' | 'scene' | 'camera'>,
-    Pick<Views, 'setView' | 'setSpot'>,
+    Pick<Views, 'place' | 'setView' | 'setSpot'>,
     Pick<Loop, 'renderFrame' | 'pause'> {
   THREE: typeof THREE;
   /** What the tank was built from. */
@@ -46,7 +46,7 @@ declare global {
 /** Fills `window.__reef` and returns it. */
 export function exposeDebug(tank: Tank, post: Post, views: Views, loop: Loop, tour: Tour): ReefDebug {
   const { definition, reef, fish, solids, host, corals, lights, renderer, scene, camera } = tank;
-  const { lean, setView, setSpot } = views;
+  const { lean, place, setView, setSpot } = views;
   const { renderFrame, pause } = loop;
   window.__reef = {
     THREE,
@@ -63,6 +63,7 @@ export function exposeDebug(tank: Tank, post: Post, views: Views, loop: Loop, to
     renderer,
     scene,
     camera,
+    place,
     setView,
     setSpot,
     renderFrame,

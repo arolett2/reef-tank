@@ -50,6 +50,9 @@ export async function showView(page, name) {
   );
 }
 
+/** The file name for a picture of this view, without its ending. Not every system allows a colon in it. */
+export const pictureName = (view) => view.replaceAll(':', '+');
+
 /** Waits for the buttons, which appear when the loading screen is gone. */
 export const waitForControls = (page, timeout) => page.waitForSelector('#ui', { timeout });
 
