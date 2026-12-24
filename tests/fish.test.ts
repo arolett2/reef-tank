@@ -256,20 +256,16 @@ test('at night they settle, and wake again', () => {
   expect(mind.fish.some((fish) => fish.asleep)).toBe(false);
 });
 
-test.each([1, 2, 3, 4, 5, 6, 7, 8])(
-  'every fish finds a bed it can get into (seed %i)',
-  (seed) => {
-    const mind = new Mind(world(), seed);
-    const slept = new Set<number>();
-    mind.setNight(1);
-    for (let i = 0; i < 200 * 60; i++) {
-      mind.step();
-      for (const fish of mind.fish) if (fish.asleep) slept.add(fish.id);
-    }
-    expect(slept.size).toBe(mind.fish.length);
-  },
-  60000,
-);
+test.each([1, 2, 3, 4, 5, 6, 7, 8])('every fish finds a bed it can get into (seed %i)', (seed) => {
+  const mind = new Mind(world(), seed);
+  const slept = new Set<number>();
+  mind.setNight(1);
+  for (let i = 0; i < 200 * 60; i++) {
+    mind.step();
+    for (const fish of mind.fish) if (fish.asleep) slept.add(fish.id);
+  }
+  expect(slept.size).toBe(mind.fish.length);
+});
 
 test('tentacles hear about the clownfish: spheres near the torch, along the body', () => {
   const mind = new Mind(world(), 2);
@@ -283,30 +279,26 @@ test('tentacles hear about the clownfish: spheres near the torch, along the body
   }
 });
 
-test.each([1, 2, 3, 7, 9])(
-  'in the real reef the tang never gets stuck (seed %i)',
-  (seed) => {
-    const mind = new Mind(frozenWorld, seed);
-    const tang = mind.fish.find((fish) => fish.kind === 'tang')!;
-    // the last place it left behind, and when it was there
-    let from = [...tang.position] as Vec3;
-    let since = 0;
-    let longestStay = 0;
-    let leftmost = 1;
-    let rightmost = -1;
-    for (let i = 0; i < 900 * 60; i++) {
-      mind.step();
-      if (dist(tang.position, from) > 0.5 * tang.length) {
-        from = [...tang.position];
-        since = mind.time;
-      }
-      longestStay = Math.max(longestStay, mind.time - since);
-      leftmost = Math.min(leftmost, tang.position[0]);
-      rightmost = Math.max(rightmost, tang.position[0]);
+test.each([1, 2, 3, 7, 9])('in the real reef the tang never gets stuck (seed %i)', (seed) => {
+  const mind = new Mind(frozenWorld, seed);
+  const tang = mind.fish.find((fish) => fish.kind === 'tang')!;
+  // the last place it left behind, and when it was there
+  let from = [...tang.position] as Vec3;
+  let since = 0;
+  let longestStay = 0;
+  let leftmost = 1;
+  let rightmost = -1;
+  for (let i = 0; i < 900 * 60; i++) {
+    mind.step();
+    if (dist(tang.position, from) > 0.5 * tang.length) {
+      from = [...tang.position];
+      since = mind.time;
     }
-    expect(longestStay).toBeLessThan(60);
-    expect(leftmost).toBeLessThan(-0.3);
-    expect(rightmost).toBeGreaterThan(0.3);
-  },
-  60000,
-);
+    longestStay = Math.max(longestStay, mind.time - since);
+    leftmost = Math.min(leftmost, tang.position[0]);
+    rightmost = Math.max(rightmost, tang.position[0]);
+  }
+  expect(longestStay).toBeLessThan(60);
+  expect(leftmost).toBeLessThan(-0.3);
+  expect(rightmost).toBeGreaterThan(0.3);
+});
