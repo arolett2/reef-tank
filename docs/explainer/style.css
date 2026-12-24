@@ -1,5 +1,8 @@
 :root {
   color-scheme: light dark;
+  /* fonts of the visitor's own system: the page loads nothing from other servers */
+  --text: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --bg: light-dark(#fff, #150e19);
   --ink: light-dark(#21152a, #efe7f2);
   --dim: light-dark(#66566f, #b3a3bc);
@@ -27,10 +30,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font:
-    16.5px/1.6 'Schibsted Grotesk',
-    system-ui,
-    sans-serif;
+  font: 16.5px/1.6 var(--text);
   overflow-x: clip;
 }
 .w {
@@ -136,7 +136,7 @@ pre,
 }
 code {
   overflow-wrap: anywhere;
-  font-family: 'Spline Sans Mono', ui-monospace, monospace;
+  font-family: var(--mono);
   font-size: 0.88em;
 }
 p code,
@@ -295,9 +295,7 @@ pre s {
   border-radius: 9px;
   background: #ff9b6b;
   color: #2a1020;
-  font:
-    700 12px/1 'Schibsted Grotesk',
-    sans-serif;
+  font: 700 12px/1 var(--text);
   text-decoration: none;
 }
 /* demos: a window into the water */
@@ -624,7 +622,7 @@ th {
   height: auto;
 }
 .dia text {
-  font-family: 'Schibsted Grotesk', sans-serif;
+  font-family: var(--text);
   font-size: 13px;
   fill: currentColor;
 }

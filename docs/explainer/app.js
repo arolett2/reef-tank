@@ -13,7 +13,7 @@
     HOT = '#ff8a55',
     DEEP = '#04193a',
     CORAL = '#d9a7e0';
-  const FONT = (n = 14, w = 600) => `${w} ${n}px "Schibsted Grotesk",system-ui,sans-serif`;
+  const FONT = (n = 14, w = 600) => `${w} ${n}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
 
   // ---- sliders: value shown beside the label
   const num = (id) => +$(id).value,
@@ -71,7 +71,6 @@
       });
     };
     $(box).addEventListener('input', redraw);
-    document.fonts?.ready.then(redraw);
     if (live) {
       const tick = (n) => {
         if (!seen) return;

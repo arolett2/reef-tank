@@ -9,6 +9,8 @@
 //
 // Quoted code may skip parts with "…". Every remaining piece must exist in the named file, ignoring
 // white space, or the build stops: a teaching page must not drift from the code.
+// It also stops if the page would load a font, picture or script from another server. That server would
+// learn of every reader, and the page would not work offline. Links to other sites are fine.
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,6 +91,26 @@ const html = readFileSync(resolve(here, 'page.src.html'), 'utf8')
   .replace(/\[\[range ([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|([^\]]*)\]\]/g, slider)
   .replace(/<x-do>([\s\S]*?)<\/x-do>/g, copyBox);
 
+/** Whatever makes a browser fetch a file from an address with a host in it. */
+const LOADS_FROM_A_HOST = [
+  /<link\b[^>]*\bhref=["']?(?:https?:)?\/\/[^"'>\s]*/gi,
+  /<[^>]*\bsrc(?:set)?=["']?(?:https?:)?\/\/[^"'>\s]*/gi,
+  /\burl\(\s*["']?(?:https?:)?\/\/[^"')\s]*/gi,
+  /@import\s+["'](?:https?:)?\/\/[^"']*/gi,
+  /\b(?:fetch|import)\(\s*["'`](?:https?:)?\/\/[^"'`]*/gi,
+];
+
+let outsideLoads = 0;
+const texts = { 'page.src.html': html };
+for (const name of ['app.js', 'style.css']) texts[name] = readFileSync(resolve(here, name), 'utf8');
+for (const [name, text] of Object.entries(texts)) {
+  for (const [load] of LOADS_FROM_A_HOST.flatMap((pattern) => [...text.matchAll(pattern)])) {
+    outsideLoads++;
+    console.error(`${name} LOADS FROM ANOTHER SERVER: ${load}`);
+  }
+}
+
+if (outsideLoads) process.exit(1);
 if (wrongQuotes) {
   console.error(`${wrongQuotes} quoted piece(s) do not match the source`);
   process.exit(1);
