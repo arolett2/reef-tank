@@ -3,10 +3,10 @@ import * as THREE from 'three/webgpu';
 import { moveFlowTo, night } from '../life-flow';
 import type { Hour } from '../render/reef-light';
 import { tune } from '../render/stage';
-import { newFrame } from '../render/three-private';
+import { gpuDevice, newFrame } from '../render/three-private';
 import type { Frame } from '../scene/part';
 import { nightAt, type Tank } from './build-tank';
-import { showMessage } from './loading-message';
+import { showLastMessage, showMessage } from './loading-message';
 import type { Options } from './options';
 import type { Post, Views } from './views';
 
@@ -80,6 +80,7 @@ export function buildLoop(tank: Tank, post: Post, views: Views, { stillAt }: Opt
   const daylight = buildDaylight(tank, stillAt !== null);
   let guest: FrameGuest | null = null;
   let frames = 0;
+  let isLost = false;
 
   /**
    * Draws one frame. `advance` is for tools that draw frames themselves, outside the animation
@@ -105,13 +106,23 @@ export function buildLoop(tank: Tank, post: Post, views: Views, { stillAt }: Opt
     if (frames === 2) showMessage('');
   };
 
+  /** Stops the animation loop, or starts it again. */
+  const pause = (on: boolean) => {
+    if (!on) clock.skipPause();
+    renderer.setAnimationLoop(on || isLost ? null : () => renderFrame());
+  };
+
+  // The browser may take the graphics card away for good, for example when its driver starts anew. Three.js
+  // then writes to the console and draws no more.
+  void gpuDevice(renderer).lost.then(() => {
+    isLost = true;
+    pause(true);
+    showLastMessage('The graphics card stopped. Load the page again to see the tank.');
+  });
+
   return {
     renderFrame,
-    /** Stops the animation loop, or starts it again. */
-    pause(on: boolean) {
-      if (!on) clock.skipPause();
-      renderer.setAnimationLoop(on ? null : () => renderFrame());
-    },
+    pause,
     fadeTo: daylight.fadeTo,
     /** Lets the behind-the-scenes tour take part in every frame. */
     join(tour: FrameGuest) {
