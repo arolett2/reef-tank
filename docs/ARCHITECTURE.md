@@ -20,13 +20,15 @@ There is no plugin system, no event bus and no base class for things in the tank
 | Shader | A small program that runs on the graphics card, for every corner or every pixel |
 | Node | A piece of a shader, written in TypeScript with three.js's shading language, TSL |
 | Uniform | A number the page can change while a shader runs, such as the time |
-| Layer | A number on a mesh that says which cameras see it |
+| Layer | A number on a mesh that says which cameras see it. In the tour, something it can take out of the picture |
 | Full and light model | Two versions of one shape: detailed for close up, simple for afar and for mirrors |
 | Solids | Balls that stand in for rock, coral and pumps, so fish can steer round them |
 | Colony | One coral standing in the tank |
 | Host | The coral the clownfish live in |
 
 ## Where things are
+
+These are the files to know. The small helpers beside them are left out.
 
 ```
 src/
@@ -46,7 +48,7 @@ src/
     tsl.ts               the one place that says shader nodes are untyped, and why
     three-private.ts     what leans on the insides of three.js, checked, and a list of where else
   scene/
-    part.ts              ScenePart, Frame, TankContext, Ball, Spot, Host
+    part.ts              what every part offers and is given: ScenePart, Frame, TankContext
     two-models.ts        switches between the full and the light model
     aquascape.ts         sets the rocks on the sand, and finds the surface for the corals
     sand.ts              the sand bed; fit-sand.ts stretches it to the tank
@@ -112,7 +114,8 @@ A file may import from its own folder and from lower rows. It may not import fro
 
 | Row | Files |
 |---|---|
-| 6 | `main.ts`, `app/`, `dev/` |
+| 7 | `main.ts` |
+| 6 | `app/`, `dev/` |
 | 5 | `backstage/` |
 | 4 | `tanks/` |
 | 3 | `coral/`, `fish/`, `controls.ts` |
@@ -124,102 +127,33 @@ One more rule: the fish simulation (`src/fish/*.ts` and `src/fish/lives/`) impor
 
 `tests/architecture.test.ts` reads the imports, `import type` included, and fails if a rule is broken.
 
-## The interfaces
+## The contracts
 
-### Size: `tank.ts`
+These are the few agreements that everything keeps. The code below is shortened; every field is explained in the file named.
 
-```ts
-/** Inner size, height of the water, thickness of the glass. Metres. */
-export interface TankSize {
-  width: number;
-  depth: number;
-  height: number;
-  water: number;
-  glass: number;
-}
-/** x, y, z: a place in metres, a direction, or a colour. */
-export type Vec3 = [number, number, number];
-export interface View { eye: Vec3; target: Vec3; fov: number }
+### Places and sizes: `tank.ts`
 
-/** Mean depth of the sand model. Not a choice: the model is built with it. */
-export const SAND_DEPTH = 0.045;
+Everything is in metres. The origin is the middle of the front pane, at the floor. x goes right, y up, and z towards you, so the water has negative z.
 
-/** Rounds to a thousandth of a millimetre, so that 0.55 - 0.22 is 0.33 and not 0.33000000000000007. */
-export const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6;
+A part is given the `TankSize` it is built for and never knows it by heart. `roomIn(size)` turns a distance from the glass into a limit: `side(0.04)` is the largest x that stays 4 cm from a side pane, and `back` and `below` do the same for the back pane and the surface.
 
-/** Limits written as a distance from the glass or the surface. */
-export interface Room {
-  /** Largest x that stays `gap` from a side pane; the smallest is minus this. Never below 0. */
-  side(gap: number): number;
-  /** Smallest z that stays `gap` from the back pane. Never in front of the middle. */
-  back(gap: number): number;
-  /** Height `gap` below the surface. Never lower than 3 cm above the sand. */
-  below(gap: number): number;
-}
-export function roomIn(size: TankSize): Room;
-export function insideTank(size: TankSize, x: number, y: number, z: number, margin?: number): boolean;
-```
-
-The origin is the middle of the front pane, at the floor. x goes right, y up, and z towards you, so the water has negative z.
-
-### Scene parts: `scene/part.ts`
+### A scene part: `scene/part.ts`
 
 ```ts
-/** Centre x, y, z and radius, in metres. */
-export type Ball = [number, number, number, number];
-
-/** Something a visitor can lean in on. */
-export interface Spot {
-  /** Key of the species in its list, such as 'torch' or 'tang'. The tour finds spots by it. */
-  kind: string;
-  /** Shown on screen. */
-  name: string;
-  at: THREE.Vector3;
-  radius: number;
-  close: number;
-  fov?: number;
-  /** For fish: where it is now. */
-  moving?: () => THREE.Vector3;
-}
-
-/** What a part may use while it is built. */
-export interface TankContext {
-  size: TankSize;
-  renderer: THREE.WebGPURenderer;
-  lights: ReefLights;
-  /** Tank time of the first picture, in seconds. */
-  startTime: number;
-}
-
-/** One moment, the same for every part. */
-export interface Frame {
-  renderer: THREE.WebGPURenderer;
-  /** Tank time in seconds. */
-  time: number;
-  /** By how much life moves on in this frame; 0 in a still, and never more than a short step. */
-  dt: number;
-}
-
 export interface ScenePart {
   object: THREE.Object3D;
+  /** What fish must steer round. */
   solids?: readonly Ball[];
+  /** What a visitor can lean in on. */
   spots?: readonly Spot[];
   /** Time has passed. */
   update?(frame: Frame): void;
   /** The eye may have moved: choose the full or the light model. Also called while time stands still. */
   seenFrom?(camera: THREE.PerspectiveCamera): void;
 }
-
-/** A coral with tentacles, which fish push aside. One in each tank is the home of the clownfish. */
-export interface Host {
-  at: THREE.Vector3;
-  radius: number;
-  /** Height of the tentacle tips. */
-  top: number;
-  /** Makes room for these balls, given in tank position. */
-  part(bodies: readonly Ball[]): void;
-}
 ```
+
+`Frame` holds the tank's time and `dt`, by how much life moves on; in a still, `dt` is 0. While it is built, a part gets a `TankContext`: the size, the renderer, the lights and the starting time.
 
 There is no `dispose()`. One tank lives as long as its page, and another tank is chosen by loading the page again.
 
@@ -228,8 +162,7 @@ There is no `dispose()`. One tank lives as long as its page, and another tank is
 ```ts
 export interface TankDefinition {
   size: TankSize;
-  /** Lamp setting to start with. */
-  start: Hour;                    // 'day' | 'evening' | 'moon'
+  start: Hour; // 'day', 'evening' or 'moon'
   lamp: LampSetup;
   /** Which way the water drifts along the tank: 1 to the right, -1 to the left. */
   current: 1 | -1;
@@ -241,155 +174,35 @@ export interface TankDefinition {
   /** Order matters: it decides the random numbers each fish gets. */
   fish: FishGroup[];
   equipment: EquipmentPlace[];
-  /**
-   * `wide` is the opening view; the others are for screenshots (?view=name). One that shows a coral
-   * is named after its species, such as `torch` or `torch-close`.
-   */
+  /** `wide` is the opening view; the others are for screenshots (?view=name). */
   views: { wide: View; [name: string]: View };
-}
-
-// Each folder defines its own share:
-// render/water.ts. x of each lamp, length of the bar, and strength (1 if left out)
-export interface LampSetup { xs: number[]; bar: number; strength?: number }
-// scene/aquascape.ts
-export interface RockPlace { id: number; x: number; z: number; turn: number; sink: number }
-// scene/hardware.ts. `along` is x on the back pane and z on a side pane
-export interface EquipmentPlace {
-  model: EquipmentId;             // a key of EQUIPMENT
-  wall: 'left' | 'right' | 'back';
-  along: number;
-  height: number;
-}
-// coral/species/index.ts
-export interface CoralPlace {
-  species: CoralId;               // a wrong name does not compile
-  x: number; z: number; turn: number; scale: number; sink: number; lean: number;
-  /** Only to differ from the species' own name and distance. */
-  name?: string;
-  close?: number;
-}
-// fish/species/index.ts
-export interface FishGroup {
-  species: FishId;
-  /** Total lengths in metres: one for each fish, or a number of fish between two lengths. */
-  lengths: number[] | { count: number; from: number; to: number };
 }
 ```
 
-Heights are never given for rocks and corals. Each piece is lowered onto what is below it.
+Each folder defines its own share, such as `RockPlace` in `scene/aquascape.ts`. The names of species are checked: a wrong one does not compile. Heights are never given for rocks and corals. Each piece is lowered onto what is below it.
 
 ### A fish: `fish/species/species.ts`
 
-```ts
-export interface FishSpecies {
-  name: string;
-  /** Files assets/fish/<model>.glb, .json and -cornea.glb. Two species may share a model. */
-  model: string;
-  /** How near the eye comes when following it: metres in front of the glass. */
-  close: number;
-  body: Body;
-  habits: Habits;
-  /** An ordinary moment, when it is not fleeing, sleeping or eating. */
-  day(mind: Mind, fish: Fish): void;
-  look: Look;
-}
+A `FishSpecies` has a name, a model, and four shares:
 
-/** How the body moves: speeds, fins, bends, distances. */
-export interface Body {
-  cruise: number; hurry: number; burst: number;
-  /** Speed of the dash for a flake, and while chewing. */
-  dash: number; chewing: number;
-  sideFinBeat: { atRest: number; perSpeed: number; max: number };
-  sweep: number; alternate: boolean;
-  tail: [number, number]; coast: number; glide: number;
-  bend: number; bank: number; pitch: number;
-  /** How much further it tilts for a goal right above or below, and on its way to bed. */
-  steepExtra: number; bedTilt: number; bedExtra: number;
-  /** How far it wanders off a straight course, in radians. */
-  weave: number;
-  /** The tail never quite rests, as in clownfish. */
-  waddles: boolean;
-  surge: number; clear: number; wall: number; girth: number;
-  /** How wide it pushes tentacles aside, as a multiple of its girth. */
-  parts: number;
-}
+| Share | What it says |
+|---|---|
+| `body` | How it moves: speeds, fins, bends, and the distance it keeps from things |
+| `habits` | How it lives: where it belongs, how it eats, when and where it sleeps |
+| `day` | A function: what it does when it is not fleeing, sleeping or eating |
+| `look` | How it answers light: the wave of the body, the sheen of the scales, the colour of the flesh |
 
-export interface Habits {
-  /** Where it belongs: in the host coral, at a nook in the rock, or in a school. */
-  home: 'coral' | 'rock' | 'school';
-  notice: [number, number]; appetite: [number, number];
-  /** Share of bites it carries home, for fish that live in the coral. */
-  carriesHome?: number;
-  /** Stays this far below the surface when it can choose a flake, in metres. */
-  surfaceShy?: number;
-  /** Earliest and latest bedtime, in seconds after the light goes out. */
-  bedtime: [number, number];
-  /** Room it wants round its bed, in metres, and how it leans there, in radians. */
-  bedGap: number; bedRoll: number;
-  /** Side fins while asleep: a fixed beat per second, or a multiple of the usual one. */
-  asleepBeat?: number; asleepFanning?: number;
-}
-
-/** How it answers light. */
-export interface Look {
-  wave: number; curl: number; translucency: number; clearness: number;
-  sheen: Sheen; plateletTilt: number; scalePitch: number; normalStrength: number;
-  /** Light wandering inside the flesh, which lifts the shaded side. */
-  fill: number;
-  /** How much lamp light reaches a flank that is turned away. */
-  flankLight: number;
-  /** Tint of the light inside the flesh. */
-  fleshTint?: Vec3;
-  /** Colour of its goal lines in the tour. */
-  mark: Vec3;
-  /** Changes the colour from the picture. Without it the fish only gets a little darker at night. */
-  skin?(parts: SkinParts): ShaderNode;
-}
-```
-
-`home` decides most of what differs between species: which water it may enter, where it flees and whether it dives into the coral. The simulation asks for `fish.species.habits.home`, never for a name.
+`habits.home` is `'coral'`, `'rock'` or `'school'`. It decides which water the fish may enter, where it flees and whether it dives into the host. The simulation asks for this word, never for the name of a species.
 
 ### A coral: `coral/species/species.ts`
 
-```ts
-export interface CoralSpecies {
-  name: string;
-  close: number;
-  /** For corals that stand on the sand: how high the sand drifts against them, in metres. */
-  sandDrift?: number;
-  load(context: TankContext): Promise<CoralModel>;
-}
-export interface CoralModel {
-  /** Puts one colony in the tank. May be called many times. */
-  plant(seat: Seat, scale: number, rockHeight: HeightAt): Promise<Colony>;
-}
-export interface Colony extends ScenePart {
-  /** A ball round it: what you lean in on, and what decides between the two models. */
-  centre: THREE.Vector3;
-  radius: number;
-  solids: Ball[];
-  /** For corals with tentacles, which fish push aside and can live in. */
-  host?: Host;
-  /** Bead chains that the tour can draw. */
-  tentacles?: { chain: ShaderNode; points: number; count: number };
-}
-```
+A `CoralSpecies` has a name, the distance from which you look at it, and `load`. That function fetches the model once and returns a `CoralModel`, whose `plant` puts one colony in the tank and may be called many times. `stony(folder, skin)`, `soft(folder, look)` and the torch coral each make such a `load`.
 
-`stony(folder, skin)`, `soft(folder, look)` and the torch coral each return the `load` function.
+A planted `Colony` is a scene part with a centre and a radius. One with tentacles also has a `host`: fish push its tentacles aside and can live in it.
 
 ### A step that finishes the picture: `render/pipeline.ts`
 
-```ts
-interface PictureStep {
-  /** The tour's switch for it; without one it is always on. */
-  layer?: Layer;
-  apply(image: ShaderNode): ShaderNode;
-  /** What stands in while it is switched off; the image itself if left out. */
-  without?(image: ShaderNode): ShaderNode;
-}
-```
-
-The normal tank and the tour walk the same list. The passes before it (depth and motion, crevice shade, edge smoothing) feed each other and stay as plain code.
+A `PictureStep` takes the image and returns a changed one. If it names a `layer`, the tour can switch it off. The normal tank and the tour walk the same list. The passes before it (depth and motion, crevice shade, edge smoothing) feed each other and stay as plain code.
 
 ## What happens in one frame
 
@@ -407,7 +220,7 @@ The time, the current and the night are uniforms at the top of their files. That
 ## Rules
 
 - No species name outside its own file, its list, the tanks, the tour's words and tests.
-- No bare tank size. Write a limit as a distance from the glass: `room.side(0.04)`, not `0.56`.
+- No bare tank size. Write a limit as a distance from the glass: `roomIn(size).side(0.04)`, not `0.56`.
 - Render layers have names. The insides of three.js are reached through `render/three-private.ts`, which checks that they are still there. The few places that must replace a part themselves are listed at its top.
 - A missing file is an error that names the file. There is one exception, and it writes to the console: close-up detail that does not arrive leaves the light model in place.
 - The order of random draws is part of the behaviour. Do not add or move one without meaning to.
@@ -445,7 +258,7 @@ The time, the current and the night are uniforms at the top of their files. That
 
 2. Add it to the list in `src/fish/species/index.ts`. Its key there may be any text, such as `'royal-gramma'`.
 3. Add `{ species: 'anthias', lengths: { count: 5, from: 0.06, to: 0.08 } }` to a tank.
-4. Run `npm test`. The fish tests run every tank in the list.
+4. Run `npm test`. One test lets the fish of every tank in the list live for ten minutes.
 
 If your fish does something no other fish does, add that activity to `src/fish/activity.ts`, with the numbers it needs. TypeScript then asks for the words that the tour shows for it, in `src/backstage/words.ts`.
 
@@ -600,11 +413,13 @@ Add one entry to `finishing` in `src/render/pipeline.ts`, where it belongs in th
 |---|---|
 | Do types, format, fish, tanks and import rules hold? | `npm run check && npm test` |
 | Do the fish still swim exactly as before? | `npx vitest run tests/fish-trace.test.ts` |
-| Are the graphics programs the same? | `node tools/compare-programs.mjs` |
+| Are the graphics programs the same as in another build? | `node tools/compare-programs.mjs` |
 | Does everything stand in the same place? | `node tools/compare-scene.mjs` |
 | Is it slower than before? | `node tools/compare-speed.mjs` |
 | Is it still fast enough? | `node tools/gate.mjs` |
 
-The trace is swum in a tank of its own, `tests/frozen-world.json`, so you can rearrange and restock the real ones freely. If you change fish behaviour on purpose, record the trace again and say so in the commit. The trace is compared only on the kind of computer it was recorded on, because the last digits of sines differ between processors.
+[tools/README.md](../tools/README.md) says what each tool needs. The address can ask for a tank, an hour, a view or a still moment, such as `?tank=nano&light=evening&t=3`; the full list is at the top of `src/app/options.ts`.
 
-`window.__reef` in the console holds the running tank. `tools/`, the tour and the explainer's exercises depend on its members, which are listed and typed in `src/app/debug.ts`.
+The trace is swum in a tank of its own, `tests/frozen-world.json`, so you can rearrange and restock the real ones freely. If you change fish behaviour on purpose, record the trace again (the same command with `-u`) and say so in the commit. The trace is compared only on the kind of computer it was recorded on, because the last digits of sines differ between processors.
+
+`window.__reef` in the console holds the running tank. The tools and the explainer's exercises depend on its members, which are listed and typed in `src/app/debug.ts`.
