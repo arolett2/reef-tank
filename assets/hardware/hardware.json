@@ -1,0 +1,175 @@
+{
+ "units": "metres",
+ "up": "+y",
+ "front": "+z",
+ "color0": "r ambient occlusion, g coralline growth mask 0-1, b surface class (0 hard plastic, 0.5 rubber, 1 steel), a 1. Data, do not multiply into base colour.",
+ "assets": {
+  "wavemaker": {
+   "file": "wavemaker.glb",
+   "nodes": {
+    "wavemaker": {
+     "triangles": 20744,
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "propeller": {
+     "triangles": 2512,
+     "pivot": [
+      0.0,
+      0.0,
+      0.065
+     ]
+    },
+    "cable": {
+     "triangles": 952,
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "origin": "centre of the magnet puck face that touches the glass; glass is the plane z=0, pump reaches into +z",
+   "spin": {
+    "node": "propeller",
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   },
+   "triangles": 24208,
+   "min": [
+    -0.0375,
+    -0.0375,
+    -0.0
+   ],
+   "max": [
+    0.0376,
+    0.1519,
+    0.0986
+   ],
+   "size": [
+    0.0751,
+    0.1894,
+    0.0986
+   ]
+  },
+  "nozzle": {
+   "file": "nozzle.glb",
+   "nodes": {
+    "nozzle": {
+     "triangles": 24824,
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "origin": "inner top edge of the rim glass; pane occupies z -0.010..0, y<=0; water side +z",
+   "mouth": [
+    0.0125,
+    -0.0598,
+    0.0822
+   ],
+   "mouthDirection": [
+    0.097,
+    -0.9272,
+    0.3618
+   ],
+   "glassThickness": 0.01,
+   "triangles": 24824,
+   "min": [
+    -0.015,
+    -0.0616,
+    -0.0353
+   ],
+   "max": [
+    0.0335,
+    0.0288,
+    0.0906
+   ],
+   "size": [
+    0.0485,
+    0.0904,
+    0.1259
+   ]
+  },
+  "weir": {
+   "file": "weir.glb",
+   "nodes": {
+    "weir": {
+     "triangles": 18816,
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "origin": "top centre of the back face; back face lies in z=0, comb hangs down -y",
+   "slots": 19,
+   "slotWidth": 0.006,
+   "toothWidth": 0.004,
+   "slotDepth": 0.039,
+   "plate": 0.0034,
+   "triangles": 18816,
+   "min": [
+    -0.1,
+    -0.06,
+    0.0
+   ],
+   "max": [
+    0.1,
+    0.0,
+    0.008
+   ],
+   "size": [
+    0.2,
+    0.06,
+    0.008
+   ]
+  },
+  "probe": {
+   "file": "probe.glb",
+   "nodes": {
+    "probe": {
+     "triangles": 16238,
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "origin": "centre of the suction cup face on the glass (z=0); cable goes up and over the rim to -z",
+   "rimAboveOrigin": 0.064,
+   "glassThickness": 0.01,
+   "tipBottom": [
+    0,
+    -0.043,
+    0.013
+   ],
+   "triangles": 16238,
+   "min": [
+    -0.0142,
+    -0.0633,
+    -0.0174
+   ],
+   "max": [
+    0.019,
+    0.0733,
+    0.018
+   ],
+   "size": [
+    0.0332,
+    0.1366,
+    0.0354
+   ]
+  }
+ }
+}

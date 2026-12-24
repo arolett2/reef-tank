@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Reef tank</title>
+    <meta
+      name="description"
+      content="A photoreal 3D home reef aquarium that runs live in the browser. Watch the fish and swaying corals from across the room, or lean in close to the glass on each coral. Buttons change the light from day to evening blue to moonlight and feed the fish. Also called a virtual fish tank, coral reef simulator or aquarium screensaver."
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #05070a;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        outline: none;
+      }
+      #msg {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color: #9fb4c4;
+        font: 15px/1.5 system-ui;
+        padding: 2rem;
+        text-align: center;
+        background: #05070a;
+        z-index: 5;
+      }
+      #msg:empty {
+        display: none;
+      }
+    </style>
+    <script type="module" crossorigin src="./assets/index-DChSfxp2.js"></script>
+  </head>
+  <body>
+    <div id="msg">Filling the tank…</div>
+  </body>
+</html>
