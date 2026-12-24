@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Fish } from '../src/fish/fish';
 import { THINK_STEP } from '../src/fish/clock';
+import { flee } from '../src/fish/fright';
 import { Mind } from '../src/fish/mind';
 import { Steering } from '../src/fish/steering';
 import { add } from '../src/fish/vec';
@@ -68,6 +69,13 @@ describe('a fish with its snout against rock', () => {
     const onTheWay = snoutInRock();
     headAlongX(onTheWay.fish, 'door');
     expect(waitForBacking(onTheWay, 10)).not.toBeNull();
+  });
+
+  test('takes the same time when it hides in its bed from a fright', () => {
+    const { mind, fish } = snoutInRock();
+    fish.begin({ name: 'escape' }, 0);
+    expect(flee(mind, fish)).toBe(true);
+    expect(fish.intent).toMatchObject({ at: fish.bed.nook, toBed: 'nook' });
   });
 });
 
