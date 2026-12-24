@@ -54,6 +54,7 @@ src/
     part.ts              what every part offers and is given: ScenePart, Frame, TankContext
     two-models.ts        switches between the full and the light model
     aquascape.ts         sets the rocks on the sand, and finds the surface for the corals
+    plumb-line.ts        what lies straight below a point, answered quickly
     sand.ts              the sand bed; fit-sand.ts stretches it to the tank
     drifts.ts            sand and chips heaped against rock and coral
     footprint.ts         where rock and coral pass through the sand; sand-height.ts reads its height

@@ -9,6 +9,7 @@ import { loadPicture } from '../util/picture';
 import { heapSand } from './drifts';
 import { rockMaterial } from './ground-materials';
 import type { Ball, TankContext } from './part';
+import { plumbLine } from './plumb-line';
 import { buildSand } from './sand';
 import { toTank, twoModels } from './two-models';
 
@@ -43,12 +44,11 @@ const FULL_MODEL_WITHIN = 0.7;
 const ROCK_DRIFT = 0.0062;
 
 /**
- * Finds the surface by ray, so everything rests on what is really there: the given meshes, as they
- * are now.
+ * Finds the surface by looking down, so everything rests on what is really there: the given meshes, as
+ * they are now.
  */
 function surfaceProbe(meshes: THREE.Mesh[], size: TankSize) {
-  const ray = new THREE.Raycaster();
-  ray.layers.enableAll();
+  const look = plumbLine(meshes);
 
   /** Median height and mean slope over a small patch: one ray would fall into a pore. */
   const ground = (x: number, z: number, spread = 0.012) => {
@@ -58,14 +58,12 @@ function surfaceProbe(meshes: THREE.Mesh[], size: TankSize) {
     for (let i = 0; i < 9; i++) {
       const radius = i ? spread : 0;
       const angle = (i * Math.PI) / 4;
-      ray.set(
+      const hit = look(
         new THREE.Vector3(x + Math.cos(angle) * radius, size.water, z + Math.sin(angle) * radius),
-        new THREE.Vector3(0, -1, 0),
       );
-      const hit = ray.intersectObjects(meshes, false)[0];
       if (hit) {
         points.push(hit.point);
-        normal.add(hit.face!.normal.clone().transformDirection(hit.object.matrixWorld));
+        normal.add(hit.normal);
       }
     }
     if (!points.length) return { y: SAND_DEPTH, normal: new THREE.Vector3(0, 1, 0) };
@@ -79,10 +77,8 @@ function surfaceProbe(meshes: THREE.Mesh[], size: TankSize) {
    */
   const under =
     (y: number): HeightAt =>
-    (x, z) => {
-      ray.set(new THREE.Vector3(x, y + 0.022, z), new THREE.Vector3(0, -1, 0));
-      return ray.intersectObjects(meshes, false)[0]?.point.y ?? y - 0.05;
-    };
+    (x, z) =>
+      look(new THREE.Vector3(x, y + 0.022, z))?.point.y ?? y - 0.05;
 
   /** Pose for a colony: seated on the ground, leaning partly with it. */
   const seat = (x: number, z: number, turn: number, lean: number, sink: number): Seat => {
